@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Decimal from "decimal.js";
 
+import type { OrderProvider } from "../../../integration/contracts/order-provider";
 import { IntegrationHttpError } from "../../../integration/errors";
 import { OrderRepositoryError, type PartnerOrderRepository } from "../../repositories";
 import { PartnerOrderIntegrationStatus, PartnerOrderStatus, type PartnerOrder } from "../../types";
@@ -11,6 +12,9 @@ import { EffectiveCommercialPriceChangedError } from "../../../pricing-inventory
 import { OrderPriceDataMissingError, OrderPriceRefreshFailedError } from "../order-price-refresh.service";
 
 const SUBMISSION_KEY = "55555555-5555-4555-8555-555555555555";
+const PRODUCT_REF = "66666666-6666-4666-8666-666666666666";
+const STANDARD_VAT = { rateRef: "d0000000-0000-4000-8000-000000000001", ratePercent: 20 };
+const ZERO_VAT = { rateRef: "d0000000-0000-4000-8000-000000000002", ratePercent: 0 };
 
 describe("DefaultPartnerOrderService", () => {
   it("snapshots and exports both same-SKU contexts using the exact line price and evidence", async () => {
@@ -18,7 +22,7 @@ describe("DefaultPartnerOrderService", () => {
     const row = { id: "standard-line", cartId: "cart-1", productId: "product-1", quantity: 2, createdAt: "2026-01-01", updatedAt: "2026-01-01" };
     dependencies.cartRepository.listItems.mockResolvedValue([row, { ...row, id: "campaign-line", quantity: 1 }]);
     const campaignEvidence = { priceSource: "CAMPAIGN_PROMO" as const, commercialSource: "CAMPAIGN" as const, campaignId: "offer", campaignItemId: "offer-item", publicationVersion: 1, mechanicType: "legacy_promo" as const,
-      priceId: "promo", priceTypeRef: "PROMO", sourceAmount: 8.25, sourceCurrency: "USD" as const };
+      priceId: "promo", priceTypeRef: "b9f5d585-dab1-11e9-8a58-000c29cf9dd4", sourceAmount: 8.25, sourceCurrency: "USD" as const };
     dependencies.pricingService.getProductCommercialViews.mockResolvedValue([
       { ...commercial("product-1", 9.21), cartItemId: "standard-line" },
       { ...commercial("product-1", 8.25), cartItemId: "campaign-line", effectivePriceEvidence: campaignEvidence },
@@ -28,7 +32,18 @@ describe("DefaultPartnerOrderService", () => {
     expect(snapshot.items).toHaveLength(2);
     expect(snapshot.items[0]).toMatchObject({ cartItemId: "standard-line", quantity: 2, sourceUnitPrice: 9.21 });
     expect(snapshot.items[1]).toMatchObject({ cartItemId: "campaign-line", quantity: 1, sourceUnitPrice: 8.25, effectivePriceEvidence: campaignEvidence });
+    const { cashless } = checkoutConfiguration();
+    expect(dependencies.orderProvider.resolveSalesOrderVat).toHaveBeenCalledExactlyOnceWith({
+      productRefs: [PRODUCT_REF],
+      priceTypeRefs: [cashless.priceTypeRef, campaignEvidence.priceTypeRef],
+      contractRef: cashless.contractRef,
+      organizationRef: cashless.organizationRef,
+    });
     const exported = dependencies.orderProvider.exportSalesOrder.mock.calls[0]![0];
+    expect(exported).toMatchObject({
+      documentTotal: 466, vatIncluded: true, vatAmount: 77.67,
+      items: [{ lineTotal: 322, vatAmount: 53.67 }, { lineTotal: 144, vatAmount: 24 }],
+    });
     expect(exported.items).toHaveLength(2);
     expect(exported.items.map((item: { price: { amount: number } }) => item.price.amount)).toEqual(snapshot.items.map((item) => item.partnerUnitPrice));
     expect(dependencies.pricingService.getAuthoritativeOrderPricing).toHaveBeenCalledOnce();
@@ -40,6 +55,12 @@ describe("DefaultPartnerOrderService", () => {
     await dependencies.service.submit("user-1", input());
     const snapshot = dependencies.orderRepository.beginSubmission.mock.calls[0]![0];
     expect(snapshot.items[0]).toMatchObject({ sourceUnitPrice: 84, sourceCurrencyCode: "USD", partnerUnitPrice: 1470, effectivePriceEvidence: view.effectivePriceEvidence });
+    expect(snapshot.payloadSnapshot).toMatchObject({ documentTotal: 2940, vatIncluded: true, vatAmount: 490 });
+    expect(dependencies.orderProvider.resolveSalesOrderVat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      priceTypeRefs: priceSource === "CAMPAIGN_PROMO"
+        ? [checkoutConfiguration().priceTypeRef, view.effectivePriceEvidence.priceTypeRef]
+        : [checkoutConfiguration().priceTypeRef],
+    }));
     expect(dependencies.orderProvider.exportSalesOrder).toHaveBeenCalledWith(expect.objectContaining({ items: [expect.objectContaining({ price: { amount: 1470, currency: "MDL" } })] }));
     expect(dependencies.pricingService.getAuthoritativeOrderPricing).toHaveBeenCalledWith("user-1", ["product-1"], expect.any(String), "44444444-4444-4444-8444-444444444444");
   });
@@ -98,6 +119,10 @@ describe("DefaultPartnerOrderService", () => {
     expect(dependencies.orderRepository.beginSubmission.mock.calls[0]![0].payloadSnapshot).toMatchObject({
       pricingMode: "rate_113_online",
       paymentIntent: "pay_now",
+      documentTotal: 438,
+      vatIncluded: true,
+      vatAmount: 73,
+      items: [{ lineTotal: 438, vatRatePercent: 20, vatAmount: 73 }],
       rateSnapshot: [expect.objectContaining({
         purpose: "partner_price_usd_to_mdl",
         value: 17.5,
@@ -105,6 +130,9 @@ describe("DefaultPartnerOrderService", () => {
       })],
     });
     expect(dependencies.orderRepository.beginSubmission.mock.calls[0]![0].requestFingerprint).not.toBe("");
+    expect(dependencies.orderProvider.exportSalesOrder.mock.calls[0][0]).toMatchObject({
+      documentTotal: 438, vatIncluded: true, vatAmount: 73,
+    });
   });
 
   it("rejects reusing an idempotency key with another pricing mode", async () => {
@@ -172,6 +200,65 @@ describe("DefaultPartnerOrderService", () => {
     });
     expect(result.status).toBe(PartnerOrderStatus.Submitted);
     expect(dependencies.priceRefreshService.refresh).not.toHaveBeenCalled();
+  });
+
+  it("snapshots and exports each resolved rate including an explicit zero without changing gross totals", async () => {
+    const { service, orderProvider, orderRepository, cartRepository, catalogService, pricingService } = makeDependencies();
+    const secondRef = "a2222222-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    cartRepository.listItems.mockResolvedValue([cartItem("product-1", 2), cartItem("product-2", 1)]);
+    catalogService.getProductOrderIdentities.mockResolvedValue([
+      identity("product-1", "SKU-1", PRODUCT_REF),
+      identity("product-2", "SKU-2", secondRef.toUpperCase()),
+    ]);
+    pricingService.getProductCommercialViews.mockResolvedValue([commercial("product-1", 12.5), commercial("product-2", 6)]);
+    orderProvider.resolveSalesOrderVat.mockResolvedValue({
+      vatIncluded: true, rates: new Map([[secondRef, ZERO_VAT], [PRODUCT_REF, STANDARD_VAT]]),
+    });
+
+    await service.submit("user-1", input());
+
+    expect(orderProvider.resolveSalesOrderVat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      productRefs: [PRODUCT_REF, secondRef], priceTypeRefs: [checkoutConfiguration().priceTypeRef],
+    }));
+    const snapshot = orderRepository.beginSubmission.mock.calls[0][0];
+    expect(snapshot.items).toMatchObject([
+      { productId: "product-1", externalVatRateRef: STANDARD_VAT.rateRef },
+      { productId: "product-2", externalVatRateRef: ZERO_VAT.rateRef },
+    ]);
+    const expected = {
+      documentTotal: 543, vatIncluded: true, vatAmount: 73,
+      items: [
+        { lineTotal: 438, vatRateReference: { externalId: STANDARD_VAT.rateRef }, vatRatePercent: 20, vatAmount: 73 },
+        { lineTotal: 105, vatRateReference: { externalId: ZERO_VAT.rateRef }, vatRatePercent: 0, vatAmount: 0 },
+      ],
+    };
+    expect(snapshot.payloadSnapshot).toMatchObject(expected);
+    expect(orderProvider.exportSalesOrder.mock.calls[0][0]).toMatchObject(expected);
+  });
+
+  it.each([
+    { reason: "resolver failure", error: true },
+    { reason: "only another product has a rate", ref: "a2222222-bbbb-4ccc-8ddd-eeeeeeeeeeee" },
+    { reason: "missing rate", noRate: true },
+    { reason: "malformed rate reference", rate: { ...STANDARD_VAT, rateRef: "invalid" } },
+    { reason: "null GUID", rate: { ...STANDARD_VAT, rateRef: "00000000-0000-0000-0000-000000000000" } },
+    { reason: "unknown percent", rate: { ...STANDARD_VAT, ratePercent: Number.NaN } },
+    { reason: "negative percent", rate: { ...STANDARD_VAT, ratePercent: -1 } },
+    { reason: "tax-exclusive price", excluded: true },
+  ])("rejects invalid VAT before locking the cart or exporting: $reason", async (scenario) => {
+    const { service, orderProvider, orderRepository } = makeDependencies();
+    if (scenario.error) {
+      orderProvider.resolveSalesOrderVat.mockRejectedValue(new Error("Unavailable"));
+    } else {
+      orderProvider.resolveSalesOrderVat.mockResolvedValue({
+        vatIncluded: !scenario.excluded,
+        rates: new Map(scenario.noRate ? [] : [[scenario.ref ?? PRODUCT_REF, scenario.rate ?? STANDARD_VAT]]),
+      });
+    }
+    await expect(service.submit("user-1", input())).rejects.toMatchObject({ code: "ORDER_PAYLOAD_VALIDATION_FAILED" });
+    expect(orderProvider.resolveSalesOrderVat).toHaveBeenCalledOnce();
+    expect(orderRepository.beginSubmission).not.toHaveBeenCalled();
+    expect(orderProvider.exportSalesOrder).not.toHaveBeenCalled();
   });
 
   it("re-reads a stale checkout projection once and completes the same submit intent", async () => {
@@ -790,8 +877,15 @@ describe("DefaultPartnerOrderService", () => {
 
     expect(dependencies.pricingService.getAuthoritativeOrderPricing)
       .toHaveBeenCalledWith("user-1", ["product-1"], cashPriceTypeRef, "44444444-4444-4444-8444-444444444444");
+    expect(dependencies.orderProvider.resolveSalesOrderVat).toHaveBeenCalledExactlyOnceWith({
+      productRefs: [PRODUCT_REF],
+      priceTypeRefs: [cashPriceTypeRef],
+      contractRef: "77777777-7777-4777-8777-777777777777",
+      organizationRef: checkoutConfiguration().cashless.organizationRef,
+    });
     expect(dependencies.orderProvider.exportSalesOrder).toHaveBeenCalledWith(
       expect.objectContaining({
+        documentTotal: 438, vatIncluded: true, vatAmount: 73,
         contractReference: expect.objectContaining({ externalId: "77777777-7777-4777-8777-777777777777" }),
         priceTypeReference: expect.objectContaining({ externalId: cashPriceTypeRef }),
       }),
@@ -971,6 +1065,8 @@ describe("DefaultPartnerOrderService", () => {
     dependencies.orderRepository.findBySubmissionKey.mockResolvedValue(order({ status: PartnerOrderStatus.Submitted }));
     const result = await dependencies.service.submit("user-1", input());
     expect(result.status).toBe(PartnerOrderStatus.Submitted);
+    expect(dependencies.orderProvider.resolveSalesOrderVat).not.toHaveBeenCalled();
+    expect(dependencies.orderRepository.beginSubmission).not.toHaveBeenCalled();
     expect(dependencies.orderProvider.exportSalesOrder).not.toHaveBeenCalled();
   });
 
@@ -1157,7 +1253,7 @@ function makeDependencies(options: {
   };
   const companyAccessService = { getOwnMemberships: vi.fn().mockResolvedValue([{ companyId: "company-1", status: "active" }]), getActiveCompanyContext: vi.fn().mockResolvedValue({ company }) };
   const permissionService = { ensurePermission: vi.fn().mockResolvedValue({ isAllowed: true }) };
-  const catalogService = { getProductOrderIdentities: vi.fn().mockResolvedValue([{ id: "product-1", external1cId: "66666666-6666-4666-8666-666666666666", sku: "SKU-1", name: "Camera" }]) };
+  const catalogService = { getProductOrderIdentities: vi.fn().mockResolvedValue([{ id: "product-1", external1cId: PRODUCT_REF, sku: "SKU-1", name: "Camera" }]) };
   const getProductCommercialViews = vi.fn().mockResolvedValue([commercial("product-1", 12.5)]);
   const pricingService = {
     getProductCommercialViews,
@@ -1181,7 +1277,14 @@ function makeDependencies(options: {
   const checkoutConfigurationRepository = {
     getByCompanyId: vi.fn().mockResolvedValue(checkoutConfiguration()),
   };
-  const orderProvider = { exportSalesOrder: vi.fn().mockResolvedValue(exportResult()), findExportedSalesOrders: vi.fn() };
+  const orderProvider = {
+    resolveSalesOrderVat: vi.fn<NonNullable<OrderProvider["resolveSalesOrderVat"]>>(async ({ productRefs }) => ({
+      vatIncluded: true,
+      rates: new Map(productRefs.map((productRef) => [productRef.toLowerCase(), STANDARD_VAT])),
+    })),
+    exportSalesOrder: vi.fn().mockResolvedValue(exportResult()),
+    findExportedSalesOrders: vi.fn(),
+  };
   const priceRefreshService = { refresh: vi.fn().mockResolvedValue({ verifiedAt: new Date().toISOString(), productCount: 1, providerRequestCount: 1, deduplicated: false, durationMs: 25 }) };
   const commercialRateCheckoutGuard = { ensureFresh: vi.fn().mockResolvedValue({ retailRateId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", checkedAt: new Date().toISOString(), refreshed: false }) };
   const service = new DefaultPartnerOrderService(cartRepository as never, orderRepository as never, companyAccessService as never, permissionService as never, catalogService as never, pricingService as never, partnerProvider as never, orderProvider as never, options, priceRefreshService, checkoutConfigurationRepository as never, commercialRateCheckoutGuard);

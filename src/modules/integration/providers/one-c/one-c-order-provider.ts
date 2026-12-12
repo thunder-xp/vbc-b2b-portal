@@ -24,6 +24,8 @@ import {
 } from "../../errors";
 import type { OneCProviderConfig } from "./one-c-provider.config";
 import { OneCODataClient } from "./one-c-odata-client";
+import { resolveOneCOrderVat } from "./one-c-order-vat";
+import { validateIncludedOrderVat } from "../../mapping/sales-order-vat";
 
 const CUSTOMER_ORDER_RESOURCE = "Document_ЗаказПокупателя";
 const CUSTOMER_ORDER_TYPE = "StandardODATA.Document_ЗаказПокупателя";
@@ -44,6 +46,10 @@ export class OneCCustomerOrderProvider implements OrderProvider {
   private readonly currencyCache = new Map<string, Promise<CurrencyResolution>>();
 
   constructor(private readonly config: OneCProviderConfig) {}
+
+  resolveSalesOrderVat(input: Parameters<NonNullable<OrderProvider["resolveSalesOrderVat"]>>[0]) {
+    return resolveOneCOrderVat(this.config, input);
+  }
 
   async exportSalesOrder(order: SalesOrderDTO): Promise<SalesOrderExportResultDTO> {
     const { baseUrl, username, password } = this.config;
@@ -94,7 +100,7 @@ export class OneCCustomerOrderProvider implements OrderProvider {
       throw new IntegrationProviderUnavailableError("1C customer order creation is unavailable.");
     }
 
-    const responseBody = await response.text();
+    const responseBody = await readExportBody(response);
     const responseDiagnostic = {
       event: "one_c_customer_order_response",
       stage: "one_c_http_response",
@@ -123,7 +129,7 @@ export class OneCCustomerOrderProvider implements OrderProvider {
         httpStatus: response.status,
         responseBodyLength: Buffer.byteLength(responseBody, "utf8"),
       });
-      throw new IntegrationValidationError("1C returned an invalid customer order response.");
+      throw new IntegrationProviderUnavailableError("1C returned an invalid customer order response.");
     }
     if (!isCreatedOrderResponse(value) || value.Posted === true) {
       console.error({
@@ -134,12 +140,17 @@ export class OneCCustomerOrderProvider implements OrderProvider {
         httpStatus: response.status,
         responseBodyLength: Buffer.byteLength(responseBody, "utf8"),
       });
-      throw new IntegrationValidationError("1C returned an invalid customer order response.");
+      throw new IntegrationProviderUnavailableError("1C returned an invalid customer order response.");
     }
 
-    const verifiedOrder = await readBackCreatedOrder(this.config, order, value.Ref_Key);
-
-    return toExportResult(verifiedOrder, order);
+    try {
+      const verifiedOrder = await readBackCreatedOrder(this.config, order, value.Ref_Key);
+      return toExportResult(verifiedOrder, order);
+    } catch (error) {
+      // A successful POST cannot safely be retried on malformed or conflicting evidence.
+      if (error instanceof IntegrationProviderUnavailableError || error instanceof IntegrationTimeoutError) throw error;
+      throw new IntegrationProviderUnavailableError("1C customer order verification is inconclusive.");
+    }
   }
 
   async findExportedSalesOrders(order: SalesOrderDTO): Promise<SalesOrderExportResultDTO[]> {
@@ -167,10 +178,16 @@ export class OneCCustomerOrderProvider implements OrderProvider {
       throw new IntegrationValidationError("1C order reconciliation returned an invalid response.");
     }
 
-    return value.value
-      .filter((candidate) => candidate.Комментарий?.includes(order.portalOrderReference))
-      .filter((candidate) => isVerifiedOrderReadBack(candidate, order, candidate.Ref_Key))
-      .map((candidate) => toExportResult(candidate, order));
+    // Empty results permit a new submission. A hit with conflicting evidence
+    // must remain in reconciliation, even if another row matches the token.
+    return value.value.map((candidate) => {
+      if (!isCreatedOrderResponse(candidate)
+        || !candidate.Комментарий?.includes(order.portalOrderReference)
+        || !isVerifiedOrderReadBack(candidate, order, candidate.Ref_Key)) {
+        throw new IntegrationProviderUnavailableError("1C reconciliation found a conflicting customer order.");
+      }
+      return toExportResult(candidate, order);
+    });
   }
 
   async fetchSalesOrders(): Promise<IntegrationPageResultDTO<SalesOrderDTO>> {
@@ -1282,6 +1299,14 @@ function dateValue(value: unknown): string | null {
   return value;
 }
 
+async function readExportBody(response: Response) {
+  try {
+    return await response.text();
+  } catch {
+    throw new IntegrationProviderUnavailableError("1C customer order response is incomplete.");
+  }
+}
+
 async function readBackCreatedOrder(
   config: OneCProviderConfig,
   order: SalesOrderDTO,
@@ -1295,7 +1320,7 @@ async function readBackCreatedOrder(
 
   const response = await fetchOneC(config, url, "1C customer order read-back is unavailable.");
 
-  const responseBody = await response.text();
+  const responseBody = await readExportBody(response);
   if (!response.ok) {
     console.error({
       event: "one_c_customer_order_read_back",
@@ -1365,9 +1390,6 @@ export function buildOneCCustomerOrderPayload(order: SalesOrderDTO, now = new Da
     СтруктурнаяЕдиницаРезерв_Key: order.reservationStructuralUnitReference.externalId,
     ВидОперации: "ЗаказНаПродажу",
     ...checkout,
-    НалогообложениеНДС: "ОблагаетсяНДС",
-    НДСВключатьВСтоимость: true,
-    СуммаВключаетНДС: true,
     УчитыватьВНУ: true,
     ДатаОтгрузки: order.requestedDeliveryDate,
     СуммаДокумента: roundMoney(order.documentTotal),
@@ -1383,7 +1405,7 @@ export function buildOneCCustomerOrderPayload(order: SalesOrderDTO, now = new Da
       Сумма: roundMoney(item.lineTotal),
       Всего: roundMoney(item.lineTotal),
       СтавкаНДС_Key: item.vatRateReference.externalId,
-      СуммаНДС: 0,
+      СуммаНДС: item.vatAmount,
       ДатаОтгрузки: order.requestedDeliveryDate,
       СтруктурнаяЕдиницаРезерв_Key: order.reservationStructuralUnitReference.externalId,
       ТипНоменклатурыЗапас: true,
@@ -1415,6 +1437,7 @@ export function buildLegacyMinimalOneCCustomerOrderPayload(
     Комментарий: order.comment,
     Запасы: order.items.map((item, index) => ({
       СтавкаНДС_Key: item.vatRateReference.externalId,
+      СуммаНДС: item.vatAmount,
       LineNumber: index + 1,
       ТипНоменклатурыЗапас: true,
       Номенклатура: item.productReference.externalId,
@@ -1423,7 +1446,7 @@ export function buildLegacyMinimalOneCCustomerOrderPayload(
       ЕдиницаИзмерения: item.unitReference.externalId,
       ЕдиницаИзмерения_Type: UNIT_TYPE,
       Цена: item.price?.amount,
-      Сумма: item.price?.amount,
+      Сумма: roundMoney(item.lineTotal),
       Количество: item.quantity,
       Всего: roundMoney(item.lineTotal),
     })),
@@ -1440,7 +1463,14 @@ function checkoutFields(order: SalesOrderDTO) {
   if (fulfillmentMethod === "delivery" && !carrierRef) {
     throw new IntegrationValidationError("1C delivery carrier is required.");
   }
+  validateIncludedOrderVat(order);
+  if (order.items.some((item) => !isOneCGuid(item.vatRateReference?.externalId))) {
+    throw new IntegrationValidationError("1C VAT rate reference is missing.");
+  }
   return {
+    НалогообложениеНДС: "ОблагаетсяНДС",
+    НДСВключатьВСтоимость: true,
+    СуммаВключаетНДС: order.vatIncluded,
     ТипДенежныхСредств: paymentMethod === "cash" ? "Наличные" : "Безналичные",
     СпособДоставки: fulfillmentMethod === "delivery" ? "Курьер" : "Самовывоз",
     ...(carrierRef ? { СлужбаДоставки_Key: carrierRef } : {}),
@@ -1450,6 +1480,7 @@ function checkoutFields(order: SalesOrderDTO) {
       ДатаОплаты: toOneCDateTime(plannedPaymentDate),
       ПроцентОплаты: 100,
       СуммаОплаты: roundMoney(order.documentTotal),
+      СуммаНДСОплаты: order.vatAmount,
     }],
   };
 }
@@ -1503,13 +1534,17 @@ export function toOneCChisinauLocalDateTime(value: Date): string {
 function isCreatedOrderResponse(value: unknown): value is { Ref_Key: string; Number: string; Date: string; Posted?: boolean } {
   if (!value || typeof value !== "object") return false;
   const row = value as Record<string, unknown>;
-  return typeof row.Ref_Key === "string" && /^[0-9a-f-]{36}$/i.test(row.Ref_Key)
+  return typeof row.Ref_Key === "string" && isOneCGuid(row.Ref_Key)
     && typeof row.Number === "string" && row.Number.trim().length > 0
     && typeof row.Date === "string" && Number.isFinite(Date.parse(row.Date))
     && (row.Posted === undefined || typeof row.Posted === "boolean");
 }
 
 type CreatedOrderResponse = {
+  СуммаВключаетНДС?: boolean;
+  НалогообложениеНДС?: string;
+  НДСВключатьВСтоимость?: boolean;
+  Организация_Key?: string;
   Ref_Key: string;
   Number: string;
   Date: string;
@@ -1529,7 +1564,7 @@ type CreatedOrderResponse = {
   СлужбаДоставки_Key?: string;
 };
 
-const readBackFields = "Ref_Key,Number,Date,Posted,Контрагент_Key,Договор_Key,ВидЦен_Key,ВалютаДокумента_Key,ТипДенежныхСредств,ЗапланироватьОплату,ПлатежныйКалендарь,СпособДоставки,СлужбаДоставки_Key,ДатаОтгрузки,СуммаДокумента,Комментарий,Запасы";
+const readBackFields = "Ref_Key,Number,Date,Posted,Контрагент_Key,Договор_Key,Организация_Key,ВидЦен_Key,ВалютаДокумента_Key,ТипДенежныхСредств,ЗапланироватьОплату,ПлатежныйКалендарь,СпособДоставки,СлужбаДоставки_Key,ДатаОтгрузки,СуммаДокумента,СуммаВключаетНДС,НДСВключатьВСтоимость,НалогообложениеНДС,Комментарий,Запасы";
 
 function isVerifiedOrderReadBack(
   value: unknown,
@@ -1547,6 +1582,12 @@ function isVerifiedOrderReadBack(
   const carrierMatches = fulfillmentMethod === "pickup"
     ? !row.СлужбаДоставки_Key || row.СлужбаДоставки_Key === "00000000-0000-0000-0000-000000000000"
     : row.СлужбаДоставки_Key?.toLowerCase() === order.carrierReference?.externalId.toLowerCase();
+  // Previously submitted documents do not carry the new VAT evidence.
+  const verifyVat = order.vatIncluded !== undefined || order.vatAmount !== undefined;
+  if (verifyVat && (row.СуммаВключаетНДС !== true || order.vatIncluded !== true
+    || row.НалогообложениеНДС !== "ОблагаетсяНДС" || row.НДСВключатьВСтоимость !== true
+    || row.Организация_Key?.toLowerCase() !== order.organizationReference.externalId.toLowerCase()
+    || row.ПлатежныйКалендарь?.length !== 1 || readVatNumber(paymentRow?.СуммаНДСОплаты) !== order.vatAmount)) return false;
   if (
     row.Ref_Key.toLowerCase() !== externalId.toLowerCase() ||
     row.Контрагент_Key?.toLowerCase() !== order.partnerCompanyReference.externalId.toLowerCase() ||
@@ -1572,6 +1613,10 @@ function isVerifiedOrderReadBack(
     const matchIndex = unmatched.findIndex((item) => {
       if (!item || typeof item !== "object") return false;
       const actual = item as Record<string, unknown>;
+      if (verifyVat && (stringValue(actual.СтавкаНДС_Key).toLowerCase() !== expected.vatRateReference.externalId.toLowerCase()
+        || readVatNumber(actual.СуммаНДС) !== expected.vatAmount
+        || readVatNumber(actual.Сумма) !== expected.lineTotal
+        || readVatNumber(actual.Всего) !== expected.lineTotal)) return false;
       return actual.Номенклатура === expected.productReference.externalId &&
         Number(actual.Количество) === expected.quantity &&
         moneyEquals(Number(actual.Цена), expected.price?.amount ?? Number.NaN);
@@ -1605,6 +1650,12 @@ function isOrderCollection(value: unknown): value is { value: CreatedOrderRespon
   return Boolean(value && typeof value === "object" && Array.isArray((value as { value?: unknown }).value));
 }
 
+function readVatNumber(value: unknown): number | null {
+  if (typeof value !== "number" && !(typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value.trim()))) return null;
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+
 function toExportResult(order: CreatedOrderResponse, expected: SalesOrderDTO): SalesOrderExportResultDTO {
   const paymentRow = Array.isArray(order.ПлатежныйКалендарь)
     ? order.ПлатежныйКалендарь.find((item) => item && typeof item === "object") as Record<string, unknown> | undefined
@@ -1626,9 +1677,7 @@ function toExportResult(order: CreatedOrderResponse, expected: SalesOrderDTO): S
       fulfillmentMethod: expected.fulfillmentMethod ?? "pickup",
       carrierRef: expected.fulfillmentMethod === "delivery" ? order.СлужбаДоставки_Key ?? null : null,
       paymentAmount: Number(paymentRow?.СуммаОплаты),
-      paymentVatAmount: Number.isFinite(Number(paymentRow?.СуммаНДСОплаты))
-        ? Number(paymentRow?.СуммаНДСОплаты)
-        : null,
+      paymentVatAmount: readVatNumber(paymentRow?.СуммаНДСОплаты),
     },
   };
 }

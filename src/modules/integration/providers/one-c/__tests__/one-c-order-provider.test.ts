@@ -22,6 +22,8 @@ const order: SalesOrderDTO = {
   reservationStructuralUnitReference: ref("86197770-0aac-431a-aad6-8e7099029bbb"),
   portalOrderReference: "55555555-5555-4555-8555-555555555555",
   status: "draft", currency: "USD", requestedDeliveryDate: "2099-01-10", documentTotal: 1314,
+  vatIncluded: true,
+  vatAmount: 219,
   paymentMethod: "cashless",
   plannedPaymentDate: "2099-01-09",
   fulfillmentMethod: "pickup",
@@ -32,6 +34,7 @@ const order: SalesOrderDTO = {
     characteristicReference: ref("00000000-0000-0000-0000-000000000000"),
     unitReference: ref("a4f770f7-5a4e-435f-a55f-28cb995d36c9"),
     vatRateReference: ref("acf7b292-1a78-11e5-8b0f-00155d010501"), lineTotal: 1314,
+    vatRatePercent: 20, vatAmount: 219,
   }],
   comment: "Portal test", metadata: null,
 };
@@ -57,11 +60,13 @@ describe("OneCCustomerOrderProvider", () => {
       currency: "MDL",
       currencyReference: ref("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
       documentTotal: 438,
+      vatAmount: 73,
       items: [{
         ...order.items[0]!,
         price: { amount: 219, currency: "MDL" },
         quantity: 2,
         lineTotal: 438,
+        vatAmount: 73,
       }],
     };
 
@@ -69,6 +74,8 @@ describe("OneCCustomerOrderProvider", () => {
 
     expect(Object.values(payload)).toContain("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
     expect(Object.values(payload)).toContain(438);
+    expect(payload.Запасы[0]).toMatchObject({ СуммаНДС: 73, Сумма: 438, Всего: 438 });
+    expect(payload.ПлатежныйКалендарь[0]).toMatchObject({ СуммаОплаты: 438, СуммаНДСОплаты: 73 });
     expect(Object.values(payload).some((value) => Array.isArray(value) && value.some((line) => {
       const fields = Object.values(line as Record<string, unknown>);
       return fields.includes(219) && fields.includes(2) && fields.includes(438);
@@ -85,15 +92,17 @@ describe("OneCCustomerOrderProvider", () => {
     ].sort());
     expect(payload).toMatchObject({ Posted: false, Автор_Key: "272a1ac4-0194-11eb-8975-000c29cf9dd4", ДатаОтгрузки: "2099-01-10", СуммаДокумента: 1314 });
     expect(payload.ЗапланироватьОплату).toBe(true);
+    expect(payload.СуммаВключаетНДС).toBe(true);
     expect(payload.ПлатежныйКалендарь).toEqual([{
       LineNumber: 1,
       ДатаОплаты: "2099-01-09T00:00:00",
       ПроцентОплаты: 100,
       СуммаОплаты: 1314,
+      СуммаНДСОплаты: 219,
     }]);
     expect(payload).not.toHaveProperty("Ref_Key");
     expect(payload).not.toHaveProperty("Number");
-    expect(payload.Запасы[0]).toMatchObject({ Цена: 1314, Количество: 1, Сумма: 1314, Всего: 1314, СуммаНДС: 0, ДатаОтгрузки: "2099-01-10", ТипНоменклатурыЗапас: true, Резерв: 0, РезервОтгрузка: 0 });
+    expect(payload.Запасы[0]).toMatchObject({ Цена: 1314, Количество: 1, Сумма: 1314, Всего: 1314, СуммаНДС: 219, ДатаОтгрузки: "2099-01-10", ТипНоменклатурыЗапас: true, Резерв: 0, РезервОтгрузка: 0 });
     expect(payload).not.toHaveProperty("КалендарьОплаты");
     expect(payload).not.toHaveProperty("ДатаОплаты");
     expect(Object.keys(payload.Запасы[0]!).sort()).toEqual([
@@ -138,6 +147,9 @@ describe("OneCCustomerOrderProvider", () => {
       ВидЦен_Key: "33333333-3333-4333-8333-333333333333",
       ВалютаДокумента_Key: "44444444-4444-4444-8444-444444444444",
       Кратность: 1,
+      НДСВключатьВСтоимость: true,
+      НалогообложениеНДС: "ОблагаетсяНДС",
+      СуммаВключаетНДС: true,
       СуммаДокумента: 1314,
       СпособДоставки: "Самовывоз",
       ТипДенежныхСредств: "Безналичные",
@@ -147,10 +159,12 @@ describe("OneCCustomerOrderProvider", () => {
         ДатаОплаты: "2099-01-09T00:00:00",
         ПроцентОплаты: 100,
         СуммаОплаты: 1314,
+        СуммаНДСОплаты: 219,
       }],
       Комментарий: "Portal test",
       Запасы: [{
         СтавкаНДС_Key: "acf7b292-1a78-11e5-8b0f-00155d010501",
+        СуммаНДС: 219,
         LineNumber: 1,
         ТипНоменклатурыЗапас: true,
         Номенклатура: "66666666-6666-4666-8666-666666666666",
@@ -165,23 +179,26 @@ describe("OneCCustomerOrderProvider", () => {
       }],
     });
     expect(JSON.stringify(payload)).not.toMatch(
-      /Posted|Автор_Key|СостояниеЗаказа|Резерв|СуммаНДС/,
+      /Posted|Автор_Key|СостояниеЗаказа|Резерв/,
     );
   });
 
-  it("keeps legacy line sum equal to unit price while total reflects quantity", () => {
+  it("includes the full quantity in both legacy gross amount fields", () => {
     const payload = buildLegacyMinimalOneCCustomerOrderPayload({
       ...order,
       documentTotal: 2628,
-      items: [{ ...order.items[0]!, quantity: 2, lineTotal: 2628 }],
+      vatAmount: 438,
+      items: [{ ...order.items[0]!, quantity: 2, lineTotal: 2628, vatAmount: 438 }],
     });
 
     expect(payload.Запасы[0]).toMatchObject({
       Цена: 1314,
-      Сумма: 1314,
+      Сумма: 2628,
       Количество: 2,
       Всего: 2628,
+      СуммаНДС: 438,
     });
+    expect(payload.ПлатежныйКалендарь[0]).toMatchObject({ СуммаОплаты: 2628, СуммаНДСОплаты: 438 });
   });
 
   it("uses the legacy-minimal payload only when explicitly enabled", async () => {
@@ -208,7 +225,7 @@ describe("OneCCustomerOrderProvider", () => {
     const payload = JSON.parse(String(init.body)) as Record<string, unknown>;
     expect(payload).not.toHaveProperty("Posted");
     expect(payload).not.toHaveProperty("Автор_Key");
-    expect(payload).toMatchObject({ Запасы: [expect.objectContaining({ LineNumber: 1 })] });
+    expect(payload).toMatchObject({ Запасы: [expect.objectContaining({ LineNumber: 1, СуммаНДС: 219 })] });
   });
 
   it("posts JSON and returns the validated unposted 1C identity", async () => {
@@ -236,6 +253,7 @@ describe("OneCCustomerOrderProvider", () => {
         plannedPaymentDate: "2099-01-09",
         fulfillmentMethod: "pickup",
         paymentAmount: 1314,
+        paymentVatAmount: 219,
       },
     });
   });
@@ -267,6 +285,17 @@ describe("OneCCustomerOrderProvider", () => {
     { ДатаОтгрузки: "2099-01-11T00:00:00" },
     { СуммаДокумента: 1315 },
     { Posted: true },
+    { СуммаВключаетНДС: false },
+    { НДСВключатьВСтоимость: false },
+    { НалогообложениеНДС: "БезНДС" },
+    { Организация_Key: 123 },
+    { Запасы: [{ ...readBackRow().Запасы[0], Сумма: 1315 }] },
+    { ПлатежныйКалендарь: [{ ...readBackRow().ПлатежныйКалендарь[0], СуммаНДСОплаты: 0 }] },
+    { ПлатежныйКалендарь: [{ ...readBackRow().ПлатежныйКалендарь[0], СуммаНДСОплаты: null }] },
+    { Запасы: [{ ...readBackRow().Запасы[0], СуммаНДС: 0 }] },
+    { Запасы: [{ ...readBackRow().Запасы[0], СуммаНДС: null }] },
+    { Запасы: [{ ...readBackRow().Запасы[0], СтавкаНДС_Key: "99999999-9999-4999-8999-999999999999" }] },
+    { Запасы: [{ ...readBackRow().Запасы[0], Всего: 1315 }] },
   ])("blocks completion when read-back differs from the submitted order: %o", async (override) => {
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -282,6 +311,26 @@ describe("OneCCustomerOrderProvider", () => {
 
     await expect(provider.orders.exportSalesOrder(order))
       .rejects.toBeInstanceOf(IntegrationProviderUnavailableError);
+  });
+
+  it.each([null, "", "  ", false, "not-numeric"])("does not report missing or invalid payment VAT as a real zero (%j)", async (raw) => {
+    const row = readBackRow({ Комментарий: order.portalOrderReference });
+    const calendar = [{ ...row.ПлатежныйКалендарь[0], СуммаНДСОплаты: raw }];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ value: [{ ...row, ПлатежныйКалендарь: calendar }] })));
+    const provider = new OneCProvider({ baseUrl: "https://erp.example/odata", username: "user", password: "secret", requestTimeoutMs: 10000 });
+    const historicalOrder = JSON.parse(JSON.stringify(order));
+    delete historicalOrder.vatIncluded;
+    delete historicalOrder.vatAmount;
+    expect((await provider.orders.findExportedSalesOrders(historicalOrder))[0]?.readBack?.paymentVatAmount).toBeNull();
+  });
+
+  it("never interprets a mismatched order with the same token as permission to POST again", async () => {
+    const row = readBackRow({ Комментарий: order.portalOrderReference, СуммаДокумента: 1 });
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ value: [row] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const provider = new OneCProvider({ baseUrl: "https://erp.example/odata", username: "user", password: "secret", requestTimeoutMs: 10000 });
+    await expect(provider.orders.findExportedSalesOrders(order)).rejects.toBeInstanceOf(IntegrationProviderUnavailableError);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(expect.any(URL), expect.objectContaining({ method: "GET" }));
   });
 
   it("finds one verified order by the exact submission token without posting", async () => {
@@ -348,16 +397,25 @@ function readBackRow(overrides: Record<string, unknown> = {}) {
       ДатаОплаты: "2099-01-09T00:00:00",
       ПроцентОплаты: 100,
       СуммаОплаты: order.documentTotal,
+      СуммаНДСОплаты: order.vatAmount,
     }],
     СпособДоставки: "Самовывоз",
     СлужбаДоставки_Key: "00000000-0000-0000-0000-000000000000",
     ДатаОтгрузки: "2099-01-10T00:00:00",
     СуммаДокумента: order.documentTotal,
+    СуммаВключаетНДС: order.vatIncluded,
+    Организация_Key: order.organizationReference.externalId,
+    НалогообложениеНДС: "ОблагаетсяНДС",
+    НДСВключатьВСтоимость: true,
     Комментарий: order.comment,
     Запасы: order.items.map((item) => ({
       Номенклатура: item.productReference.externalId,
       Количество: item.quantity,
       Цена: item.price?.amount,
+      Сумма: item.lineTotal,
+      Всего: item.lineTotal,
+      СтавкаНДС_Key: item.vatRateReference.externalId,
+      СуммаНДС: item.vatAmount,
     })),
     ...overrides,
   };
