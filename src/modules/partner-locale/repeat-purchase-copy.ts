@@ -2,7 +2,8 @@ import { definePartnerCopy } from "./define-copy";
 
 export const repeatPurchaseCopy = definePartnerCopy(
   {
-    title: "Вы покупали ранее",
+    title: "Мои товары",
+    unknownProduct: "Товар из истории покупок",
     allCategories: "Все",
     searchLabel: "Поиск по истории покупок",
     searchPlaceholder: "SKU, модель или название",
@@ -17,7 +18,8 @@ export const repeatPurchaseCopy = definePartnerCopy(
     pages: "Страницы истории покупок",
   },
   {
-    title: "Produse cumpărate anterior",
+    title: "Produsele mele",
+    unknownProduct: "Produs din istoricul achizițiilor",
     allCategories: "Toate",
     searchLabel: "Căutare în istoricul achizițiilor",
     searchPlaceholder: "Cod, model sau denumire",

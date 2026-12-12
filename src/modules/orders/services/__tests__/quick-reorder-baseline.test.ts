@@ -28,11 +28,14 @@ describe("quick reorder baseline architecture", () => {
   it("has a proven idempotent single-RPC cart merge pattern", () => {
     const service = source("src/modules/orders/services/cart.service.ts");
     const repository = source("src/modules/orders/repositories/supabase/order.supabase-repository.ts");
-    const migration = source("supabase/migrations/20260716190000_estimate_versions_workflow.sql");
+    const checked = source("supabase/migrations/20261212231100_checked_order_reorder.sql");
+    const migration = source("supabase/migrations/20260720020000_quick_reorder_cart_conversion.sql");
 
     expect(service).toContain("getProductCommercialViews(userId, ids)");
-    expect(repository).toContain('rpc("merge_estimate_products_into_cart"');
-    expect(migration).toContain("where company_id = target_company_id and request_key = target_request_key");
+    expect(repository).toContain('rpc("merge_order_reorder_items_into_cart_checked"');
+    expect(checked).toContain("private.lock_partner_cart_context(company, expected_cart_id, true)");
+    expect(checked).toContain("result := public.merge_order_reorder_items_into_cart(");
+    expect(migration).toContain("from public.order_reorder_attempts where request_key = target_request_key");
     expect(migration).toContain("on conflict (cart_id, product_id) do update");
   });
 

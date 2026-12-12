@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const migration = readFileSync(
-  resolve("supabase/migrations/20260905173723_partner_live_reorder_workspace.sql"),
+  resolve("supabase/migrations/20260905175257_partner_live_reorder_workspace.sql"),
   "utf8",
 );
 

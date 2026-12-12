@@ -18,6 +18,11 @@ import type { SalesOrderHistoryDTO } from "../../integration/dto";
 import { evaluateFreshness, type FreshnessView } from "../../integration/freshness";
 import type {
   PartnerOrderHistoryFilter,
+  PartnerOrderHistoryListRow,
+  MyPurchasedProductRecord,
+  PurchasedProductPage,
+  PurchasedProductQuery,
+  PurchasedProductSort,
   PartnerOrderHistoryRepository,
   PartnerOrderRepository,
   OrderDateChangeRequestRepository,
@@ -33,11 +38,9 @@ import type {
   PartnerOrderHistorySyncState,
   OrderHistoryBootstrapState,
 } from "../types";
-import {
-  PartnerOrderIntegrationStatus,
-  PartnerOrderStatus,
-} from "../types";
+import { PartnerOrderIntegrationStatus } from "../types";
 import { classifyOrderHistorySyncError, OrderHistorySyncError } from "./order-history.errors";
+import { emptyPurchaseCurrent, type PurchaseCurrentDto, type PurchaseCurrentService } from "./purchase-current";
 import {
   projectPartnerOrderReconciliationState,
   type PartnerOrderReconciliationStateDto,
@@ -59,7 +62,19 @@ const STATE_LABELS = {
   completed: "Отгружен",
 } as const;
 
+export type PartnerOrderHistoryListInput = {
+  filter?: string | null;
+  search?: string | null;
+  from?: string | null;
+  to?: string | null;
+  page?: number | string | null;
+};
+
 export type PartnerOrderHistorySummaryDto = {
+  canRepeat?: boolean;
+  companyName?: string;
+  projectName?: string | null;
+  documentCount?: number;
   id: string;
   primaryLabel: string;
   statusLabel: string;
@@ -81,6 +96,11 @@ export type PartnerOrderHistoryDetailDto = PartnerOrderHistorySummaryDto & {
   originLabel: string | null;
   lines: Array<{
     lineId?: string;
+    current?: PurchaseCurrentDto;
+    currencyCode?: string | null;
+    model?: string | null;
+    vat?: string;
+    portalVat?: string;
     product: ProductReferenceDto | null;
     productName: string;
     sku: string | null;
@@ -117,6 +137,17 @@ export type PlannedShipmentDto = PartnerOrderHistorySummaryDto & {
     awaitingOneC: boolean;
     reviewComment: string | null;
   } | null;
+};
+
+export type { PurchasedProductSort };
+export type MyPurchasedProductsInput = Partial<Omit<PurchasedProductQuery, "companyId">> & {
+  sort?: PurchasedProductSort;
+};
+
+export type MyPurchasedProductDto = MyPurchasedProductRecord & {
+  imageUrl: string | null;
+  commercialView: ProductCommercialViewDto | null;
+  current: PurchaseCurrentDto;
 };
 
 export type PreviouslyPurchasedProductDto = {
@@ -161,6 +192,7 @@ export type PartnerOrderHistorySyncResult = {
 };
 
 export interface PartnerOrderHistoryService {
+  listMyPurchasedProducts?(userId: string, input?: MyPurchasedProductsInput): Promise<PurchasedProductPage<MyPurchasedProductDto>>;
   listPreviouslyPurchasedProducts?(userId: string, input?: {
     categoryIds?: string[];
     limit?: number;
@@ -173,8 +205,10 @@ export interface PartnerOrderHistoryService {
     totalPages: number;
     total: number;
   }>;
-  list(userId: string, input: { filter?: string | null; search?: string | null; page?: number | string | null }): Promise<{
+  list(userId: string, input: PartnerOrderHistoryListInput): Promise<{
     orders: PartnerOrderHistorySummaryDto[];
+    from: string;
+    to: string;
     filter: PartnerOrderHistoryFilter;
     search: string;
     page: number;
@@ -199,6 +233,7 @@ export class DefaultPartnerOrderHistoryService implements PartnerOrderHistorySer
     private readonly orderProvider?: OrderProvider,
     private readonly dateChangeRepository?: OrderDateChangeRequestRepository,
     private readonly productReferenceService?: ProductReferenceService,
+    private readonly purchaseCurrentService?: PurchaseCurrentService,
   ) {}
 
   async listPreviouslyPurchasedProducts(
@@ -209,16 +244,7 @@ export class DefaultPartnerOrderHistoryService implements PartnerOrderHistorySer
     if (!this.historyRepository.listPreviouslyPurchasedProducts) {
       throw new InvalidStateError("Previously purchased products are unavailable.");
     }
-    const limit = boundedInteger(input.limit, 20, 1, 24);
-    const offset = boundedInteger(input.offset, 0, 0, 5000);
-    const result = await this.historyRepository.listPreviouslyPurchasedProducts({
-      categoryIds: normalizeUuidList(input.categoryIds),
-      companyId: context.company.id,
-      limit,
-      offset,
-      period: resolveRollingPeriod(input.period),
-      search: normalizeProductSearch(input.search),
-    });
+    const result = await this.historyRepository.listPreviouslyPurchasedProducts(purchaseQuery(context.company.id, input));
     return {
       allCount: result.allCount,
       items: result.items.map((record) => {
@@ -248,49 +274,80 @@ export class DefaultPartnerOrderHistoryService implements PartnerOrderHistorySer
     };
   }
 
-  async list(userId: string, input: { filter?: string | null; search?: string | null; page?: number | string | null }) {
+  async listMyPurchasedProducts(
+    userId: string, input: MyPurchasedProductsInput = {},
+  ): Promise<PurchasedProductPage<MyPurchasedProductDto>> {
+    const context = await this.resolveContext(userId, ORDERS_VIEW_PERMISSION);
+    const companyId = context.company.id;
+    await this.permissionService.ensurePermission(userId, companyId, "catalog.view");
+    if (!this.historyRepository.listMyPurchasedProducts || !this.purchaseCurrentService) {
+      throw new InvalidStateError("Purchased products are unavailable.");
+    }
+    const result = await this.historyRepository.listMyPurchasedProducts({
+      ...purchaseQuery(companyId, input),
+      sort: input.sort === "name" || input.sort === "frequent" ? input.sort : "recent",
+    });
+    const currentByProduct = result.items.length ? await this.purchaseCurrentService.getForProducts(
+      userId, companyId,
+      result.items.flatMap((item) => item.id ? [item.id] : []),
+      result.items.map((item) => item.lineId),
+    ) : new Map<string, PurchaseCurrentDto>();
+    return {
+      ...result,
+      items: result.items.map((item) => {
+        const current = currentByProduct.get(item.lineId)
+          ?? (item.id ? currentByProduct.get(item.id) : undefined)
+          ?? emptyPurchaseCurrent();
+        return {
+          ...item,
+          current,
+          imageUrl: current.imageUrl,
+          commercialView: current.commercialView ?? null,
+        };
+      }),
+    };
+  }
+
+  async list(userId: string, input: PartnerOrderHistoryListInput) {
     const context = await this.resolveContext(userId, ORDERS_VIEW_PERMISSION);
     const filter = parseFilter(input.filter);
     const search = normalizeSearch(input.search);
     const page = parsePage(input.page);
-    const [portalOrders, canViewPartnerPrice, syncState, bootstrapState] = await Promise.all([
-      this.portalOrderRepository.listConfirmedByCompanyId?.(context.company.id)
-        ?? this.portalOrderRepository.listByCompanyId(context.company.id),
-      this.canViewPartnerPrice(userId, context.company.id),
+    const from = normalizeHistoryDate(input.from);
+    const to = normalizeHistoryDate(input.to);
+    if (from && to && from > to) throw new InvalidStateError("Invalid order date range.");
+    const [result, permissions, syncState, bootstrapState] = await Promise.all([
+      this.historyRepository.listVisible({
+        companyId: context.company.id,
+        filter,
+        search: search || null,
+        from: from || null,
+        to: to || null,
+        offset: (page - 1) * LIST_PAGE_SIZE,
+        limit: LIST_PAGE_SIZE,
+      }),
+      this.permissionService.getEffectivePermissionContext(userId, context.company.id),
       this.historyRepository.getSyncState(context.company.id),
       this.historyRepository.getBootstrapState?.(context.company.id) ?? Promise.resolve(null),
     ]);
-    const historyIdentities = await (this.historyRepository.listMergeIdentities?.(
-      context.company.id,
-      {
-        external1cRefs: portalOrders.flatMap((order) => order.external1cRef ? [order.external1cRef] : []),
-        portalOrderIds: portalOrders.map((order) => order.id),
-      },
-    ) ?? Promise.resolve([]));
-    const localOrders = selectUnmergedConfirmedOrders(portalOrders, historyIdentities, filter, search);
-    const start = (page - 1) * LIST_PAGE_SIZE;
-    const pageLocalOrders = localOrders.slice(start, start + LIST_PAGE_SIZE);
-    const historyOffset = Math.max(0, start - localOrders.length);
-    const historyLimit = LIST_PAGE_SIZE - pageLocalOrders.length;
-    const result = await this.historyRepository.listVisible({
-      companyId: context.company.id,
-      filter,
-      search: search || null,
-      offset: historyOffset,
-      limit: historyLimit,
-    });
-    const orders = [
-      ...pageLocalOrders.map((order) => toConfirmedPortalSummary(order, canViewPartnerPrice)),
-      ...result.items.map((order) => toSummary(order, canViewPartnerPrice)),
-    ];
-    const total = result.total + localOrders.length;
+    const { canViewPartnerPrice } = resolveCommercialVisibility(permissions);
+    const canManage = [ORDERS_MANAGE_PERMISSION, "cart.manage", "catalog.view"]
+      .every((code) => permissions.effectivePermissionCodes.includes(code));
     return {
-      orders,
+      orders: result.items.map((order) => ({
+        ...toSummary(order, canViewPartnerPrice),
+        canRepeat: canManage && order.oneCPosted && !order.portalFallback && order.positionCount > 0,
+        companyName: context.company.displayName,
+        projectName: order.projectName ?? null,
+        documentCount: order.documentCount ?? 0,
+      })),
       filter,
       search,
+      from,
+      to,
       page,
-      totalPages: Math.max(1, Math.ceil(total / LIST_PAGE_SIZE)),
-      total,
+      totalPages: Math.max(1, Math.ceil(result.total / LIST_PAGE_SIZE)),
+      total: result.total,
       syncState,
       bootstrapState,
       freshness: evaluateFreshness(syncState?.finishedAt ?? syncState?.lastIncrementalSyncAt ?? syncState?.lastSuccessfulFullSyncAt, "activeOrder", "Заказы"),
@@ -360,26 +417,33 @@ export class DefaultPartnerOrderHistoryService implements PartnerOrderHistorySer
 
   async get(userId: string, orderId: string): Promise<PartnerOrderHistoryDetailDto> {
     const normalizedOrderId = requirePortalUuid(orderId);
-    const aggregate = this.historyRepository.getDetailAggregate
-      ? await this.historyRepository.getDetailAggregate(normalizedOrderId)
-      : null;
+    const [context, aggregate] = await Promise.all([
+      this.resolveContext(userId, ORDERS_VIEW_PERMISSION),
+      this.historyRepository.getDetailAggregate?.(normalizedOrderId),
+    ]);
     if (aggregate) {
+      if (aggregate.order.companyId !== context.company.id || !aggregate.order.partnerVisible
+        || aggregate.order.oneCDeletionMark) throw new NotFoundError("Order was not found.");
+      const current = await this.purchaseCurrentService?.getForProducts(
+        userId, context.company.id, aggregate.productReferences.map((item) => item.productId),
+        aggregate.items.map((item) => item.id), false,
+      );
       const referenceByProduct = new Map(
         aggregate.productReferences.map((reference) => [reference.productId, reference]),
       );
       const lineInputs = aggregate.items.map((item) => ({
-        ...toDetailLine(item, aggregate.canViewPartnerPrice),
+        ...toDetailLine(item, aggregate.canViewPartnerPrice, aggregate.order.currencyCode, aggregate.submissionVat?.[item.id]),
+        current: current?.get(item.id) ?? emptyPurchaseCurrent(),
         productId: item.productId,
       }));
       const snapshot = aggregate.portalSnapshot;
       const snapshotCurrency = snapshot?.currencyCode
         ?? snapshot?.items.find((item) => item.currencyCode)?.currencyCode
         ?? null;
-      const snapshotTotal = snapshot?.documentTotal
-        ?? snapshot?.items.reduce((total, item) => total + (item.lineTotal ?? 0), 0)
-        ?? null;
+      const snapshotTotal = snapshot?.documentTotal ?? null;
       return {
         ...toSummary(aggregate.order, aggregate.canViewPartnerPrice),
+        canRepeat: lineInputs.some((line) => line.current.canRepeat),
         companyName: aggregate.companyName,
         originType: aggregate.order.originType,
         originLabel: aggregate.order.originType === "partner_platform"
@@ -414,7 +478,6 @@ export class DefaultPartnerOrderHistoryService implements PartnerOrderHistorySer
       };
     }
 
-    const context = await this.resolveContext(userId, ORDERS_VIEW_PERMISSION);
     const canViewPartnerPrice = await this.canViewPartnerPrice(
       userId,
       context.company.id,
@@ -437,7 +500,7 @@ export class DefaultPartnerOrderHistoryService implements PartnerOrderHistorySer
       this.loadPortalSnapshot(order, canViewPartnerPrice),
     ]);
     const lineInputs = items.map((item) => ({
-      ...toDetailLine(item, canViewPartnerPrice),
+      ...toDetailLine(item, canViewPartnerPrice, order.currencyCode),
       productId: item.productId,
     }));
     const referenceByProduct = await this.resolveProductReferences(userId, [
@@ -496,14 +559,23 @@ export class DefaultPartnerOrderHistoryService implements PartnerOrderHistorySer
       && order.currencyCode
       ? formatMoney(order.documentTotal, order.currencyCode)
       : undefined;
-    const references = await this.resolveProductReferences(userId, items.map((item) => item.productId));
+    const productIds = items.map((item) => item.productId);
+    const [references, current] = await Promise.all([
+      this.resolveProductReferences(userId, productIds),
+      this.purchaseCurrentService?.getForProducts(userId, companyId, productIds, [], false),
+    ]);
+    const taxes = canViewPartnerPrice ? portalVatByLine(order.payloadSnapshot, items) : undefined;
     const lines = items.map((item) => ({
       product: references.get(item.productId) ?? null,
+      current: current?.get(item.productId) ?? emptyPurchaseCurrent(),
       productName: item.productName,
+      model: item.productName,
       sku: item.sku,
       quantity: item.quantity,
       ...(canViewPartnerPrice
         ? {
+            currencyCode: item.currencyCode,
+            vat: taxes?.get(item.id),
             unitPrice: formatMoney(item.partnerUnitPrice, item.currencyCode),
             lineTotal: formatMoney(item.lineTotal, item.currencyCode),
           }
@@ -512,6 +584,7 @@ export class DefaultPartnerOrderHistoryService implements PartnerOrderHistorySer
 
     return {
       id: order.id,
+      canRepeat: false,
       primaryLabel: order.external1cNumber
         ? `№ ${order.external1cNumber}`
         : "Заказ партнёра",
@@ -1005,13 +1078,13 @@ export class DefaultPartnerOrderHistoryService implements PartnerOrderHistorySer
   ) {
     if (!order.portalOrderId) return null;
     const portalOrder = await this.portalOrderRepository.findById(order.portalOrderId);
-    if (!portalOrder) return null;
+    if (!portalOrder || portalOrder.companyId !== order.companyId) return null;
     const items = await this.portalOrderRepository.listItems(portalOrder.id);
     const currency = portalOrder.currencyCode ?? items[0]?.currencyCode ?? null;
     if (!currency) return null;
-    const total = portalOrder.documentTotal ?? items.reduce((sum, item) => sum + item.lineTotal, 0);
+    const total = portalOrder.documentTotal;
     return {
-      ...(canViewPartnerPrice ? { total: formatMoney(total, currency) } : {}),
+      ...(canViewPartnerPrice && total !== null ? { total: formatMoney(total, currency) } : {}),
       lines: items.map((item) => ({
         productId: item.productId,
         productName: item.productName,
@@ -1065,72 +1138,35 @@ export class DefaultPartnerOrderHistoryService implements PartnerOrderHistorySer
   }
 }
 
-function selectUnmergedConfirmedOrders(
-  orders: import("../types").PartnerOrder[],
-  historyIdentities: Array<{ external1cOrderRef: string; portalOrderId: string | null }>,
-  filter: PartnerOrderHistoryFilter,
-  search: string,
-) {
-  if (search || (filter !== "all" && filter !== "processing")) return [];
-  const historyRefs = new Set(historyIdentities.map((item) => item.external1cOrderRef.toLowerCase()));
-  const linkedPortalOrders = new Set(historyIdentities.flatMap((item) => item.portalOrderId ? [item.portalOrderId] : []));
-  return orders
-    .filter((order) =>
-      order.status === PartnerOrderStatus.Submitted
-      && order.integrationStatus === PartnerOrderIntegrationStatus.Confirmed
-      && order.authoritativePresence !== "confirmed_missing_from_1c"
-      && !linkedPortalOrders.has(order.id)
-      && (!order.external1cRef || !historyRefs.has(order.external1cRef.toLowerCase())))
-    .sort((left, right) => portalOrderDate(right).localeCompare(portalOrderDate(left)));
-}
-
-function toConfirmedPortalSummary(
-  order: import("../types").PartnerOrder,
-  canViewPartnerPrice: boolean,
-): PartnerOrderHistorySummaryDto {
-  const snapshotItems = Array.isArray(order.payloadSnapshot.items)
-    ? order.payloadSnapshot.items.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
-    : [];
-  const quantity = snapshotItems.reduce((sum, item) => {
-    const value = Number(item.quantity);
-    return sum + (Number.isFinite(value) && value > 0 ? value : 0);
-  }, 0);
-  const updatedAt = order.confirmedAt ?? order.submittedAt ?? order.updatedAt;
+function purchaseQuery(companyId: string, input: MyPurchasedProductsInput): PurchasedProductQuery {
   return {
-    id: order.id,
-    primaryLabel: order.external1cNumber ? `№ ${order.external1cNumber}` : "Заказ принят",
-    statusLabel: "Обрабатывается",
-    statusCode: "processing",
-    posted: false,
-    documentDate: order.external1cDate ?? updatedAt,
-    deliveryDate: order.requestedDeliveryDate,
-    ...(canViewPartnerPrice && order.documentTotal !== null
-      ? {
-          documentTotal: order.currencyCode
-            ? formatMoney(order.documentTotal, order.currencyCode)
-            : `${formatNumber(order.documentTotal)} · валюта уточняется`,
-        }
-      : {}),
-    positionCount: snapshotItems.length,
-    totalUnitCount: quantity,
-    lastSynchronizedAt: updatedAt,
-    freshness: evaluateFreshness(updatedAt, "activeOrder", "Подтверждено"),
+    categoryIds: normalizeUuidList(input.categoryIds),
+    companyId,
+    limit: boundedInteger(input.limit, 20, 1, 24),
+    offset: boundedInteger(input.offset, 0, 0, 5000),
+    period: resolveRollingPeriod(input.period),
+    search: normalizeProductSearch(input.search),
   };
 }
 
-function portalOrderDate(order: import("../types").PartnerOrder): string {
-  return order.external1cDate ?? order.confirmedAt ?? order.submittedAt ?? order.updatedAt;
+function normalizeHistoryDate(value: string | null | undefined): string {
+  if (!value) return "";
+  if (typeof value !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)
+    || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value) {
+    throw new InvalidStateError("Invalid order date.");
+  }
+  return value;
 }
 
 function toSummary(
-  order: PartnerOrderHistory,
+  order: PartnerOrderHistoryListRow,
   canViewPartnerPrice: boolean,
 ): PartnerOrderHistorySummaryDto {
   return {
     id: order.id,
-    primaryLabel: order.oneCPosted && order.external1cOrderNumber
+    primaryLabel: (order.oneCPosted || order.portalFallback) && order.external1cOrderNumber
       ? `№ ${order.external1cOrderNumber}`
-      : "Заказ обрабатывается",
+      : order.portalFallback ? "Заказ принят" : "Заказ обрабатывается",
     statusLabel: order.oneCPosted
       ? order.oneCStateCode ? STATE_LABELS[order.oneCStateCode] : "Статус уточняется"
       : "Обрабатывается",
@@ -1138,7 +1174,7 @@ function toSummary(
     posted: order.oneCPosted,
     documentDate: order.oneCDocumentDate,
     deliveryDate: order.oneCDeliveryDate,
-    ...(canViewPartnerPrice
+    ...(canViewPartnerPrice && order.documentTotal !== null
       ? {
           documentTotal: order.currencyCode
             ? formatMoney(order.documentTotal, order.currencyCode)
@@ -1148,26 +1184,64 @@ function toSummary(
     positionCount: order.positionCount,
     totalUnitCount: order.totalUnitCount,
     lastSynchronizedAt: order.oneCLastSyncedAt,
-    freshness: evaluateFreshness(order.oneCLastSyncedAt, "activeOrder", "Обновлено"),
+    freshness: evaluateFreshness(order.oneCLastSyncedAt, "activeOrder", order.portalFallback ? "Подтверждено" : "Обновлено"),
   };
+}
+
+function formatSubmissionVat(amount: number, rate: number, currency: string, total: number) {
+  if (!Number.isFinite(amount) || amount < 0 || amount > total || !Number.isFinite(rate) || rate < 0) return;
+  return `${formatMoney(amount, currency)} (${rate}%)`;
+}
+
+function portalVatByLine(
+  snapshot: Record<string, unknown> | undefined,
+  lines: import("../types").PartnerOrderItem[],
+) {
+  const result = new Map<string, string>();
+  if (snapshot?.vatIncluded !== true || !Array.isArray(snapshot.items)) return result;
+  const matching = new Map<string, string | null>();
+  const identity = (ref: string, sku: string, quantity: number, amount: number, currency: string, total: number) =>
+    JSON.stringify([ref.toLowerCase(), sku, quantity, amount, currency, total]);
+  for (const line of lines) {
+    const key = identity(line.externalProductRef, line.sku, line.quantity, line.partnerUnitPrice, line.currencyCode, line.lineTotal);
+    matching.set(key, matching.has(key) ? null : line.id);
+  }
+  const seen = new Set<string>();
+  for (const item of snapshot.items) {
+    if (typeof item?.productReference?.externalId !== "string" || !item.price) continue;
+    const key = identity(item.productReference.externalId, item.sku, item.quantity, item.price.amount, item.price.currency, item.lineTotal);
+    const line = matching.get(key);
+    if (!line) continue;
+    const vat = formatSubmissionVat(item.vatAmount, item.vatRatePercent, item.price.currency, item.lineTotal);
+    if (seen.has(key)) result.delete(line);
+    else if (vat) result.set(line, vat);
+    seen.add(key);
+  }
+  return result;
 }
 
 function toDetailLine(
   item: PartnerOrderHistoryItem,
   canViewPartnerPrice: boolean,
+  documentCurrency: string | null,
+  tax?: { amount: number; rate: number },
 ) {
+  const currencyCode = item.currencyCode ?? documentCurrency;
   return {
     lineId: item.id,
+    model: item.productName,
     productName: item.productName ?? "Товар из истории 1С",
     sku: item.sku,
     quantity: item.quantity,
     ...(canViewPartnerPrice
       ? {
-          unitPrice: item.currencyCode
-            ? formatMoney(item.unitPrice, item.currencyCode)
+          currencyCode,
+          portalVat: currencyCode && tax ? formatSubmissionVat(tax.amount, tax.rate, currencyCode, item.lineTotal) : undefined,
+          unitPrice: currencyCode
+            ? formatMoney(item.unitPrice, currencyCode)
             : formatNumber(item.unitPrice),
-          lineTotal: item.currencyCode
-            ? formatMoney(item.lineTotal, item.currencyCode)
+          lineTotal: currencyCode
+            ? formatMoney(item.lineTotal, currencyCode)
             : formatNumber(item.lineTotal),
         }
       : {}),

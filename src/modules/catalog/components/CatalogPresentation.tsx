@@ -13,7 +13,16 @@ import type { ProductListCatalogState } from "./ProductList";
 import { CatalogViewSwitcher } from "./CatalogViewSwitcher";
 import { usePartnerLocale } from "../../partner-locale";
 
-export function CatalogPresentation({ capabilities, catalogState, commercialViews, companyId, contextBadge, detailReturnHref, emptyState, initialMode, products, quickLinks, userId }: {
+export type ProductPresentationSlot = {
+  context: ReactNode;
+  actions: ReactNode;
+  commercial?: ReactNode;
+  replacement?: ReactNode;
+  favorite: boolean;
+  hasFavoriteAction?: boolean;
+};
+
+export function CatalogPresentation({ productSlots, capabilities, catalogState, commercialViews, companyId, contextBadge, detailReturnHref, emptyState, initialMode, products, quickLinks, userId }: {
   capabilities: ProductCardCapabilityModel;
   catalogState: ProductListCatalogState;
   commercialViews: Record<string, ProductCommercialViewDto>;
@@ -23,6 +32,7 @@ export function CatalogPresentation({ capabilities, catalogState, commercialView
   emptyState?: ReactNode;
   initialMode: CatalogViewMode;
   products: CatalogProductCardDto[];
+  productSlots?: Record<string, ProductPresentationSlot>;
   quickLinks?: ReactNode;
   userId: string | null;
 }) {
@@ -30,20 +40,20 @@ export function CatalogPresentation({ capabilities, catalogState, commercialView
   const [mode, setMode] = useState(initialMode);
   const [favoriteProductIds, setFavoriteProductIds] = useState<string[]>([]);
   useEffect(() => {
-    if (!capabilities.canManagePurchasingLists || !products.length) return;
+    if (productSlots || !capabilities.canManagePurchasingLists || !products.length) return;
     let active = true;
     void listFavoriteProductIdsAction(products.map((product) => product.id)).then((result) => {
       if (active && result.success) setFavoriteProductIds(result.data);
     });
     return () => { active = false; };
-  }, [capabilities.canManagePurchasingLists, products]);
+  }, [capabilities.canManagePurchasingLists, products, productSlots]);
   return <div className="space-y-3">
     <div className="flex min-w-0 items-center gap-2" data-testid="catalog-results-toolbar">
       <div className="min-w-0 flex-1">{quickLinks}</div>
       {products.length > 0 && <div className="shrink-0"><CatalogViewSwitcher mode={mode} onChange={setMode} /></div>}
     </div>
     {!products.length ? emptyState : mode === "list"
-      ? <ProductList capabilities={capabilities} catalogState={catalogState} commercialViews={commercialViews} companyId={companyId} contextBadge={contextBadge} favoriteProductIds={favoriteProductIds} locale={locale} products={products} returnTargetOverride={detailReturnHref} userId={userId} />
-      : <ProductGrid capabilities={capabilities} catalogState={catalogState} commercialViews={commercialViews} companyId={companyId} contextBadge={contextBadge} favoriteProductIds={favoriteProductIds} locale={locale} products={products} returnTargetOverride={detailReturnHref} userId={userId} />}
+      ? <ProductList capabilities={capabilities} catalogState={catalogState} commercialViews={commercialViews} companyId={companyId} contextBadge={contextBadge} favoriteProductIds={favoriteProductIds} locale={locale} productSlots={productSlots} products={products} returnTargetOverride={detailReturnHref} userId={userId} />
+      : <ProductGrid capabilities={capabilities} catalogState={catalogState} commercialViews={commercialViews} companyId={companyId} contextBadge={contextBadge} favoriteProductIds={favoriteProductIds} locale={locale} productSlots={productSlots} products={products} returnTargetOverride={detailReturnHref} userId={userId} />}
   </div>;
 }

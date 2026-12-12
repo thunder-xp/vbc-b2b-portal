@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import Decimal from "decimal.js";
 
 import type { CompanyAccessService, PermissionService } from "../../access-control/services";
-import { InvalidStateError, NotFoundError } from "../../access-control/services";
+import { DomainConflictError, InvalidStateError, NotFoundError } from "../../access-control/services";
 import { MembershipStatus } from "../../access-control/types";
 import {
   toLiveCommerceSelectionProduct,
@@ -12,6 +12,8 @@ import {
 import { isStale } from "../../integration/freshness";
 import type { ProductCommercialViewDto, PricingInventoryService } from "../../pricing-inventory/services";
 import type { CartRepository, PartnerOrderHistoryRepository } from "../repositories";
+import { OrderRepositoryError } from "../repositories/order.repository";
+import { classifyPurchaseCurrent } from "./purchase-current";
 import type { OrderReorderSourceLine } from "../types";
 
 export type QuickReorderLineStatus =
@@ -23,6 +25,7 @@ export type QuickReorderLineStatus =
   | "review_required";
 
 export type QuickReorderPreviewLineDto = {
+  confirmationToken: string;
   lineId: string;
   productId: string | null;
   imageUrl: string | null;
@@ -107,12 +110,15 @@ export type RepeatOrderSelectionBatchDto = {
 
 export type QuickReorderSelectionInput = { lineId: string; quantity: number };
 export type QuickReorderConversionItemDto = {
+  requiresAttention: boolean;
   lineId: string;
   productName: string;
   sku: string;
   result: "added" | "updated" | "missing_price" | "unavailable" | "inactive" | "skipped" | "price_changed";
 };
 export type QuickReorderConversionResultDto = {
+  totalUnitCount?: number;
+  attention: number;
   cartId: string | null;
   repeated: boolean;
   added: number;
@@ -187,144 +193,119 @@ export class QuickReorderService {
     };
   }
 
-  async preview(userId: string, orderId: string): Promise<QuickReorderPreviewDto> {
-    const companyId = await this.resolveCompany(userId, ["orders.view", "cart.manage"]);
-    const source = await measureQuickReorderStage("preview_source", () => this.historyRepository.getReorderSource(requirePortalUuid(orderId)));
+  async preview(userId: string, orderId: string, lineIds?: string[]): Promise<QuickReorderPreviewDto> {
+    const companyId = await this.resolveCompany(userId, ["orders.view", "catalog.view", "cart.manage", "orders.manage"]);
+    const source = await measureQuickReorderStage("preview_source", () =>
+      this.historyRepository.getReorderSource(requirePortalUuid(orderId)),
+    );
     if (!source || source.companyId !== companyId) throw new NotFoundError("Order was not found.");
 
-    const productIds = [...new Set(source.lines.flatMap((line) => line.productId ? [line.productId] : []))];
-    const [commercialViews, visibility] = await Promise.all([
-      measureQuickReorderStage("preview_commercial", () =>
-        this.pricingInventoryService.getProductCommercialViews(userId, productIds),
-      ),
-      this.pricingInventoryService.getCommercialVisibility
-        ? this.pricingInventoryService.getCommercialVisibility(userId)
-        : Promise.resolve(null),
-    ]);
-    const commercialByProduct = new Map(commercialViews.map((view) => [view.productId, view]));
-
-    const canViewPartnerPrice = visibility?.canViewPartnerPrice !== false;
-    const lines = source.lines.map((line) =>
-      toPreviewLine(
-        line,
-        commercialByProduct.get(line.productId ?? ""),
-        canViewPartnerPrice,
-      ),
-    );
+    const requested = lineIds && new Set(lineIds.map(requirePortalUuid));
+    const selected = requested ? source.lines.filter((line) => requested.has(line.lineId)) : source.lines;
+    if (lineIds && (!lineIds.length || selected.length !== lineIds.length)) throw new NotFoundError("Order line was not found.");
+    const productIds = [...new Set(selected.flatMap((line) =>
+      line.productId && line.currentIsActive && line.currentIsVisible && validOrderIdentity(line) ? [line.productId] : [],
+    ))];
+    const pricing = this.pricingInventoryService;
+    if (!pricing.getAuthoritativeOrderPricing) throw new InvalidStateError("Current order pricing is unavailable.");
+    // Stock and published prices use PostgREST IN filters. Bound each URL,
+    // including whole-document previews larger than a single selection.
+    const batchSize = 100;
+    const commercialByProduct = new Map<string, ProductCommercialViewDto>();
+    const commercialMode = await measureQuickReorderStage("preview_commercial", async () => {
+      const first = await pricing.getAuthoritativeOrderPricing!(userId, productIds.slice(0, batchSize));
+      for (const view of first.views) commercialByProduct.set(view.productId, view);
+      for (let offset = batchSize; offset < productIds.length; offset += batchSize) {
+        const batch = await pricing.getAuthoritativeOrderPricing!(userId, productIds.slice(offset, offset + batchSize));
+        if (batch.commercialMode !== first.commercialMode) throw new DomainConflictError("REORDER_PREVIEW_CHANGED");
+        for (const view of batch.views) commercialByProduct.set(view.productId, view);
+      }
+      return first.commercialMode;
+    });
+    const lines = selected.map((line) => toPreviewLine(
+      line, commercialByProduct.get(line.productId ?? ""), commercialMode,
+    ));
     return {
       orderId: source.orderId,
       orderLabel: source.orderNumber ? `№ ${source.orderNumber}` : "Заказ из истории",
-      commercialMode: visibility?.mode ?? "full",
+      commercialMode,
       lines,
-      commercialSummary: {
-        unchanged: lines.filter((line) => line.priceDifference?.kind === "unchanged").length,
-        increased: lines.filter((line) => line.priceDifference?.kind === "increased").length,
-        decreased: lines.filter((line) => line.priceDifference?.kind === "decreased").length,
-        unavailable: lines.filter((line) => line.priceDifference?.kind === "unavailable").length,
-      },
+      // The 1C order history snapshot does not certify VAT basis or unit.
+      commercialSummary: { unchanged: 0, increased: 0, decreased: 0, unavailable: lines.length },
     };
   }
 
   async addSelectedToCart(userId: string, input: {
     orderId: string;
     requestKey: string;
-    lines?: QuickReorderSelectionInput[];
-    lineId?: string;
+    expectedCartId: string | null;
+    lines: Array<QuickReorderSelectionInput & { confirmationToken: string }>;
   }): Promise<QuickReorderConversionResultDto> {
     if (!this.cartRepository) throw new InvalidStateError("Quick reorder is unavailable.");
-    const companyId = await this.resolveCompany(userId, ["orders.view", "cart.manage"]);
-    const source = await measureQuickReorderStage("conversion_source", () => this.historyRepository.getReorderSource(requirePortalUuid(input.orderId)));
-    if (!source || source.companyId !== companyId) throw new NotFoundError("Order was not found.");
     const requestKey = requirePortalUuid(input.requestKey);
-    const sourceByLine = new Map(source.lines.map((line) => [line.lineId, line]));
-    if (input.lineId && !sourceByLine.has(requirePortalUuid(input.lineId))) throw new NotFoundError("Order line was not found.");
-    const directDemand = input.lines === undefined;
-    const requested = input.lines ?? source.lines
-      .filter((line) => !input.lineId || line.lineId === input.lineId)
-      .map((line) => ({ lineId: line.lineId, quantity: line.historicalQuantity }));
-    const invalidQuantityLines = directDemand ? requested.filter((line) => !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 9999) : [];
-    const selected = normalizeSelection(requested.filter((line) => !invalidQuantityLines.includes(line)));
-    if (!requested.length) throw new InvalidStateError("Select at least one order line.");
-    if (requested.length > 200) throw new InvalidStateError("Select no more than 200 order lines.");
-    if (selected.some((line) => !sourceByLine.has(line.lineId))) throw new NotFoundError("Order line was not found.");
-
-    const productIds = [...new Set(selected.flatMap(({ lineId }) => sourceByLine.get(lineId)?.productId ?? []))];
-    const commercialViews = directDemand ? [] : await measureQuickReorderStage(
-      "conversion_commercial",
-      () => this.pricingInventoryService.getAuthoritativeProductCommercialViews
-        ? this.pricingInventoryService.getAuthoritativeProductCommercialViews(
-            userId,
-            productIds,
-          )
-        : this.pricingInventoryService.getProductCommercialViews(userId, productIds),
-    );
-    const commercialByProduct = new Map(commercialViews.map((view) => [view.productId, view]));
-    const validItems: Array<{ lineId: string; quantity: number }> = [];
-    const issues: QuickReorderConversionItemDto[] = invalidQuantityLines.map(({ lineId }) => ({
-      lineId,
-      productName: sourceByLine.get(lineId)?.currentName ?? sourceByLine.get(lineId)?.historicalProductName ?? "Товар из истории",
-      sku: sourceByLine.get(lineId)?.currentSku ?? sourceByLine.get(lineId)?.historicalSku ?? "Без артикула",
-      result: "skipped",
-    }));
-    let changedPrice = 0;
-
-    for (const selection of selected) {
-      const line = sourceByLine.get(selection.lineId)!;
-      const identity = {
-        productName: line.currentName ?? line.historicalProductName ?? "Товар из истории",
-        sku: line.currentSku ?? line.historicalSku ?? "Без артикула",
-      };
-      if (!line.productExists || !line.productId || !line.currentIsVisible) {
-        issues.push({ lineId: line.lineId, ...identity, result: "unavailable" });
-        continue;
+    const expectedCartId = input.expectedCartId === null ? null : requirePortalUuid(input.expectedCartId);
+    if (!input.lines.length || input.lines.length > 200) throw new InvalidStateError("Select between 1 and 200 order lines.");
+    const selected = normalizeSelection(input.lines);
+    const preview = await this.preview(userId, input.orderId, selected.map((item) => item.lineId));
+    const byId = new Map(preview.lines.map((line) => [line.lineId, line]));
+    const issues: QuickReorderConversionItemDto[] = [];
+    const totals = new Map<string, number>();
+    const validItems = selected.flatMap(({ lineId, quantity }, index) => {
+      const line = byId.get(lineId)!;
+      if (line.confirmationToken !== input.lines[index].confirmationToken) {
+        throw new DomainConflictError("REORDER_PREVIEW_CHANGED");
       }
-      if (!line.currentIsActive) {
-        issues.push({ lineId: line.lineId, ...identity, result: "inactive" });
-        continue;
+      if (!line.canSelect || !line.productId) {
+        issues.push({ lineId, productName: line.productName, sku: line.sku, result: "unavailable", requiresAttention: false });
+        return [];
       }
-      if (!isValidOneCReference(line.currentExternalProductRef)) {
-        issues.push({ lineId: line.lineId, ...identity, result: "skipped" });
-        continue;
-      }
-      const currentCommercial = commercialByProduct.get(line.productId);
-      const currentPrice = currentCommercial?.isDemoData ? null : currentCommercial?.partnerPrice;
-      if (!directDemand && !currentPrice) {
-        issues.push({ lineId: line.lineId, ...identity, result: "missing_price" });
-      } else if (!directDemand && currentPrice && isStale(currentPrice.lastUpdatedAt, "price")) {
-        issues.push({ lineId: line.lineId, ...identity, result: "missing_price" });
-      } else if (!directDemand && currentPrice) {
-        const difference = comparePrices(line.historicalUnitPrice, line.historicalCurrencyCode, currentPrice.amount, currentPrice.currencyCode);
-        if (difference.kind === "increased" || difference.kind === "decreased") changedPrice += 1;
-      }
-      validItems.push(selection);
+      totals.set(line.productId, (totals.get(line.productId) ?? 0) + quantity);
+      return [{ lineId, productId: line.productId, quantity }];
+    });
+    const summary = {
+      changedPrice: 0,
+      missingPrice: preview.lines.filter((line) => line.canSelect && line.status === "missing_price").length,
+      unavailable: issues.length,
+      inactive: 0,
+      skipped: 0,
+    };
+    if (!validItems.length) {
+      return { cartId: null, repeated: false, added: 0, updated: 0, attention: 0, ...summary, items: issues };
     }
-
-    const summary = summarizeIssues(issues, changedPrice);
-    if (!validItems.length) return { cartId: null, repeated: false, added: 0, updated: 0, ...summary, items: issues };
     const mutation = await measureQuickReorderStage("conversion_transaction", () => this.cartRepository!.mergeOrderReorderItems({
-      orderId: source.orderId,
+      orderId: preview.orderId,
+      expectedCartId,
       requestKey,
-      requestFingerprint: createRequestFingerprint(source.orderId, validItems),
+      requestFingerprint: createRequestFingerprint(preview.orderId, validItems),
       items: validItems,
       summary,
-    }));
+    })).catch((error) => {
+      if (error instanceof OrderRepositoryError && error.code === "PT409") {
+        const code = error.databaseMessage;
+        throw new DomainConflictError(code === "REORDER_QUANTITY_LIMIT" || code === "REORDER_PREVIEW_CHANGED"
+          ? code : "CART_CONTEXT_CHANGED");
+      }
+      throw error;
+    });
     const added = new Set(mutation.addedProductIds);
     const updated = new Set(mutation.updatedProductIds);
-    const issueLineIds = new Set(issues.map((item) => item.lineId));
-    const successfulItems = validItems.filter(({ lineId }) => !issueLineIds.has(lineId)).map(({ lineId }) => {
-      const line = sourceByLine.get(lineId)!;
+    const successfulItems = validItems.map(({ lineId, productId }): QuickReorderConversionItemDto => {
+      const line = byId.get(lineId)!;
+      if (!added.has(productId) && !updated.has(productId)) throw new InvalidStateError("Unexpected reorder result.");
       return {
-        lineId,
-        productName: line.currentName ?? line.historicalProductName ?? "Товар из истории",
-        sku: line.currentSku ?? line.historicalSku ?? "Без артикула",
-        result: added.has(line.productId!) ? "added" : updated.has(line.productId!) ? "updated" : "price_changed",
-      } satisfies QuickReorderConversionItemDto;
+        lineId, productName: line.productName, sku: line.sku,
+        result: added.has(productId) ? "added" : "updated",
+        requiresAttention: line.status !== "available" || line.availableStock === null
+          || totals.get(productId)! > line.availableStock,
+      };
     });
     return {
       cartId: mutation.cartId,
       repeated: mutation.repeated,
-      added: mutation.addedProductIds.length,
-      updated: mutation.updatedProductIds.length,
+      ...(mutation.totalUnitCount !== undefined ? { totalUnitCount: mutation.totalUnitCount } : {}),
+      added: added.size,
+      updated: updated.size,
+      attention: successfulItems.filter((item) => item.requiresAttention).length,
       ...summary,
       items: [...successfulItems, ...issues],
     };
@@ -440,19 +421,10 @@ function normalizeSelection(lines: QuickReorderSelectionInput[]): QuickReorderSe
   return [...result].map(([lineId, quantity]) => ({ lineId, quantity }));
 }
 
-function createRequestFingerprint(orderId: string, items: Array<{ lineId: string; quantity: number }>): string {
-  const canonical = items.slice().sort((left, right) => left.lineId.localeCompare(right.lineId)).map((item) => `${item.lineId}:${item.quantity}`).join("|");
+function createRequestFingerprint(orderId: string, items: Array<{ lineId: string; productId: string; quantity: number }>): string {
+  const canonical = items.slice().sort((left, right) => left.lineId.localeCompare(right.lineId))
+    .map((item) => `${item.lineId}:${item.productId}:${item.quantity}`).join("|");
   return createHash("sha256").update(`${orderId}|${canonical}`).digest("hex");
-}
-
-function summarizeIssues(items: QuickReorderConversionItemDto[], changedPrice: number) {
-  return {
-    changedPrice,
-    missingPrice: items.filter((item) => item.result === "missing_price").length,
-    unavailable: items.filter((item) => item.result === "unavailable").length,
-    inactive: items.filter((item) => item.result === "inactive").length,
-    skipped: items.filter((item) => item.result === "skipped").length,
-  };
 }
 
 async function measureQuickReorderStage<T>(stage: string, operation: () => Promise<T>): Promise<T> {
@@ -470,87 +442,72 @@ async function measureQuickReorderStage<T>(stage: string, operation: () => Promi
   }
 }
 
+function validOrderIdentity(line: OrderReorderSourceLine) {
+  return isValidOneCReference(line.currentExternalProductRef)
+    && line.historicalExternalProductRef.trim().toLowerCase() === line.currentExternalProductRef?.trim().toLowerCase();
+}
+
 function toPreviewLine(
   line: OrderReorderSourceLine,
   commercial: ProductCommercialViewDto | undefined,
-  canViewPartnerPrice: boolean,
+  mode: QuickReorderPreviewDto["commercialMode"],
 ): QuickReorderPreviewLineDto {
-  const currentPrice = commercial?.isDemoData ? null : commercial?.partnerPrice ?? null;
-  const priceDifference = canViewPartnerPrice
-    ? comparePrices(line.historicalUnitPrice, line.historicalCurrencyCode, currentPrice?.amount ?? null, currentPrice?.currencyCode ?? null)
-    : undefined;
-  const status = canViewPartnerPrice
-    ? classifyLine(line, commercial, priceDifference!)
-    : classifyRetailOnlyLine(line, commercial);
-  const selectable = line.productExists && line.currentIsActive && line.currentIsVisible
-    && isValidOneCReference(line.currentExternalProductRef);
+  const full = mode === "full";
+  const current = classifyPurchaseCurrent({
+    productExists: Boolean(line.productExists && line.productId),
+    productActive: line.currentIsActive,
+    productVisible: line.currentIsVisible,
+    validIdentity: validOrderIdentity(line),
+    canViewPartnerPrice: full,
+    commercial: full || !commercial ? commercial : { ...commercial, partnerPrice: null, partnerCheckoutPriceMdl: null },
+  });
+  const currentPrice = current.price ? commercial?.partnerCheckoutPriceMdl : null;
+  const retail = mode !== "hidden" && current.canRepeat ? commercial?.retailPrice : null;
+  const arrival = current.canRepeat ? commercial?.stock?.expectedArrival : null;
+  const status = current.status === "inactive" ? "unavailable"
+    : current.status === "requires_review" ? "review_required" : current.status;
+  // This is a change detector only. All identities, prices and permissions
+  // are re-resolved from server-owned sources on confirmation.
+  const confirmationToken = createHash("sha256").update(JSON.stringify([
+    line.lineId, line.productId, mode, current.canRepeat, status, current.stock,
+    currentPrice?.amount, currentPrice?.currencyCode, retail?.amount, retail?.currencyCode,
+    arrival?.expectedDate, arrival?.expectedQuantity,
+  ])).digest("hex");
   return {
     lineId: line.lineId,
-    productId: line.productId,
-    imageUrl: line.currentImageUrl,
-    sku: line.currentSku ?? line.historicalSku ?? "Без артикула",
-    productName: line.currentName ?? line.historicalProductName ?? "Товар из истории",
+    confirmationToken,
+    productId: current.canRepeat ? line.productId : null,
+    imageUrl: current.canRepeat ? line.currentImageUrl : null,
+    sku: (current.canRepeat ? line.currentSku : null) ?? line.historicalSku ?? "—",
+    productName: (current.canRepeat ? line.currentName : null) ?? line.historicalProductName ?? "—",
     historicalQuantity: line.historicalQuantity,
-    ...(canViewPartnerPrice
-      ? {
-          historicalUnitPrice: {
-            amount: line.historicalUnitPrice,
-            currencyCode: line.historicalCurrencyCode,
-            formatted: formatMoney(line.historicalUnitPrice, line.historicalCurrencyCode),
-          },
-          currentUnitPrice: currentPrice ? {
-            amount: currentPrice.amount,
-            currencyCode: currentPrice.currencyCode,
-            formatted: currentPrice.formattedAmount ?? formatMoney(currentPrice.amount, currentPrice.currencyCode),
-          } : null,
-          priceDifference,
-        }
-      : {}),
-    currentRetailPrice: commercial?.retailPrice
-      ? {
-          amount: commercial.retailPrice.amount,
-          currencyCode: commercial.retailPrice.currencyCode,
-          formatted: commercial.retailPrice.formattedAmount,
-        }
-      : null,
-    availableStock: commercial?.stock?.exactAvailableQuantity ?? null,
-    expectedArrival: commercial?.stock?.expectedArrival ? {
-      date: commercial.stock.expectedArrival.expectedDate,
-      quantity: commercial.stock.expectedArrival.expectedQuantity,
-      formattedDate: commercial.stock.expectedArrival.formattedExpectedDate ?? null,
+    ...(full ? {
+      historicalUnitPrice: {
+        amount: line.historicalUnitPrice,
+        currencyCode: line.historicalCurrencyCode,
+        formatted: formatMoney(line.historicalUnitPrice, line.historicalCurrencyCode),
+      },
+      currentUnitPrice: currentPrice ? {
+        amount: currentPrice.amount,
+        currencyCode: currentPrice.currencyCode,
+        formatted: current.price,
+      } : null,
+    } : {}),
+    currentRetailPrice: retail ? {
+      amount: retail.amount, currencyCode: retail.currencyCode, formatted: retail.formattedAmount,
+    } : null,
+    availableStock: current.stock,
+    expectedArrival: arrival ? {
+      date: arrival.expectedDate, quantity: arrival.expectedQuantity, formattedDate: arrival.formattedExpectedDate ?? null,
     } : null,
     status,
     statusLabel: STATUS_LABELS[status],
-    canSelect: selectable,
-    selectedByDefault: selectable,
-    replacementHref: line.currentCategoryId ? `/cabinet/catalog?category=${encodeURIComponent(line.currentCategoryId)}` : "/cabinet/catalog",
+    canSelect: current.canRepeat,
+    selectedByDefault: current.canRepeat && Number.isInteger(line.historicalQuantity)
+      && line.historicalQuantity >= 1 && line.historicalQuantity <= 9999,
+    replacementHref: line.currentIsVisible && line.currentCategoryId
+      ? `/cabinet/catalog?category=${encodeURIComponent(line.currentCategoryId)}` : "/cabinet/catalog",
   };
-}
-
-function classifyRetailOnlyLine(
-  line: OrderReorderSourceLine,
-  commercial: ProductCommercialViewDto | undefined,
-): QuickReorderLineStatus {
-  if (!line.productExists || !line.currentIsActive || !line.currentIsVisible) {
-    return "unavailable";
-  }
-  if (!isValidOneCReference(line.currentExternalProductRef)) {
-    return "review_required";
-  }
-  if ((commercial?.stock?.exactAvailableQuantity ?? 0) <= 0) {
-    return "temporarily_unavailable";
-  }
-  return "available";
-}
-
-function classifyLine(line: OrderReorderSourceLine, commercial: ProductCommercialViewDto | undefined, difference: QuickReorderPriceDifferenceDto): QuickReorderLineStatus {
-  if (!line.productExists || !line.currentIsActive || !line.currentIsVisible) return "unavailable";
-  if (!isValidOneCReference(line.currentExternalProductRef)) return "review_required";
-  if (!commercial?.partnerPrice || commercial.isDemoData) return "missing_price";
-  if (isStale(commercial.partnerPrice.lastUpdatedAt, "price")) return "review_required";
-  if ((commercial.stock?.exactAvailableQuantity ?? 0) <= 0) return "temporarily_unavailable";
-  if (difference.kind === "increased" || difference.kind === "decreased") return "price_changed";
-  return "available";
 }
 
 export function compareQuickReorderPrices(

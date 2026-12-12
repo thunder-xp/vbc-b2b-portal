@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { purchaseHistoryCopy } from "@/src/modules/partner-locale/purchase-history-copy";
 
 import { withRoutePerformance } from "@/src/lib/performance/request-diagnostics";
 import { BehaviorViewEvent } from "@/src/modules/behavior-analytics/components";
@@ -19,6 +20,8 @@ const FILTERS = ["all", "processing", "open", "preorder", "test", "completed"] a
 
 type OrdersPageProps = {
   searchParams: Promise<{
+    from?: string;
+    to?: string;
     status?: string | string[];
     query?: string | string[];
     page?: string | string[];
@@ -35,6 +38,7 @@ async function renderOrdersPage({ searchParams }: OrdersPageProps) {
     getPartnerLocale(),
   ]);
   const copy = getOrdersCopy(locale);
+  const labels = purchaseHistoryCopy(locale);
   const filters = FILTERS.map(
     (value) =>
       [
@@ -57,16 +61,30 @@ async function renderOrdersPage({ searchParams }: OrdersPageProps) {
   const result = await listPartnerOrderHistoryAction({
     filter: status,
     search: query,
+    from: scalar(params.from),
+    to: scalar(params.to),
     page,
   });
   if (!result.success) {
     return <PartnerFeedback kind="error">{copy.loadError}</PartnerFeedback>;
   }
 
+  const { from, to, search, filter, page: current } = result.data;
+  function linkFor(status: string, page = 1) {
+    const url = new URLSearchParams();
+    if (status !== "all") url.set("status", status);
+    if (search) url.set("query", search);
+    if (from) url.set("from", from);
+    if (to) url.set("to", to);
+    if (page > 1) url.set("page", String(page));
+    return url.size ? "/cabinet/orders?" + url.toString() : "/cabinet/orders";
+  }
+  const context = linkFor(filter, current);
+  const back = context.includes("?") ? "?back=" + encodeURIComponent(context) : "";
   return (
     <div className="mx-auto max-w-7xl space-y-4">
       <BehaviorViewEvent
-        dedupeKey={`orders:${result.data.filter}:${result.data.search}:${result.data.page}`}
+        dedupeKey={`orders:${result.data.filter}:${result.data.search}:${from}:${to}:${result.data.page}`}
         eventName="order_list_viewed"
         resultCount={result.data.orders.length}
         route="/cabinet/orders"
@@ -81,7 +99,10 @@ async function renderOrdersPage({ searchParams }: OrdersPageProps) {
               : copy.updateTimeUnknown}
           </p>
         </div>
-        <OrderHistoryRefreshButton hasCachedOrders={result.data.total > 0} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Link className="inline-flex min-h-11 items-center rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800" href="/cabinet/repeat-purchase" prefetch={false}>{labels.products}</Link>
+          <OrderHistoryRefreshButton hasCachedOrders={result.data.total > 0} />
+        </div>
       </header>
 
       {result.data.bootstrapState &&
@@ -98,9 +119,9 @@ async function renderOrdersPage({ searchParams }: OrdersPageProps) {
         </PartnerFeedback>
       ) : null}
 
-      <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center">
+      <div className="flex min-w-0 flex-col gap-3">
         <div
-          className="flex min-w-0 gap-2 overflow-x-auto pb-1 lg:flex-1"
+          className="flex min-w-0 flex-wrap gap-1.5"
           aria-label={copy.state}
           data-partner-tabs
         >
@@ -112,7 +133,7 @@ async function renderOrdersPage({ searchParams }: OrdersPageProps) {
                   ? "whitespace-nowrap rounded-md bg-emerald-700 px-3 py-2 text-sm font-semibold text-white"
                   : "whitespace-nowrap rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
               }
-              href={filterHref(value, result.data.search)}
+              href={linkFor(value)}
               data-partner-tab
               key={value}
               prefetch={false}
@@ -121,21 +142,30 @@ async function renderOrdersPage({ searchParams }: OrdersPageProps) {
             </Link>
           ))}
         </div>
-        <form className="flex min-w-0 gap-2 lg:w-[28rem]" method="get">
+        <form className="flex min-w-0 flex-wrap items-end gap-2" role="search" method="get" key={context}>
           <input name="status" type="hidden" value={result.data.filter} />
           <input
-            className="h-11 min-w-0 flex-1 rounded-md border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+            className="h-11 min-w-0 flex-[1_1_16rem] rounded-md border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
             defaultValue={result.data.search}
             name="query"
-            placeholder={copy.searchPlaceholder}
+            placeholder={labels.search}
+            aria-label={labels.search}
+            maxLength={100}
             type="search"
           />
+          {(["from", "to"] as const).map((key) => (
+            <label key={key} className="min-w-0 flex-[1_1_7.5rem] text-xs font-medium text-zinc-600 lg:max-w-44">
+              {labels[key]}
+              <input name={key} type="date" className="mt-1 block h-11 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-2 text-sm text-zinc-900" defaultValue={result.data[key]} />
+            </label>
+          ))}
           <button
             className="h-11 rounded-md bg-zinc-900 px-4 text-sm font-semibold text-white hover:bg-zinc-800"
             type="submit"
           >
             {copy.search}
           </button>
+          {back && <Link className="inline-flex min-h-11 items-center px-2 text-sm text-emerald-800" href="/cabinet/orders" prefetch={false}>{labels.reset}</Link>}
         </form>
       </div>
 
@@ -158,7 +188,7 @@ async function renderOrdersPage({ searchParams }: OrdersPageProps) {
         </div>
       ) : (
         <div className="overflow-hidden rounded-md border border-zinc-200 bg-white">
-          <div className="hidden grid-cols-[minmax(170px,1fr)_100px_120px_130px_130px_100px_120px_150px] gap-3 border-b border-zinc-200 bg-zinc-50 px-4 py-3 text-xs font-semibold uppercase text-zinc-500 xl:grid">
+          <div className="hidden grid-cols-[minmax(120px,1.4fr)_minmax(70px,0.85fr)_minmax(84px,1fr)_minmax(75px,1fr)_minmax(80px,1fr)_minmax(70px,1fr)_minmax(80px,1fr)_minmax(110px,1.2fr)] gap-3 border-b border-zinc-200 bg-zinc-50 px-4 py-3 text-xs font-semibold uppercase text-zinc-500 xl:grid">
             <span>{copy.order}</span>
             <span>{copy.created}</span>
             <span>{copy.status}</span>
@@ -171,26 +201,29 @@ async function renderOrdersPage({ searchParams }: OrdersPageProps) {
           <ul className="divide-y divide-zinc-200">
             {result.data.orders.map((order) => (
               <li
-                className="grid gap-2 p-4 xl:grid-cols-[minmax(170px,1fr)_100px_120px_130px_130px_100px_120px_150px] xl:items-center xl:gap-3"
+                className="grid gap-2 p-4 xl:grid-cols-[minmax(120px,1.4fr)_minmax(70px,0.85fr)_minmax(84px,1fr)_minmax(75px,1fr)_minmax(80px,1fr)_minmax(70px,1fr)_minmax(80px,1fr)_minmax(110px,1.2fr)] xl:items-center xl:gap-3"
                 key={order.id}
               >
                 <OrderDetailIntentLink
-                  className="grid gap-2 rounded outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 xl:contents"
-                  href={`/cabinet/orders/${order.id}`}
+                  className="grid min-w-0 grid-cols-2 items-center gap-x-3 gap-y-1 rounded outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 xl:contents"
+                  href={`/cabinet/orders/${order.id}${back}`}
                 >
-                  <span className="font-semibold text-zinc-950">
+                  <span className="min-w-0 break-words font-semibold text-zinc-950">
                     {order.primaryLabel}
+                    {order.companyName && <span className="mt-1 block break-words text-xs font-normal text-zinc-600">{order.companyName}</span>}
+                    {order.projectName && <span className="block break-words text-xs text-emerald-800">{labels.object} · {order.projectName}</span>}
                   </span>
-                  <span className="text-sm text-zinc-600">
+                  <span className="text-sm text-zinc-600 max-xl:text-right">
                     {formatDate(order.documentDate, locale)}
                   </span>
                   <span className="text-sm font-medium text-zinc-700">
                     {orderStatusLabel(order.statusCode, copy)}
                   </span>
-                  <span className="text-sm font-semibold text-zinc-950">
+                  <span className="text-sm font-semibold text-zinc-950 max-xl:text-right">
                     {order.documentTotal ?? copy.hiddenCommercial}
                   </span>
-                  <span className="text-sm text-zinc-600">
+                  <span className={order.deliveryDate ? "text-xs text-zinc-600 xl:text-sm" : "hidden text-sm text-zinc-600 xl:inline"}>
+                    <span className="xl:hidden">{copy.plannedShipment} · </span>
                     {order.deliveryDate
                       ? formatDate(order.deliveryDate, locale)
                       : copy.notSpecified}
@@ -199,17 +232,20 @@ async function renderOrdersPage({ searchParams }: OrdersPageProps) {
                     {order.positionCount} {copy.positions} ·{" "}
                     {order.totalUnitCount} {copy.units}
                   </span>
-                  <span className="text-sm text-zinc-500">
+                  <span className="hidden text-sm text-zinc-500 xl:inline">
                     {formatDateTime(order.lastSynchronizedAt, locale)}
                   </span>
                 </OrderDetailIntentLink>
-                <Link
+                <div className="flex flex-wrap items-center gap-2">
+                {order.canRepeat && <Link
                   className="inline-flex min-h-11 w-fit items-center rounded-md border border-zinc-300 bg-white px-3 text-xs font-semibold text-zinc-700 hover:border-emerald-600 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                  href={`/cabinet/orders/${order.id}/reorder`}
+                  href={`/cabinet/orders/${order.id}/reorder${back}`}
                   prefetch={false}
                 >
                   {copy.repeat}
-                </Link>
+                </Link>}
+                {!!order.documentCount && <Link className="min-h-9 content-center text-sm font-medium text-emerald-800 underline" prefetch={false} href={`/cabinet/orders/${order.id}${back}#documents`}>{labels.documents} · {order.documentCount}</Link>}
+                </div>
               </li>
             ))}
           </ul>
@@ -218,7 +254,7 @@ async function renderOrdersPage({ searchParams }: OrdersPageProps) {
               ariaLabel={copy.pages}
               currentPage={result.data.page}
               hrefForPage={(targetPage) =>
-                pageHref(targetPage, result.data.filter, result.data.search)
+                linkFor(filter, targetPage)
               }
               locale={locale}
               totalPages={result.data.totalPages}
@@ -234,28 +270,13 @@ function scalar(value: string | string[] | undefined): string | null {
   return typeof value === "string" ? value : null;
 }
 
-function filterHref(status: string, query: string): string {
-  const params = new URLSearchParams({ status });
-  if (query) params.set("query", query);
-  return `/cabinet/orders?${params.toString()}`;
-}
-
-function pageHref(page: number, status: string, query: string): string {
-  const params = new URLSearchParams({
-    status,
-    page: String(Math.max(1, page)),
-  });
-  if (query) params.set("query", query);
-  return `/cabinet/orders?${params.toString()}`;
-}
-
 function formatDate(value: string, locale: "ru" | "ro"): string {
-  return formatPartnerDate(value, locale);
+  return formatPartnerDate(value, locale, { dateStyle: "medium", timeZone: "Europe/Chisinau" });
 }
 
 function formatDateTime(value: string, locale: "ru" | "ro"): string {
   return formatPartnerDate(value, locale, {
     dateStyle: "short",
-    timeStyle: "short",
+    timeStyle: "short", timeZone: "Europe/Chisinau",
   });
 }

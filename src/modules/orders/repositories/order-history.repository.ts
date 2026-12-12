@@ -55,9 +55,14 @@ export type OrderHistorySyncMetrics = {
   dbWrites: number;
   totalDurationMs: number;
 };
-export type PartnerOrderHistoryIdentity = {
-  external1cOrderRef: string;
-  portalOrderId: string | null;
+export type PartnerOrderHistoryListRow = Pick<PartnerOrderHistory,
+  "id" | "external1cOrderNumber" | "oneCPosted" | "oneCStateCode" | "oneCDocumentDate"
+  | "oneCDeliveryDate" | "oneCLastSyncedAt" | "currencyCode" | "positionCount" | "totalUnitCount"
+> & {
+  documentTotal: number | null;
+  portalFallback?: boolean;
+  documentCount?: number;
+  projectName?: string | null;
 };
 
 export type PreviouslyPurchasedProductRecord = {
@@ -76,6 +81,34 @@ export type PreviouslyPurchasedProductPage = {
   categories: Array<{ id: string; external1cId: string | null; parentId: null; name: string; slug: string; productCount: number }>;
 };
 
+export type PurchasedProductSort = "recent" | "frequent" | "name";
+export type PurchasedProductQuery = {
+  categoryIds: string[];
+  companyId: string;
+  limit: number;
+  offset: number;
+  period: EffectiveRollingPeriod;
+  search: string | null;
+};
+
+export type MyPurchasedProductRecord = {
+  id: string | null;
+  orderId: string;
+  lineId: string;
+  name: string | null;
+  sku: string | null;
+  slug: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  categorySlug: string | null;
+  purchaseCount: number;
+  totalQuantity: number;
+  lastPurchasedAt: string;
+  lastQuantity: number;
+};
+
+export type PurchasedProductPage<T> = Omit<PreviouslyPurchasedProductPage, "items"> & { items: T[] };
+
 export type RepeatOrderSummaryRecord = {
   id: string;
   orderNumber: string | null;
@@ -88,6 +121,7 @@ export type PartnerOrderHistoryDetailAggregate = {
   order: PartnerOrderHistory;
   companyName: string;
   canViewPartnerPrice: boolean;
+  submissionVat?: Record<string, { amount: number; rate: number }>;
   items: PartnerOrderHistoryItem[];
   events: PartnerOrderHistoryEvent[];
   portalSnapshot: {
@@ -113,14 +147,10 @@ export interface PartnerOrderHistoryRepository {
     limit: number;
   }): Promise<RepeatOrderSummaryRecord[]>;
   getRepeatOrderSelectionSource?(orderId: string): Promise<OrderReorderSource | null>;
-  listPreviouslyPurchasedProducts?(input: {
-    categoryIds: string[];
-    companyId: string;
-    limit: number;
-    offset: number;
-    period: EffectiveRollingPeriod;
-    search: string | null;
-  }): Promise<PreviouslyPurchasedProductPage>;
+  listPreviouslyPurchasedProducts?(input: PurchasedProductQuery): Promise<PreviouslyPurchasedProductPage>;
+  listMyPurchasedProducts?(
+    input: PurchasedProductQuery & { sort: PurchasedProductSort },
+  ): Promise<PurchasedProductPage<MyPurchasedProductRecord>>;
   getReorderSource(orderId: string): Promise<OrderReorderSource | null>;
   getDetailAggregate?(
     orderId: string,
@@ -134,15 +164,11 @@ export interface PartnerOrderHistoryRepository {
     companyId: string;
     filter: PartnerOrderHistoryFilter;
     search: string | null;
-    page?: number;
-    pageSize?: number;
-    offset?: number;
-    limit?: number;
-  }): Promise<{ items: PartnerOrderHistory[]; total: number }>;
-  listMergeIdentities?(
-    companyId: string,
-    candidates?: { external1cRefs: string[]; portalOrderIds: string[] },
-  ): Promise<PartnerOrderHistoryIdentity[]>;
+    from: string | null;
+    to: string | null;
+    offset: number;
+    limit: number;
+  }): Promise<{ items: PartnerOrderHistoryListRow[]; total: number }>;
   findVisibleById(orderId: string): Promise<PartnerOrderHistory | null>;
   listItemsByOrderIds(orderIds: string[]): Promise<PartnerOrderHistoryItem[]>;
   listEvents(orderId: string): Promise<PartnerOrderHistoryEvent[]>;

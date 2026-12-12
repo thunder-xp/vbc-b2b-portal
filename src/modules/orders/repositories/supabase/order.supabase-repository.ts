@@ -183,11 +183,12 @@ export class SupabaseCartRepository implements CartRepository {
   }
 
   async mergeOrderReorderItems(input: Parameters<CartRepository["mergeOrderReorderItems"]>[0]) {
-    const { data, error } = await (await createClient()).rpc("merge_order_reorder_items_into_cart", {
+    const { data, error } = await (await createClient()).rpc("merge_order_reorder_items_into_cart_checked", {
       target_order_id: input.orderId,
+      expected_cart_id: input.expectedCartId,
       target_request_key: input.requestKey,
       target_request_fingerprint: input.requestFingerprint,
-      target_items: input.items.map((item) => ({ line_id: item.lineId, quantity: item.quantity })),
+      target_items: input.items.map((item) => ({ line_id: item.lineId, product_id: item.productId, quantity: item.quantity })),
       target_summary: input.summary,
     });
     if (error || !isRecord(data)) throw new OrderRepositoryError(error?.code ?? null, error?.message ?? null);
@@ -196,6 +197,8 @@ export class SupabaseCartRepository implements CartRepository {
       repeated: data.repeated === true,
       addedProductIds: textArray(data.added_product_ids),
       updatedProductIds: textArray(data.updated_product_ids),
+      ...(typeof data.total_unit_count === "number" && Number.isSafeInteger(data.total_unit_count) && data.total_unit_count >= 0
+        ? { totalUnitCount: data.total_unit_count } : {}),
     };
   }
 

@@ -13,6 +13,7 @@ import {
   type PartnerOrderHistory,
 } from "../../types";
 import { DefaultPartnerOrderHistoryService } from "../order-history.service";
+import { emptyPurchaseCurrent, type PurchaseCurrentService } from "../purchase-current";
 
 const COMPANY_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const COUNTERPARTY = "571ac1e0-4ccd-11ea-93e0-000c29cf9dd4";
@@ -276,75 +277,41 @@ describe("DefaultPartnerOrderHistoryService", () => {
     expect(result.id).toBe(synchronized.id);
   });
 
-  it("lists a confirmed portal order immediately without waiting for history sync", async () => {
-    const portalOrder = confirmedPortalOrder();
-    const portalRepository = {
-      listByCompanyId: vi.fn().mockResolvedValue([portalOrder]),
-      findById: vi.fn().mockResolvedValue(null),
-      listItems: vi.fn().mockResolvedValue([]),
-    } as unknown as PartnerOrderRepository;
-
-    const result = await service(
-      historyRepository([]),
-      orderProvider(),
-      ["pricing.partner_price.view"],
-      portalRepository,
-    ).list("user-1", {});
-
+  it("renders a confirmed portal receipt in the merged page without loading all portal orders", async () => {
+    const portal = confirmedPortalOrder();
+    const repository = historyRepository([]);
+    repository.listVisible.mockResolvedValue({
+      items: [{ ...history(), id: portal.id, oneCPosted: false, portalFallback: true,
+        external1cOrderNumber: portal.external1cNumber, positionCount: 1, totalUnitCount: 2,
+        projectName: "Alpha", documentCount: 0 }],
+      total: 34,
+    });
+    const listByCompanyId = vi.fn();
+    const result = await service(repository, orderProvider(), ["pricing.partner_price.view"],
+      { listByCompanyId } as unknown as PartnerOrderRepository,
+    ).list("user-1", { page: "2", from: "2026-07-01", to: "2026-07-31", search: " model " });
+    expect(listByCompanyId).not.toHaveBeenCalled();
+    expect(repository.listVisible).toHaveBeenCalledWith({
+      companyId: COMPANY_ID, filter: "all", search: "model", from: "2026-07-01", to: "2026-07-31",
+      limit: 25, offset: 25,
+    });
     expect(result).toMatchObject({
-      total: 1,
+      total: 34, totalPages: 2,
       orders: [{
-        id: portalOrder.id,
-        primaryLabel: "№ NSUU-002027",
-        statusLabel: "Обрабатывается",
-        positionCount: 1,
-        totalUnitCount: 2,
+        id: portal.id, primaryLabel: "№ NSUU-002027", statusLabel: "Обрабатывается",
+        positionCount: 1, totalUnitCount: 2, projectName: "Alpha", documentCount: 0,
+        companyName: "ALERT-SS SRL",
       }],
     });
   });
 
-  it.each(["absent", "deletion_marked"] as const)(
-    "hides an unmatched confirmed portal fallback after the exact 1C result is %s",
-    async (lastAuthorityResult) => {
-      const portalOrder = confirmedPortalOrder({
-        authoritativePresence: "confirmed_missing_from_1c",
-        lastAuthorityResult,
-      });
-      const portalRepository = {
-        listConfirmedByCompanyId: vi.fn().mockResolvedValue([portalOrder]),
-      } as unknown as PartnerOrderRepository;
-
-      const result = await service(
-        historyRepository([]),
-        orderProvider(),
-        ["pricing.partner_price.view"],
-        portalRepository,
-      ).list("user-1", {});
-
-      expect(result.orders).toEqual([]);
-      expect(result.total).toBe(0);
+  it.each([["2026-02-29", ""], ["2026-02-20", "2026-02-19"], ["", "2026-13-01"]])(
+    "rejects invalid history bounds %s through %s before issuing a page read", async (from, to) => {
+      const repository = historyRepository([]);
+      await expect(service(repository).list("user-1", { from, to })).rejects.toThrow();
+      expect(repository.listVisible).not.toHaveBeenCalled();
     },
   );
-
-  it("preserves an unmatched confirmed portal fallback when exact 1C verification is unknown", async () => {
-    const portalOrder = confirmedPortalOrder({
-      authoritativePresence: "unknown",
-      lastAuthorityResult: "unknown",
-    });
-    const portalRepository = {
-      listConfirmedByCompanyId: vi.fn().mockResolvedValue([portalOrder]),
-    } as unknown as PartnerOrderRepository;
-
-    const result = await service(
-      historyRepository([]),
-      orderProvider(),
-      ["pricing.partner_price.view"],
-      portalRepository,
-    ).list("user-1", {});
-
-    expect(result.orders).toHaveLength(1);
-    expect(result.orders[0]?.id).toBe(portalOrder.id);
-  });
 
   it("does not open a suppressed portal fallback by its retained audit id", async () => {
     const portalOrder = confirmedPortalOrder({
@@ -364,86 +331,43 @@ describe("DefaultPartnerOrderHistoryService", () => {
     ).get("user-1", portalOrder.id)).rejects.toBeInstanceOf(NotFoundError);
   });
 
-  it("merges a confirmed portal order when the synchronized 1C identity exists", async () => {
-    const portalOrder = confirmedPortalOrder();
-    const synchronized = history({
-      portalOrderId: portalOrder.id,
-      external1cOrderRef: portalOrder.external1cRef!,
-    });
-    const repository = historyRepository([synchronized]);
-    repository.listMergeIdentities = vi.fn().mockResolvedValue([{
-      external1cOrderRef: synchronized.external1cOrderRef,
-      portalOrderId: portalOrder.id,
-    }]);
-    const portalRepository = {
-      listByCompanyId: vi.fn().mockResolvedValue([portalOrder]),
-      findById: vi.fn().mockResolvedValue(null),
-      listItems: vi.fn().mockResolvedValue([]),
-    } as unknown as PartnerOrderRepository;
-
-    const result = await service(
-      repository,
-      orderProvider(),
-      ["pricing.partner_price.view"],
-      portalRepository,
-    ).list("user-1", {});
-
-    expect(result.total).toBe(1);
-    expect(result.orders).toHaveLength(1);
-    expect(result.orders[0]?.id).toBe(synchronized.id);
-    expect(repository.listMergeIdentities).toHaveBeenCalledWith(COMPANY_ID, {
-      external1cRefs: [portalOrder.external1cRef],
-      portalOrderIds: [portalOrder.id],
-    });
+  it("requires posted history, lines and both management permissions for quick repeat", async () => {
+    const repository = historyRepository([
+      history({ positionCount: 1 }), history({ positionCount: 0 }), history({ oneCPosted: false }),
+    ]);
+    const allowed = await service(repository, orderProvider(), ["orders.manage","cart.manage","catalog.view"]).list("user-1", {});
+    expect(allowed.orders.map((order) => order.canRepeat)).toEqual([true, false, false]);
+    const restricted = await service(repository, orderProvider(), ["cart.manage","catalog.view"]).list("user-1", {});
+    expect(restricted.orders.every((order) => !order.canRepeat)).toBe(true);
   });
 
-  it("does not resurrect a confirmed portal order after its linked 1C identity is hidden", async () => {
-    const portalOrder = confirmedPortalOrder();
-    const repository = historyRepository([]);
-    repository.listMergeIdentities = vi.fn().mockResolvedValue([{
-      external1cOrderRef: portalOrder.external1cRef!,
-      portalOrderId: portalOrder.id,
-    }]);
-    const portalRepository = {
-      listConfirmedByCompanyId: vi.fn().mockResolvedValue([portalOrder]),
-    } as unknown as PartnerOrderRepository;
-
-    const result = await service(
-      repository,
-      orderProvider(),
-      ["pricing.partner_price.view"],
-      portalRepository,
-    ).list("user-1", {});
-
-    expect(result.orders).toEqual([]);
-    expect(result.total).toBe(0);
+  it("does not expose totals without entitlement or invent a zero for missing receipt totals", async () => {
+    const repository = historyRepository([history()]);
+    const restricted = await service(repository, orderProvider(), []).list("user-1", {});
+    expect(restricted.orders[0]).not.toHaveProperty("documentTotal");
+    repository.listVisible.mockResolvedValue({ items: [{ ...history(), documentTotal: null }], total: 1 });
+    expect((await service(repository).list("user-1", {})).orders[0]).not.toHaveProperty("documentTotal");
   });
 
-  it("keeps an existing ref visible when a different ref with the same order number is hidden", async () => {
-    const hiddenPortalOrder = confirmedPortalOrder();
-    const visibleHistory = history({
-      id: "abababab-abab-4bab-8bab-abababababab",
-      external1cOrderRef: "12121212-1212-4212-8212-121212121212",
-      external1cOrderNumber: hiddenPortalOrder.external1cNumber!,
+  it("batches one purchase page, including unmapped lines, and keeps quantities separate from order counts", async () => {
+    const active = { id: "p1", orderId: "o1", lineId: "l1", purchaseCount: 2, totalQuantity: 11 };
+    const retired = { ...active, id: null, lineId: "l2", name: "Retired" };
+    const listMyPurchasedProducts = vi.fn().mockResolvedValue({
+      items: [active, retired], totalCount: 2, allCount: 2, categories: [],
     });
-    const repository = historyRepository([visibleHistory]);
-    repository.listMergeIdentities = vi.fn().mockResolvedValue([{
-      external1cOrderRef: hiddenPortalOrder.external1cRef!,
-      portalOrderId: hiddenPortalOrder.id,
-    }]);
-    const portalRepository = {
-      listConfirmedByCompanyId: vi.fn().mockResolvedValue([hiddenPortalOrder]),
-    } as unknown as PartnerOrderRepository;
-
+    const getForProducts = vi.fn().mockResolvedValue(new Map([
+      ["l1", { ...emptyPurchaseCurrent(), status: "available", imageUrl: "/p1.jpg" }],
+    ]));
     const result = await service(
-      repository,
-      orderProvider(),
-      ["pricing.partner_price.view"],
-      portalRepository,
-    ).list("user-1", {});
-
-    expect(result.orders).toHaveLength(1);
-    expect(result.orders[0]?.id).toBe(visibleHistory.id);
+      { ...historyRepository([]), listMyPurchasedProducts }, undefined, undefined, undefined,
+      undefined, { getForProducts } as unknown as PurchaseCurrentService,
+    ).listMyPurchasedProducts("user-1", { period: 60, sort: "frequent", search: " test ", limit: 100 });
+    expect(listMyPurchasedProducts).toHaveBeenCalledWith({
+      companyId: COMPANY_ID, period: 60, sort: "frequent", search: "test", limit: 20, categoryIds: [], offset: 0,
+    });
+    expect(getForProducts).toHaveBeenCalledExactlyOnceWith("user-1", COMPANY_ID, ["p1"], ["l1", "l2"]);
+    expect(result.items[0]).toMatchObject({ ...active, imageUrl: "/p1.jpg" });
+    expect(result.items[1]).toMatchObject({ ...retired, current: { status: "inactive", canRepeat: false } });
   });
 
   it("imports more than 100 orders through continuation pages", async () => {
@@ -658,6 +582,7 @@ function service(
     listItems: vi.fn().mockResolvedValue([]),
   } as unknown as PartnerOrderRepository,
   productReferenceService?: ProductReferenceService,
+  purchaseCurrentService?: PurchaseCurrentService,
 ) {
   const companyAccess = {
     getOwnMemberships: vi.fn().mockResolvedValue([{ companyId: COMPANY_ID, status: "active" }]),
@@ -674,7 +599,7 @@ function service(
     }),
   } as unknown as PermissionService;
   const provider = { fetchSalesOrderHistory: fetchHistory } as unknown as OrderProvider;
-  return new DefaultPartnerOrderHistoryService(repository, portalRepository, companyAccess, permission, provider, undefined, productReferenceService);
+  return new DefaultPartnerOrderHistoryService(repository, portalRepository, companyAccess, permission, provider, undefined, productReferenceService, purchaseCurrentService);
 }
 
 function historyLine(orderHistoryId: string, id: string, productId: string | null, sku: string) {
@@ -699,7 +624,7 @@ function historyRepository(visible: PartnerOrderHistory[], auditRecord: PartnerO
   return {
     auditRecord,
     getReorderSource: vi.fn().mockResolvedValue(null),
-    listMergeIdentities: vi.fn().mockResolvedValue([]),
+    listMyPurchasedProducts: vi.fn(),
     listVisible: vi.fn().mockResolvedValue({ items: visible, total: visible.length }),
     findVisibleById: vi.fn().mockResolvedValue(visible[0] ?? null),
     listItemsByOrderIds: vi.fn().mockResolvedValue([]),

@@ -14,7 +14,8 @@ describe("QuickReorderService preview", () => {
     expect(dependencies.repository.getReorderSource).toHaveBeenCalledWith(ORDER_ID);
     expect(dependencies.pricing.getProductCommercialViews).toHaveBeenCalledOnce();
     expect(dependencies.pricing.getProductCommercialViews).toHaveBeenCalledWith("user-1", ["product-1", "product-2"]);
-    expect(result.lines[0]).toMatchObject({ historicalQuantity: 3, selectedByDefault: true, status: "price_changed" });
+    expect(result.lines[0]).toMatchObject({ historicalQuantity: 3, selectedByDefault: true, status: "available", currentUnitPrice: { currencyCode: "MDL" } });
+    expect(result.lines[0]).not.toHaveProperty("priceDifference");
     expect(result.lines[1]).toMatchObject({ selectedByDefault: true, status: "temporarily_unavailable" });
   });
 
@@ -50,14 +51,15 @@ describe("QuickReorderService preview", () => {
     const conversion = await dependencies.service.addSelectedToCart("user-1", {
       orderId: ORDER_ID,
       requestKey: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      lines: [{ lineId: value.lines[0].lineId, quantity: 1 }],
+      expectedCartId: null,
+      lines: [{ lineId: value.lines[0].lineId, quantity: 1, confirmationToken: preview.lines[0].confirmationToken }],
     });
 
     expect(preview.lines[0]).toMatchObject({ status: "review_required", canSelect: true });
-    expect(conversion).toMatchObject({ cartId: "cart-1", skipped: 0, missingPrice: 1 });
+    expect(conversion).toMatchObject({ cartId: "cart-1", skipped: 0, attention: 1 });
     expect(dependencies.cart.mergeOrderReorderItems).toHaveBeenCalledWith(expect.objectContaining({
       orderId: ORDER_ID,
-      items: [{ lineId: value.lines[0].lineId, quantity: 1 }],
+      items: [{ lineId: value.lines[0].lineId, productId: "product-1", quantity: 1 }],
     }));
   });
 
@@ -66,6 +68,16 @@ describe("QuickReorderService preview", () => {
     dependencies.repository.getReorderSource.mockResolvedValue({ ...source(), companyId: "other-company" });
 
     await expect(dependencies.service.preview("user-1", ORDER_ID)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("bounds current commerce reads and deduplicates repeated historical product IDs", async () => {
+    const { service, repository, pricing } = makeDependencies();
+    const lines = Array.from({ length: 150 }, (_, index) => line(`line-${index}`, `product-${index % 110}`, 1));
+    repository.getReorderSource.mockResolvedValue({ ...source(), lines });
+    const preview = await service.preview("user-1", ORDER_ID);
+    expect(preview.lines).toHaveLength(150);
+    expect(repository.getReorderSource).toHaveBeenCalledOnce();
+    expect(pricing.getAuthoritativeOrderPricing.mock.calls.map(([, ids]) => ids.length)).toEqual([100, 10]);
   });
 });
 
@@ -194,146 +206,93 @@ describe("quick reorder commercial difference", () => {
   });
 });
 
-describe("QuickReorderService cart conversion", () => {
-  it("adds only selected valid lines through one bulk cart mutation", async () => {
-    const dependencies = makeDependencies();
-    const selectedLine = source();
-    selectedLine.lines[0].lineId = "11111111-1111-4111-8111-111111111111";
-    selectedLine.lines[1].lineId = "22222222-2222-4222-8222-222222222222";
-    dependencies.repository.getReorderSource.mockResolvedValue(selectedLine);
-
-    const result = await dependencies.service.addSelectedToCart("user-1", {
-      orderId: ORDER_ID,
-      requestKey: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      lines: [{ lineId: selectedLine.lines[0].lineId, quantity: 7 }],
-    });
-
-    expect(dependencies.pricing.getProductCommercialViews).toHaveBeenCalledWith("user-1", ["product-1"]);
-    expect(dependencies.cart.mergeOrderReorderItems).toHaveBeenCalledOnce();
-    expect(dependencies.cart.mergeOrderReorderItems).toHaveBeenCalledWith(expect.objectContaining({
-      orderId: ORDER_ID,
-      items: [{ lineId: selectedLine.lines[0].lineId, quantity: 7 }],
-      requestFingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
-    }));
-    expect(result).toMatchObject({ added: 1, updated: 0, cartId: "cart-1" });
-  });
-
-  it("rejects selected lines that do not belong to the source order", async () => {
-    const dependencies = makeDependencies();
-    await expect(dependencies.service.addSelectedToCart("user-1", {
-      orderId: ORDER_ID,
-      requestKey: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      lines: [{ lineId: "33333333-3333-4333-8333-333333333333", quantity: 1 }],
-    })).rejects.toBeInstanceOf(NotFoundError);
-    expect(dependencies.cart.mergeOrderReorderItems).not.toHaveBeenCalled();
-  });
-
-  it("rejects inactive products but sends missing-price demand to the mutation", async () => {
-    const dependencies = makeDependencies();
-    const value = source();
-    value.lines[0].lineId = "11111111-1111-4111-8111-111111111111";
-    value.lines[1].lineId = "22222222-2222-4222-8222-222222222222";
-    value.lines[0].currentIsActive = false;
-    dependencies.repository.getReorderSource.mockResolvedValue(value);
-    dependencies.pricing.getProductCommercialViews.mockResolvedValue([commercial("product-2", null, 0)]);
-
-    const result = await dependencies.service.addSelectedToCart("user-1", {
-      orderId: ORDER_ID,
-      requestKey: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      lines: value.lines.map((line) => ({ lineId: line.lineId, quantity: 1 })),
-    });
-
-    expect(result).toMatchObject({ cartId: "cart-1", inactive: 1, missingPrice: 1 });
-    expect(dependencies.cart.mergeOrderReorderItems).toHaveBeenCalledWith(expect.objectContaining({
-      orderId: ORDER_ID,
-      items: [{ lineId: value.lines[1].lineId, quantity: 1 }],
-    }));
-  });
-
-  it("uses the request key for retry safety while allowing an explicit second attempt", async () => {
-    const dependencies = makeDependencies();
-    const value = source();
-    value.lines[0].lineId = "11111111-1111-4111-8111-111111111111";
-    dependencies.repository.getReorderSource.mockResolvedValue(value);
-    const selection = [{ lineId: value.lines[0].lineId, quantity: 1 }];
-
-    await dependencies.service.addSelectedToCart("user-1", { orderId: ORDER_ID, requestKey: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", lines: selection });
-    dependencies.cart.mergeOrderReorderItems.mockResolvedValueOnce({ cartId: "cart-1", repeated: false, addedProductIds: [], updatedProductIds: ["product-1"] });
-    await dependencies.service.addSelectedToCart("user-1", { orderId: ORDER_ID, requestKey: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", lines: selection });
-
-    expect(dependencies.cart.mergeOrderReorderItems).toHaveBeenCalledTimes(2);
-    expect(dependencies.cart.mergeOrderReorderItems.mock.calls.map((call) => call[0].requestKey)).toEqual([
-      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-    ]);
-  });
-});
-
-describe("direct historical order demand", () => {
+describe("QuickReorderService confirmed cart conversion", () => {
   const requestKey = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const expectedCartId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
   const lineIds = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
-  function directDependencies() {
-    const dependencies = makeDependencies();
+  async function prepared() {
+    const deps = makeDependencies();
     const value = source();
     value.lines.forEach((item, index) => { item.lineId = lineIds[index]; });
-    dependencies.repository.getReorderSource.mockResolvedValue(value);
-    return { ...dependencies, value };
+    deps.repository.getReorderSource.mockResolvedValue(value);
+    deps.cart.mergeOrderReorderItems.mockResolvedValue({
+      cartId: expectedCartId, repeated: false, addedProductIds: ["product-1"], updatedProductIds: ["product-2"], totalUnitCount: 12,
+    });
+    const preview = await deps.service.preview("user-1", ORDER_ID);
+    const lines = preview.lines.map(({ lineId, historicalQuantity: quantity, confirmationToken }) => ({ lineId, quantity, confirmationToken }));
+    return { ...deps, value, input: { orderId: ORDER_ID, requestKey, expectedCartId, lines } };
   }
 
-  it("merges the entire order once with source quantities and provenance, without commercial prechecks", async () => {
-    const dependencies = directDependencies();
-    await dependencies.service.addSelectedToCart("user-1", { orderId: ORDER_ID, requestKey });
-    expect(dependencies.repository.getReorderSource).toHaveBeenCalledOnce();
-    expect(dependencies.pricing.getProductCommercialViews).not.toHaveBeenCalled();
-    expect(dependencies.cart.mergeOrderReorderItems).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      orderId: ORDER_ID, requestKey,
-      items: [{ lineId: lineIds[0], quantity: 3 }, { lineId: lineIds[1], quantity: 2 }],
+  it("rechecks the entire order in one commercial batch and merges only product identities and quantities", async () => {
+    const { service, input, pricing, permission, cart } = await prepared();
+    const result = await service.addSelectedToCart("user-1", input);
+    expect(pricing.getAuthoritativeOrderPricing).toHaveBeenCalledTimes(2);
+    expect(pricing.getAuthoritativeOrderPricing).toHaveBeenLastCalledWith("user-1", ["product-1", "product-2"]);
+    expect(permission.ensurePermission).toHaveBeenCalledWith("user-1", "company-1", "cart.manage");
+    expect(permission.ensurePermission).toHaveBeenCalledWith("user-1", "company-1", "orders.manage");
+    expect(cart.mergeOrderReorderItems).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      orderId: ORDER_ID, expectedCartId, requestKey,
+      requestFingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
+      items: [{ lineId: lineIds[0], productId: "product-1", quantity: 3 }, { lineId: lineIds[1], productId: "product-2", quantity: 2 }],
     }));
-    expect(dependencies.permission.ensurePermission).toHaveBeenCalledWith("user-1", "company-1", "cart.manage");
+    expect(result).toMatchObject({ added: 1, updated: 1, attention: 1, totalUnitCount: 12 });
+    expect(result.items[1]).toMatchObject({ result: "updated", requiresAttention: true });
   });
 
-  it("adds only the requested row, without trusting client quantity or price", async () => {
-    const dependencies = directDependencies();
-    await dependencies.service.addSelectedToCart("user-1", { orderId: ORDER_ID, requestKey, lineId: lineIds[1] });
-    expect(dependencies.cart.mergeOrderReorderItems).toHaveBeenCalledWith(expect.objectContaining({
-      items: [{ lineId: lineIds[1], quantity: 2 }],
+  it("enriches only requested lines and flags edited demand exceeding stock", async () => {
+    const { service, pricing, input, cart } = await prepared();
+    const preview = await service.preview("user-1", ORDER_ID, [lineIds[0]]);
+    expect(preview.lines).toHaveLength(1);
+    expect(pricing.getAuthoritativeOrderPricing).toHaveBeenLastCalledWith("user-1", ["product-1"]);
+    const result = await service.addSelectedToCart("user-1", { ...input, lines: [{ ...input.lines[0], quantity: 6 }] });
+    expect(cart.mergeOrderReorderItems).toHaveBeenCalledWith(expect.objectContaining({
+      items: [{ lineId: lineIds[0], productId: "product-1", quantity: 6 }],
     }));
-    expect(dependencies.pricing.getProductCommercialViews).not.toHaveBeenCalled();
+    expect(result.items[0].requiresAttention).toBe(true);
   });
 
-  it.each(["unknown stock", "shortage", "stale price", "FX review", "commercial review", "historical lifecycle"])("does not preflight %s before direct demand admission", async () => {
-    const dependencies = directDependencies();
-    dependencies.pricing.getProductCommercialViews.mockRejectedValue(new Error("Commercial resolution belongs to the cart"));
-    dependencies.pricing.getAuthoritativeProductCommercialViews = vi.fn().mockRejectedValue(new Error("No pre-cart review"));
-    const result = await dependencies.service.addSelectedToCart("user-1", { orderId: ORDER_ID, requestKey });
-    expect(result.cartId).toBe("cart-1");
-    expect(dependencies.pricing.getProductCommercialViews).not.toHaveBeenCalled();
-    expect(dependencies.pricing.getAuthoritativeProductCommercialViews).not.toHaveBeenCalled();
-    expect(dependencies.cart.mergeOrderReorderItems).toHaveBeenCalledOnce();
+  it.each(["stock", "price", "inactive", "identity", "tamper"])("requires a new confirmation after a %s change", async (change) => {
+    const { service, value, pricing, input, cart } = await prepared();
+    if (change === "stock") pricing.getProductCommercialViews.mockResolvedValue([commercial("product-1", 10, 1)]);
+    if (change === "price") pricing.getProductCommercialViews.mockResolvedValue([commercial("product-1", 12, 5)]);
+    if (change === "inactive") value.lines[0].currentIsActive = false;
+    if (change === "identity") value.lines[0].currentExternalProductRef = lineIds[1];
+    if (change === "tamper") input.lines[0].confirmationToken = "0".repeat(64);
+    await expect(service.addSelectedToCart("user-1", input)).rejects.toMatchObject({ code: "REORDER_PREVIEW_CHANGED" });
+    expect(cart.mergeOrderReorderItems).not.toHaveBeenCalled();
   });
 
-  it("reports structurally invalid rows explicitly while merging the remaining demand", async () => {
-    const dependencies = directDependencies();
-    dependencies.value.lines[1].currentExternalProductRef = "invalid";
-    const result = await dependencies.service.addSelectedToCart("user-1", { orderId: ORDER_ID, requestKey });
-    expect(result.items).toContainEqual(expect.objectContaining({ lineId: lineIds[1], result: "skipped", sku: "SKU-1" }));
-    expect(dependencies.cart.mergeOrderReorderItems).toHaveBeenCalledWith(expect.objectContaining({ items: [{ lineId: lineIds[0], quantity: 3 }] }));
+  it("rejects cross-company, unknown, duplicate and fractional selections before mutation", async () => {
+    const { service, value, input, cart } = await prepared();
+    for (const lines of [
+      [{ ...input.lines[0], lineId: requestKey }], [input.lines[0], input.lines[0]], [{ ...input.lines[0], quantity: 1.5 }],
+    ]) await expect(service.addSelectedToCart("user-1", { ...input, lines })).rejects.toThrow();
+    value.companyId = "other-company";
+    await expect(service.addSelectedToCart("user-1", input)).rejects.toBeInstanceOf(NotFoundError);
+    expect(cart.mergeOrderReorderItems).not.toHaveBeenCalled();
   });
 
-  it("reports unrepresentable historical quantities rather than rounding or silently dropping them", async () => {
-    const dependencies = directDependencies();
-    dependencies.value.lines[1].historicalQuantity = 1.5;
-    const result = await dependencies.service.addSelectedToCart("user-1", { orderId: ORDER_ID, requestKey });
-    expect(result.items).toContainEqual(expect.objectContaining({ lineId: lineIds[1], result: "skipped" }));
-    expect(dependencies.cart.mergeOrderReorderItems).toHaveBeenCalledOnce();
+  it("retains the request key and fingerprint on retry and recognizes separate purchases", async () => {
+    const { service, input, cart } = await prepared();
+    await service.addSelectedToCart("user-1", input);
+    cart.mergeOrderReorderItems.mockResolvedValueOnce({
+      cartId: expectedCartId, repeated: true, addedProductIds: ["product-1"], updatedProductIds: ["product-2"],
+    });
+    const replay = await service.addSelectedToCart("user-1", input);
+    expect(replay.repeated).toBe(true);
+    expect(replay).not.toHaveProperty("totalUnitCount");
+    expect(cart.mergeOrderReorderItems.mock.calls[0]).toEqual(cart.mergeOrderReorderItems.mock.calls[1]);
+    await service.addSelectedToCart("user-1", { ...input, requestKey: ORDER_ID });
+    expect(cart.mergeOrderReorderItems.mock.calls[2][0].requestKey).toBe(ORDER_ID);
   });
 
-  it("rejects cross-company and unknown source-line requests before mutation", async () => {
-    const dependencies = directDependencies();
-    await expect(dependencies.service.addSelectedToCart("user-1", { orderId: ORDER_ID, requestKey, lineId: "33333333-3333-4333-8333-333333333333" })).rejects.toBeInstanceOf(NotFoundError);
-    dependencies.value.companyId = "other-company";
-    await expect(dependencies.service.addSelectedToCart("user-1", { orderId: ORDER_ID, requestKey })).rejects.toBeInstanceOf(NotFoundError);
-    expect(dependencies.cart.mergeOrderReorderItems).not.toHaveBeenCalled();
+  it.each(["hidden", "retail_only"])("does not expose partner pricing in %s mode", async (commercialMode) => {
+    const { service, pricing } = await prepared();
+    pricing.getAuthoritativeOrderPricing.mockResolvedValue({ commercialMode, views: [commercial("product-1", 10, 5)] });
+    const result = await service.preview("user-1", ORDER_ID);
+    expect(result.lines[0]).not.toHaveProperty("historicalUnitPrice");
+    expect(result.lines[0]).not.toHaveProperty("currentUnitPrice");
+    expect(result.lines[0]).not.toHaveProperty("priceDifference");
   });
 });
 
@@ -352,11 +311,15 @@ function makeDependencies() {
     getActiveCompanyContext: vi.fn().mockResolvedValue({ company: { id: "company-1" } }),
   };
   const permission = { ensurePermission: vi.fn().mockResolvedValue(undefined) };
+  const getProductCommercialViews = vi.fn().mockResolvedValue([
+    commercial("product-1", 10, 5),
+    commercial("product-2", 20, 0),
+  ]);
   const pricing = {
-    getProductCommercialViews: vi.fn().mockResolvedValue([
-      commercial("product-1", 10, 5),
-      commercial("product-2", 20, 0),
-    ]),
+    getProductCommercialViews,
+    getAuthoritativeOrderPricing: vi.fn(async (userId: string, ids: string[]) => ({
+      commercialMode: "full", views: await getProductCommercialViews(userId, ids),
+    })),
     getAuthoritativeProductCommercialViews: undefined as ReturnType<typeof vi.fn> | undefined,
   };
   const cart = {
@@ -392,6 +355,7 @@ function commercial(productId: string, amount: number | null, stock: number) {
   return {
     productId,
     partnerPrice: amount === null ? null : { amount, currencyCode: "USD", formattedAmount: `$${amount.toFixed(2)}`, lastUpdatedAt: new Date().toISOString() },
+    partnerCheckoutPriceMdl: amount === null ? null : { amount, currencyCode: "MDL", formattedAmount: `${amount} MDL` },
     retailPrice: null,
     stock: { exactAvailableQuantity: stock, expectedArrival: null },
     isDemoData: false,

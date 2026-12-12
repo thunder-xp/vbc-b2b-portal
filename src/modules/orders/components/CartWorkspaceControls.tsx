@@ -40,7 +40,7 @@ export function CartDestination() {
   </span>;
 }
 
-export function CartManager() {
+export function CartManager({ selectOnly = false }: { selectOnly?: boolean }) {
   const { workspace, active, name, change, busy, copy } = useCartWorkspace();
   const [mode, setMode] = useState<"create" | "rename" | "archive" | null>(null);
   const [draft, setDraft] = useState("");
@@ -70,7 +70,7 @@ export function CartManager() {
       <button className={control} disabled={busy} onClick={() => { setDraft(""); setMode("create"); }} type="button">
         <Plus aria-hidden className="size-4" />{copy.create}
       </button>
-      {editable && <>
+      {editable && !selectOnly && <>
         <button aria-label={copy.rename} className={control} disabled={busy} onClick={() => { setDraft(name); setMode("rename"); }} title={copy.rename} type="button"><Pencil aria-hidden className="size-4" /></button>
         <button aria-label={copy.archive} className={control} disabled={busy} onClick={() => setMode("archive")} title={copy.archive} type="button"><Archive aria-hidden className="size-4" /></button>
       </>}
