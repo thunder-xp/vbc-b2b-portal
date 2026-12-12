@@ -1,8 +1,9 @@
 import { createClient } from "@/src/lib/supabase/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 
 import { CartStatus, PartnerOrderIntegrationStatus, PartnerOrderStatus, type Cart, type CartItem, type PartnerOrder, type PartnerOrderItem } from "../../types";
-import { OrderRepositoryError, type CartReconciliationLock, type CartRepository, type PartnerOrderRepository } from "../order.repository";
+import { OrderRepositoryError, type CartReconciliationLock, type CartRepository, type PartnerOrderRepository, type ProjectCartChange } from "../order.repository";
 
 const CART_COLUMNS = "id, company_id, created_by, status, intent_version, created_at, updated_at";
 const CART_ITEM_COLUMNS = "id, cart_id, product_id, quantity, created_at, updated_at, cart_item_sources(product_name_snapshot, sku_snapshot, slug_snapshot, image_url_snapshot)";
@@ -11,7 +12,52 @@ const ORDER_ITEM_COLUMNS = "id, order_id, product_id, external_product_ref, prod
 
 type Row = Record<string, unknown>;
 
+const workspaceSchema = z.object({
+  active_cart_id: z.string().uuid().nullable(),
+  carts: z.array(z.object({
+    id: z.string().uuid(),
+    name: z.string().nullable(),
+    is_default: z.boolean(),
+    position_count: z.number().int().nonnegative(),
+    total_unit_count: z.number().int().nonnegative(),
+    submitting: z.boolean(),
+  })),
+});
+
 export class SupabaseCartRepository implements CartRepository {
+  async getWorkspace(companyId: string) {
+    const { data, error } = await (await createClient()).rpc("get_partner_cart_workspace", {
+      target_company_id: companyId,
+    });
+    const result = workspaceSchema.safeParse(data);
+    if (error || !result.success) throw new OrderRepositoryError(error?.code);
+    return {
+      activeCartId: result.data.active_cart_id,
+      carts: result.data.carts.map((cart) => ({
+        id: cart.id, name: cart.name, isDefault: cart.is_default,
+        positionCount: cart.position_count, totalUnitCount: cart.total_unit_count, submitting: cart.submitting,
+      })),
+    };
+  }
+
+  async changeProject(companyId: string, change: ProjectCartChange) {
+    const { error } = await (await createClient()).rpc("manage_partner_project_cart", {
+      target_company_id: companyId,
+      target_operation: change.operation,
+      target_cart_id: "cartId" in change ? change.cartId : null,
+      target_name: "name" in change ? change.name : null,
+      confirm_non_empty: change.operation === "archive" && change.confirmNonEmpty,
+    });
+    if (error) throw new OrderRepositoryError(error.code, error.message);
+  }
+
+  async transferItem(companyId: string, itemId: string, targetCartId: string, mode: "move" | "copy") {
+    const { error } = await (await createClient()).rpc("transfer_partner_cart_item", {
+      target_company_id: companyId, target_item_id: itemId, target_cart_id: targetCartId, target_mode: mode,
+    });
+    if (error) throw new OrderRepositoryError(error.code, error.message);
+  }
+
   async getActiveItemCount(companyId: string): Promise<number> {
     const { data, error } = await (await createClient()).rpc(
       "get_active_cart_unit_count",
@@ -56,16 +102,18 @@ export class SupabaseCartRepository implements CartRepository {
     return ((data ?? []) as Row[]).map(mapCartItem);
   }
 
-  async addItem(companyId: string, productId: string, quantity: number): Promise<CartItem> {
-    const { data, error } = await (await createClient()).rpc("add_partner_cart_item", {
+  async addItem(companyId: string, productId: string, quantity: number, expectedCartId: string | null): Promise<CartItem> {
+    const { data, error } = await (await createClient()).rpc("add_partner_cart_item_checked", {
+      expected_cart_id: expectedCartId,
       target_company_id: companyId, target_product_id: productId, added_quantity: quantity,
     });
     if (error || !data) throw new OrderRepositoryError(error?.code ?? null, error?.message ?? null);
     return mapCartItem(data as Row);
   }
 
-  async addItems(companyId: string, items: Array<{ productId: string; quantity: number }>) {
-    const { data, error } = await (await createClient()).rpc("add_partner_cart_items", {
+  async addItems(companyId: string, items: Array<{ productId: string; quantity: number }>, expectedCartId: string | null) {
+    const { data, error } = await (await createClient()).rpc("add_partner_cart_items_checked", {
+      expected_cart_id: expectedCartId,
       target_company_id: companyId,
       target_items: items.map((item) => ({ product_id: item.productId, quantity: item.quantity })),
     });

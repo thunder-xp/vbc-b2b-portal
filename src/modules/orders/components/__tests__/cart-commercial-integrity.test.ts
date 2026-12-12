@@ -13,6 +13,11 @@ const recheckAction = action.slice(
 );
 
 describe("cart commercial integrity UX", () => {
+  it("does not reuse the manager key for the sibling checkout when projects change", () => {
+    expect(page).toContain("<CartManager key={`manager-");
+    expect(page).toContain("<CartCheckoutCoordinator key={`checkout-");
+  });
+
   it("keeps honest unresolved pricing while removing redundant item stock copy", () => {
     expect(pricingPanel).toContain("props.copy.pricePending");
     expect(page).not.toContain("copy.stockPending");

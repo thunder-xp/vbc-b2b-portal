@@ -9,7 +9,7 @@ import { PartnerLayout } from "@/src/modules/partner-cabinet/components/PartnerL
 import { buildQuickActions } from "@/src/modules/partner-cabinet/services";
 import { WorkspaceAccessState } from "@/src/modules/partner-cabinet/components/WorkspaceAccessState";
 import { getNotificationSummaryAction } from "@/src/modules/notifications/actions/notification.actions";
-import { getCartItemCountAction } from "@/src/modules/orders/actions/cart.actions";
+import { getCartWorkspaceAction } from "@/src/modules/orders/actions/cart.actions";
 import { getPartnerLocale } from "@/src/modules/partner-locale/server";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
@@ -29,10 +29,11 @@ export default async function CabinetLayout({ children }: { children: ReactNode 
     redirect("/onboarding/waiting");
   }
 
-  const [cartItemCountResult, notificationSummaryResult] = await Promise.all([
-    context.capabilities.productCard.canAddToOrder ? getCartItemCountAction() : null,
+  const [workspaceResult, notificationSummaryResult] = await Promise.all([
+    context.capabilities.productCard.canAddToOrder ? getCartWorkspaceAction() : null,
     getNotificationSummaryAction(),
   ]);
+  const cartWorkspace = workspaceResult?.success ? workspaceResult.data : null;
   const shell = {
     locale,
     userDisplayName: context.userDisplayName,
@@ -45,7 +46,8 @@ export default async function CabinetLayout({ children }: { children: ReactNode 
     quickActions: buildQuickActions(context.capabilities.navigation),
     accessState: context.accessState,
     navigation: context.capabilities.navigation,
-    cartItemCount: cartItemCountResult?.success ? cartItemCountResult.data : 0,
+    cartWorkspace,
+    cartItemCount: cartWorkspace?.carts.find((cart) => cart.id === cartWorkspace.activeCartId)?.totalUnitCount ?? 0,
     notificationSummary: notificationSummaryResult.success
       ? notificationSummaryResult.data
       : { unreadCount: 0, items: [] },

@@ -4,6 +4,7 @@ import { withRoutePerformance } from "@/src/lib/performance/request-diagnostics"
 import { ProductLineThumbnail } from "@/src/modules/catalog/components/ProductLineThumbnail";
 import { getCartAction } from "@/src/modules/orders/actions";
 import { CartItemActions } from "@/src/modules/orders/components/CartItemActions";
+import { CartManager } from "@/src/modules/orders/components/CartWorkspaceControls";
 import { CartCampaignIndicator } from "@/src/modules/orders/components/CartCampaignIndicator";
 import { CartCheckoutCoordinator } from "@/src/modules/orders/components/CartCheckoutCoordinator";
 import { CartLineValue, CartPricingPanel } from "@/src/modules/orders/components/CartPricingPanel";
@@ -54,6 +55,7 @@ async function renderCartPage() {
   const cart = result.data;
   return (
     <div className="mx-auto max-w-6xl space-y-6">
+      <CartManager key={`manager-${cart.id ?? "empty"}`} />
       {cart.lines.length === 0 ? (
         <div className="rounded-lg border border-dashed border-zinc-300 bg-white p-8 text-center">
           <h2 className="text-lg font-semibold">{copy.cartEmpty}</h2>
@@ -67,7 +69,7 @@ async function renderCartPage() {
           </Link>
         </div>
       ) : (
-        <CartCheckoutCoordinator managedPaymentSelection>
+        <CartCheckoutCoordinator key={`checkout-${cart.id}`} managedPaymentSelection>
           <OrderReconciliationStatus
             initialState={cart.reconciliationLock ? {
               orderId: cart.reconciliationLock.orderId,

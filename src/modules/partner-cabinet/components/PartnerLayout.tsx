@@ -6,6 +6,8 @@ import type { NotificationSummary } from "../../notifications";
 import { PartnerHeader } from "./PartnerHeader";
 import { PartnerMobileNavigation } from "./PartnerMobileNavigation";
 import { PartnerLocaleProvider, type PartnerLocale } from "../../partner-locale";
+import { CartWorkspaceProvider } from "../../orders/components/CartWorkspaceProvider";
+import type { CartWorkspaceDto } from "../../orders/services/cart.service";
 import { LiveCommerceSelectionProvider } from "../../catalog/components/LiveCommerceSelectionProvider";
 import { PartnerDesktopSidebar } from "./PartnerDesktopSidebar";
 import formStyles from "./PartnerFormStandard.module.css";
@@ -26,6 +28,7 @@ export type PartnerWorkspaceShellContext = {
   accessState: PartnerWorkspaceAccessState;
   navigation: WorkspaceNavigationItem[];
   cartItemCount: number;
+  cartWorkspace?: CartWorkspaceDto | null;
   notificationSummary: NotificationSummary;
   productCard?: ProductCardCapabilityModel;
   canAddSelectionToCart?: boolean;
@@ -45,6 +48,7 @@ export function PartnerLayout({
 
   return (
     <PartnerLocaleProvider locale={context.locale}>
+    <CartWorkspaceProvider initial={context.cartWorkspace ?? null}>
     <LiveCommerceSelectionProvider canAddToCart={Boolean(context.canAddSelectionToCart)} canCreateEstimate={Boolean(context.canCreateEstimateFromSelection)} canSaveAsKit={Boolean(context.canManagePurchasingLists)}>
     <div className="group/partner-shell min-h-screen overflow-x-clip bg-zinc-50 text-zinc-950" data-partner-portal data-sidebar-collapsed={context.sidebarCollapsed ? "true" : "false"} lang={context.locale}>
       <PartnerDesktopSidebar
@@ -68,6 +72,7 @@ export function PartnerLayout({
       </div>
     </div>
     </LiveCommerceSelectionProvider>
+    </CartWorkspaceProvider>
     </PartnerLocaleProvider>
   );
 }

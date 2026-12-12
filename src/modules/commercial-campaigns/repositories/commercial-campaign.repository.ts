@@ -4,8 +4,8 @@ export interface CommercialCampaignRepository {
   previewContext?(companyId: string, productIds: string[]): Promise<import("../services/campaign-commercial-projection").CampaignPreviewContext>;
   listPartner(input: { companyId: string; filter: CampaignFilter; limit: number; offset: number }): Promise<PartnerCampaignPage>;
   getPartner(companyId: string, campaignId: string): Promise<PartnerCampaign | null>;
-  addToCart(input: { companyId: string; campaignItemId: string; publicationVersion: number; quantity: number; requestId: string }): Promise<{ cartItemId: string; quantity: number; mechanicType: CampaignMechanicType; thresholdQuantity: number | null; promoEligible: boolean; eligibilityReason: CampaignPromoEligibilityReason }>;
-  completeBundle(input: { companyId: string; campaignId: string; publicationVersion: number; requestId: string }): Promise<import("../types").CampaignBundleState>;
+  addToCart(input: { cartId?: string | null; companyId: string; campaignItemId: string; publicationVersion: number; quantity: number; requestId: string }): Promise<{ cartItemId: string; quantity: number; mechanicType: CampaignMechanicType; thresholdQuantity: number | null; promoEligible: boolean; eligibilityReason: CampaignPromoEligibilityReason }>;
+  completeBundle(input: { cartId?: string | null; companyId: string; campaignId: string; publicationVersion: number; requestId: string }): Promise<import("../types").CampaignBundleState>;
   recordEngagement(input: { companyId: string; campaignId: string; campaignItemId?: string; eventType: "impression" | "detail_opened" | "product_opened"; quantity?: number; requestId: string; sessionId?: string }): Promise<void>;
   getPerformance(campaignIds: string[], period: import("../performance").CampaignPerformancePeriod): Promise<import("../performance").CampaignPerformanceSummary[]>;
   listAdmin(input: Required<Pick<AdminCampaignFilter, "pageSize">> & Omit<AdminCampaignFilter, "page" | "pageSize"> & { offset: number }): Promise<AdminCampaignPage>;

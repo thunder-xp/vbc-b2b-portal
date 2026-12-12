@@ -2,9 +2,78 @@ import { describe, expect, it, vi } from "vitest";
 
 import { DomainConflictError, InvalidStateError } from "../../../access-control/services";
 import type { CartRepository } from "../../repositories";
+import { OrderRepositoryError } from "../../repositories/order.repository";
 import { DefaultCartService } from "../cart.service";
 
 describe("DefaultCartService", () => {
+  const projectId = "8dfc3488-0067-4726-b58b-509c283b3082";
+  const lineId = "c4104f15-8c68-403a-8811-6558fd0812fd";
+
+  it("loads the selector from one authorized aggregate without fetching lines or prices", async () => {
+    const { service, repository, permissionService, pricingService } = makeDependencies();
+    await expect(service.getWorkspace("user-1")).resolves.toEqual({ activeCartId: null, carts: [] });
+    expect(permissionService.ensurePermission).toHaveBeenCalledWith("user-1", "company-1", "orders.manage");
+    expect(repository.getWorkspace).toHaveBeenCalledExactlyOnceWith("company-1");
+    expect(repository.listItems).not.toHaveBeenCalled();
+    expect(pricingService.getProductCommercialViews).not.toHaveBeenCalled();
+  });
+
+  it("scopes management and transfers to the authenticated company's cart", async () => {
+    const { service, repository } = makeDependencies();
+    await service.changeProject("user-1", { operation: "create", name: "  Obiect 1  " });
+    expect(repository.changeProject).toHaveBeenCalledWith("company-1", { operation: "create", name: "Obiect 1" });
+    await service.transferItem("user-1", lineId, projectId, "copy");
+    expect(repository.transferItem).toHaveBeenCalledWith("company-1", lineId, projectId, "copy");
+    expect(repository.getWorkspace).toHaveBeenCalledTimes(2);
+  });
+
+  it("reuses the authorized company for cart visibility without resolving membership twice", async () => {
+    const { service, pricingService } = makeDependencies();
+    const visibility = vi.fn().mockResolvedValue({ mode: "retail_only", canViewPartnerTotals: false });
+    Object.assign(pricingService, { getCommercialVisibilityForCompany: visibility, getCommercialVisibility: vi.fn() });
+    const cart = await service.getCart("user-1");
+    expect(visibility).toHaveBeenCalledExactlyOnceWith("user-1", "company-1");
+    expect(pricingService.getCommercialVisibility).not.toHaveBeenCalled();
+    expect(cart.commercialMode).toBe("retail_only");
+    expect(cart).not.toHaveProperty("total");
+  });
+
+  it("denies workspace reads and mutations before data access for unauthorized users", async () => {
+    const { service, repository, permissionService } = makeDependencies();
+    permissionService.ensurePermission.mockRejectedValue(new Error("Denied"));
+    await expect(service.getWorkspace("user-1")).rejects.toThrow("Denied");
+    await expect(service.changeProject("user-1", { operation: "select", cartId: projectId })).rejects.toThrow("Denied");
+    await expect(service.transferItem("user-1", lineId, projectId, "move")).rejects.toThrow("Denied");
+    expect(repository.changeProject).not.toHaveBeenCalled();
+    expect(repository.getWorkspace).not.toHaveBeenCalled();
+    expect(repository.transferItem).not.toHaveBeenCalled();
+  });
+
+  it.each([" ", "a\nb", "a".repeat(81)])("rejects invalid project names %j before persistence", async (name) => {
+    const { service, repository } = makeDependencies();
+    await expect(service.changeProject("user-1", { operation: "rename", name, cartId: projectId })).rejects.toBeInstanceOf(InvalidStateError);
+    expect(repository.changeProject).not.toHaveBeenCalled();
+  });
+
+  it("rejects untrusted archive confirmations and transfer modes", async () => {
+    const { service, repository } = makeDependencies();
+    await expect(service.changeProject("user-1", { operation: "archive", cartId: projectId, confirmNonEmpty: "false" as never })).rejects.toBeInstanceOf(InvalidStateError);
+    await expect(service.transferItem("user-1", lineId, projectId, "drop" as never)).rejects.toBeInstanceOf(InvalidStateError);
+    expect(repository.changeProject).not.toHaveBeenCalled();
+    expect(repository.transferItem).not.toHaveBeenCalled();
+  });
+
+  it("pins both quick add and selections to the captured cart and never retries into another", async () => {
+    const { service, repository } = makeDependencies();
+    repository.addItem.mockRejectedValue(new OrderRepositoryError("PT409"));
+    repository.addItems.mockRejectedValue(new OrderRepositoryError("PT409"));
+    await expect(service.addItem("user-1", "product-1", 2, projectId)).rejects.toMatchObject({ code: "CART_CONTEXT_CHANGED" });
+    await expect(service.addItems("user-1", [{ productId: "product-1", quantity: 1, snapshotPartnerPrice: 12 }], projectId))
+      .rejects.toMatchObject({ code: "CART_CONTEXT_CHANGED" });
+    expect(repository.addItem).toHaveBeenCalledExactlyOnceWith("company-1", "product-1", 2, projectId);
+    expect(repository.addItems).toHaveBeenCalledExactlyOnceWith("company-1", [{ productId: "product-1", quantity: 1 }], projectId);
+  });
+
   it("projects and totals same-SKU contexts by exact cart line without collapsing quantities", async () => {
     const dependencies = makeDependencies();
     const standard = { id: "standard-line", cartId: "cart-1", productId: "product-1", quantity: 2, createdAt: "2026-01-01", updatedAt: "2026-01-01" };
@@ -80,7 +149,7 @@ describe("DefaultCartService", () => {
   it("adds an accessible catalog product through the scoped repository", async () => {
     const dependencies = makeDependencies();
     await expect(dependencies.service.addItem("user-1", " product-1 ", 2)).resolves.toBe(2);
-    expect(dependencies.repository.addItem).toHaveBeenCalledWith("company-1", "product-1", 2);
+    expect(dependencies.repository.addItem).toHaveBeenCalledWith("company-1", "product-1", 2, null);
     expect(dependencies.permissionService.ensurePermission).toHaveBeenCalledWith("user-1", "company-1", "orders.manage");
     expect(dependencies.repository.getActiveItemCount).toHaveBeenCalledWith("company-1");
   });
@@ -99,7 +168,7 @@ describe("DefaultCartService", () => {
     ]);
     expect(dependencies.catalogService.getProductOrderIdentities).toHaveBeenCalledOnce();
     expect(dependencies.pricingService.getProductCommercialViews).toHaveBeenCalledOnce();
-    expect(dependencies.repository.addItems).toHaveBeenCalledWith("company-1", [{ productId: "product-1", quantity: 5 }]);
+    expect(dependencies.repository.addItems).toHaveBeenCalledWith("company-1", [{ productId: "product-1", quantity: 5 }], null);
     expect(result).toMatchObject({ cartId: "cart-1", added: 1, updated: 0, priceChanged: 1, missingPrice: 0, totalUnitCount: 2 });
   });
 
@@ -328,6 +397,9 @@ describe("DefaultCartService", () => {
 
 function makeDependencies() {
   const repository = {
+    getWorkspace: vi.fn().mockResolvedValue({ activeCartId: null, carts: [] }),
+    changeProject: vi.fn().mockResolvedValue(undefined),
+    transferItem: vi.fn().mockResolvedValue(undefined),
     getActiveItemCount: vi.fn().mockResolvedValue(2),
     findActive: vi.fn().mockResolvedValue({ id: "cart-1", companyId: "company-1", createdBy: "user-1", status: "active", intentVersion: 7, createdAt: "2026-01-01", updatedAt: "2026-01-01" }),
     findReconciliationLock: vi.fn().mockResolvedValue(null),

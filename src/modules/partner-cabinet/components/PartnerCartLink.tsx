@@ -4,6 +4,7 @@ import { ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CART_UPDATED_EVENT } from "../../orders/components/cart-badge-events";
+import { useCartWorkspace } from "../../orders/components/CartWorkspaceProvider";
 
 export function PartnerCartLink({
   cartLabel,
@@ -14,21 +15,24 @@ export function PartnerCartLink({
   initialCount: number;
   positionsLabel: string;
 }) {
-  const [eventCount, setEventCount] = useState<{ initialCount: number; value: number } | null>(null);
-  const count = eventCount?.initialCount === initialCount ? eventCount.value : initialCount;
+  const { active, workspace } = useCartWorkspace();
+  const base = active?.totalUnitCount ?? initialCount;
+  const [eventCount, setEventCount] = useState<{ base: number; workspace: typeof workspace; value: number } | null>(null);
+  const count = eventCount?.base === base && eventCount.workspace === workspace ? eventCount.value : base;
 
   useEffect(() => {
     const handleCartUpdated = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail?.cartId !== undefined && event.detail.cartId !== (active?.id ?? null)) return;
       const totalUnitCount = event instanceof CustomEvent && typeof event.detail?.totalUnitCount === "number"
         ? event.detail.totalUnitCount
         : Number.NaN;
       if (Number.isFinite(totalUnitCount) && totalUnitCount >= 0) {
-        setEventCount({ initialCount, value: Math.trunc(totalUnitCount) });
+        setEventCount({ base, workspace, value: Math.trunc(totalUnitCount) });
       }
     };
     window.addEventListener(CART_UPDATED_EVENT, handleCartUpdated);
     return () => window.removeEventListener(CART_UPDATED_EVENT, handleCartUpdated);
-  }, [initialCount]);
+  }, [active?.id, base, workspace]);
 
   return <Link aria-label={`${cartLabel}: ${count} ${positionsLabel}`} className="relative inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-zinc-300 bg-white text-zinc-700 transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600" data-header-control="cart" href="/cabinet/cart" prefetch={false}>
     <ShoppingCart aria-hidden="true" className="size-[19px]" />

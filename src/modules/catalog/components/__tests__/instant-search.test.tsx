@@ -3,14 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PublicRetailSearchForm } from "../../../public-retail/components/PublicRetailSearchForm";
 import { CatalogSearch } from "../CatalogSearch";
+import { CartSelector } from "../../../orders/components/CartWorkspaceControls";
+import { CartWorkspaceProvider } from "../../../orders/components/CartWorkspaceProvider";
 import { RESTRICTED_PRODUCT_CARD_CAPABILITIES } from "../product-card.model";
 
-const { add, measure, refresh } = vi.hoisted(() => ({ add: vi.fn(), measure: vi.fn(), refresh: vi.fn() }));
+const { add, measure, refresh, select } = vi.hoisted(() => ({ add: vi.fn(), measure: vi.fn(), refresh: vi.fn(), select: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("next/link", () => ({ default: ({ children, href, onClick }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a href={href} onClick={(event) => { event.preventDefault(); onClick?.(event); }}>{children}</a> }));
 vi.mock("../ProductThumbnail", () => ({ ProductThumbnail: () => null }));
 vi.mock("../../services/search-measurement", () => ({ measureSearch: measure }));
-vi.mock("../../../orders/actions/cart.actions", () => ({ addToCartAction: add }));
+vi.mock("../../../orders/actions/cart.actions", () => ({ addToCartAction: add, selectProjectCartAction: select }));
 vi.mock("../../../behavior-analytics/components/BehaviorViewEvent", () => ({ recordBehaviorInteraction: measure }));
 
 const disk = {
@@ -127,13 +129,36 @@ describe("shared catalog suggestions", () => {
     expect(screen.getByText("В наличии: 5 шт.")).toHaveClass("whitespace-normal");
     expect(screen.getByText("В наличии: 5 шт.")).toBeVisible();
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "В корзину" })); });
-    expect(add).toHaveBeenCalledExactlyOnceWith("disk", 1);
+    expect(add).toHaveBeenCalledExactlyOnceWith("disk", 1, null);
     expect(measure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       eventName: "product_added_to_cart", productId: "disk", sourceSurface: "catalog_search",
     }));
     fireEvent.click(screen.getByRole("link", { name: /WD40/ }));
     expect(measure).toHaveBeenCalledWith("suggestion_selected", { productId: "disk", latencyMs: expect.any(Number) });
     expect(measure).toHaveBeenCalledTimes(2); // one add and one selection
+  });
+
+  it("keeps the query, filters and cached suggestions when choosing another destination", async () => {
+    const main = { id: "main", name: null, isDefault: true, submitting: false, positionCount: 1, totalUnitCount: 1 };
+    const carts = [main, { ...main, id: "yard", name: "Двор", isDefault: false }];
+    select.mockResolvedValue({ success: true, data: { activeCartId: "yard", carts } });
+    add.mockResolvedValue({ success: true, data: 2 });
+    render(<CartWorkspaceProvider initial={{ activeCartId: "main", carts }}>
+      <CartSelector />
+      <CatalogSearch capabilities={capabilities} hiddenFields={[{ name: "brand", value: "wd" }]} sort="price_desc" />
+    </CartWorkspaceProvider>);
+    const field = type("WD40");
+    await tick();
+    await act(async () => { fireEvent.change(screen.getByLabelText("Активная корзина"), { target: { value: "yard" } }); });
+    expect(field).toHaveValue("WD40");
+    const form = new FormData(screen.getByRole("search") as HTMLFormElement);
+    expect(form.get("brand")).toBe("wd");
+    expect(form.get("sort")).toBe("price_desc");
+    expect(screen.getByText("Активная корзина · Двор")).toBeVisible();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "В корзину · Двор" })); });
+    expect(add).toHaveBeenCalledExactlyOnceWith("disk", 1, "yard");
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("keeps global workspace submission and routes full product search to catalog", async () => {

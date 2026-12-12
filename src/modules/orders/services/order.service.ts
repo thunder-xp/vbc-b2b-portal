@@ -149,8 +149,15 @@ export class DefaultPartnerOrderService implements PartnerOrderService {
     console.info(submissionEvent("partner_order_submission_started", "submission_started", {
       submissionKey, orderId: null, cartId: null, companyId: null,
     }));
+    const context = await diagnosticStep(
+      "active_company_resolution",
+      () => this.resolveContext(userId),
+      { submissionKey },
+    );
+    const company = context.company;
     const existing = await this.orderRepository.findBySubmissionKey(submissionKey);
     if (existing) {
+      assertSubmissionOwner(existing, company.id, userId, submittedCartId);
       const existingPricingMode = existing.payloadSnapshot.pricingMode === "rate_113_online"
         ? "rate_113_online"
         : "rate_999_default";
@@ -169,12 +176,6 @@ export class DefaultPartnerOrderService implements PartnerOrderService {
       throw new RecoverableOrderSubmissionError();
     }
 
-    const context = await diagnosticStep(
-      "active_company_resolution",
-      () => this.resolveContext(userId),
-      { submissionKey },
-    );
-    const company = context.company;
     console.info({
       event: "partner_order_submission_diagnostic",
       stage: "active_company_resolution",
@@ -955,6 +956,7 @@ export class DefaultPartnerOrderService implements PartnerOrderService {
       orderId: order.id,
       orderStatus: order.status,
     });
+    assertSubmissionOwner(order, company.id, userId, submittedCartId);
     if (order.submissionAttemptId !== attemptId) {
       if (order.status === PartnerOrderStatus.Submitted) return order;
       logRejectedTransition(cart.id, cart.status, submissionKey, order, "submission_attempt_not_owned");
@@ -1176,6 +1178,13 @@ function mapOrderPreparationRepositoryError(error: unknown): RecoverableOrderSub
     return new RecoverableOrderSubmissionError(databaseMessage, "ORDER_PAYLOAD_VALIDATION_FAILED");
   }
   return null;
+}
+
+// Replays must still belong to the original purchase, even after the active cart changes.
+function assertSubmissionOwner(order: PartnerOrder, companyId: string, userId: string, cartId: string) {
+  if (order.companyId !== companyId || order.submittedBy !== userId || order.cartId !== cartId) {
+    throw new RecoverableOrderSubmissionError("Checkout context changed.", "ORDER_CART_VERSION_CONFLICT");
+  }
 }
 
 type TaxedOrderItem = OrderItemSnapshotInput & { vatRatePercent: number; vatAmount: number };

@@ -17,6 +17,7 @@ type Props<T extends InstantProduct> = {
   initialSearch?: string;
   categories?: Category[];
   commercial?: (product: T) => ReactNode;
+  commercialHeader?: ReactNode;
   details?: (product: T) => ReactNode;
   onSelect?: (productId: string | undefined, latencyMs: number) => void;
 };
@@ -41,7 +42,7 @@ function suggestionCategories(products: InstantProduct[], categories: Category[]
 // Both wrappers keep their original GET form. Suggestions enhance it without
 // intercepting Enter, including exact queries shorter than the typeahead limit.
 export function InstantSearchInput<T extends InstantProduct>({
-  categories = [], commercial, details, id, initialSearch, label, locale, mode, onSelect, placeholder,
+  categories = [], commercial, commercialHeader, details, id, initialSearch, label, locale, mode, onSelect, placeholder,
 }: Props<T>) {
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -184,7 +185,10 @@ export function InstantSearchInput<T extends InstantProduct>({
         </div>
       </section>}
       {products.length > 0 && <section>
-        <h3 className="px-2 pt-1 text-xs font-semibold text-zinc-500">{copy.products}</h3>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 px-2 pt-1">
+          <h3 className="text-xs font-semibold text-zinc-500">{copy.products}</h3>
+          {commercialHeader}
+        </div>
         {products.map((product) => <div className="flex min-w-0 flex-col gap-1 border-b border-zinc-100 p-2 hover:bg-zinc-50 focus-within:bg-zinc-50 @lg:flex-row @lg:items-center @lg:gap-3" key={product.id}>
           <Link className="flex min-w-0 flex-1 items-center gap-2 rounded focus-visible:ring-2" href={retail ? `/products/${product.slug}?lang=${locale}` : `/cabinet/catalog/${product.slug}`} onClick={() => selected(product.id)} prefetch={false}>
             <div className="relative size-12 shrink-0 overflow-hidden rounded bg-zinc-50"><ProductThumbnail alt="" className="object-contain p-1" sizes="48px" src={product.imageUrl} variant="xs" /></div>
