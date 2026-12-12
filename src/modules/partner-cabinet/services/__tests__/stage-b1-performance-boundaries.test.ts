@@ -41,16 +41,18 @@ describe("Stage B1 authenticated rendering boundaries", () => {
   it("keeps bounded cart and notification reads parallel and failure-tolerant", async () => {
     const layout = await source("app/(partner)/cabinet/layout.tsx");
     expect(layout).toContain("await Promise.all([");
-    expect(layout).toContain("getCartItemCountAction");
+    expect(layout.match(/getCartWorkspaceAction\(\)/g)).toHaveLength(1);
+    expect(layout).not.toMatch(/getCart(ItemCount)?Action\(/);
     expect(layout).toContain("getNotificationSummaryAction");
-    expect(layout).toContain("cartItemCountResult?.success ? cartItemCountResult.data : 0");
+    expect(layout).toContain("workspaceResult?.success ? workspaceResult.data : null");
+    expect(layout).toContain("?.totalUnitCount ?? 0");
     expect(layout).toContain("notificationSummaryResult.success");
   });
 
   it("uses the lightweight cart aggregate for the shell badge", async () => {
     const service = await source("src/modules/orders/services/cart.service.ts");
-    const method = service.slice(service.indexOf("async getItemCount"), service.indexOf("async addItem"));
-    expect(method).toContain("getActiveItemCount");
+    const method = service.slice(service.indexOf("async getWorkspace"), service.indexOf("async changeProject"));
+    expect(method).toContain("this.repository.getWorkspace");
     expect(method).not.toContain("listItems");
     expect(method).not.toContain("getProductCommercialViews");
   });

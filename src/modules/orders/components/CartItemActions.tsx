@@ -10,6 +10,8 @@ import {
   updateCartItemAction,
 } from "../actions/cart.actions";
 import { useCartCheckoutCoordinator } from "./CartCheckoutCoordinator";
+import { CartTransfer } from "./CartWorkspaceControls";
+import { useCartWorkspace } from "./CartWorkspaceProvider";
 import { getOrdersCopy, usePartnerLocale } from "../../partner-locale";
 import { notifyAuthoritativeCartCount } from "./cart-badge-events";
 
@@ -37,6 +39,8 @@ export function CartItemActions({
   const pendingRef = useRef<Promise<boolean> | null>(null);
   const router = useRouter();
   const copy = getOrdersCopy(usePartnerLocale());
+  const { active, busy, workspace } = useCartWorkspace();
+  const multi = (workspace?.carts.length ?? 0) > 1;
   const { registerLineFlusher, trackMutation } = useCartCheckoutCoordinator();
 
   const setVisibleQuantity = useCallback((next: number) => {
@@ -73,7 +77,7 @@ export function CartItemActions({
           return false;
         }
         confirmedRef.current = next;
-        notifyAuthoritativeCartCount(result.data);
+        notifyAuthoritativeCartCount(result.data, active?.id);
         setMessage(`${copy.quantitySaved}: ${next} ${copy.units}`);
         recordBehaviorInteraction({
           eventName: "cart_quantity_changed",
@@ -96,7 +100,7 @@ export function CartItemActions({
         }
       }
     },
-    [copy, itemId, router, setVisibleQuantity, trackMutation],
+    [active?.id, copy, itemId, router, setVisibleQuantity, trackMutation],
   );
 
   useEffect(
@@ -125,7 +129,7 @@ export function CartItemActions({
           : (reconciliationMessage(result, copy) ?? copy.removeProductError),
       );
       if (result.success) {
-        notifyAuthoritativeCartCount(result.data);
+        notifyAuthoritativeCartCount(result.data, active?.id);
         recordBehaviorInteraction({
           eventName: "product_removed_from_cart",
           route: "/cabinet/cart",
@@ -144,14 +148,14 @@ export function CartItemActions({
 
   return (
     <div
-      className="col-span-full flex min-w-0 flex-wrap items-center justify-end gap-1.5 md:col-span-1 md:justify-start"
+      className={`col-span-full flex min-w-0 flex-wrap items-center justify-end gap-1.5 md:col-span-1 md:justify-start ${multi ? "md:w-[16.5rem]" : ""}`}
       data-cart-quantity-actions
     >
       <div className="flex shrink-0 items-center gap-1">
         <button
           aria-label={copy.decreaseQuantity}
           className="inline-flex size-11 items-center justify-center rounded-md border border-zinc-300 disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={locked || pending || draft <= 1}
+          disabled={locked || pending || busy || draft <= 1}
           onClick={() => void persist(draftRef.current - 1)}
           type="button"
         >
@@ -164,7 +168,7 @@ export function CartItemActions({
             aria-invalid={!Number.isInteger(draft) || draft < 1 || draft > 9999}
             aria-label={copy.productQuantity}
             className="block h-11 w-16 rounded-md border border-zinc-300 px-2 text-center text-sm font-medium text-zinc-950"
-            disabled={locked || pending}
+            disabled={locked || pending || busy}
             max={9999}
             min={1}
             onBlur={() => void persist()}
@@ -182,7 +186,7 @@ export function CartItemActions({
         <button
           aria-label={copy.increaseQuantity}
           className="inline-flex size-11 items-center justify-center rounded-md border border-zinc-300 disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={locked || pending || draft >= 9999}
+          disabled={locked || pending || busy || draft >= 9999}
           onClick={() => void persist(draftRef.current + 1)}
           type="button"
         >
@@ -192,13 +196,14 @@ export function CartItemActions({
       <button
         aria-label={copy.remove}
         className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-rose-700 hover:bg-rose-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 disabled:opacity-50"
-        disabled={locked || pending}
+        disabled={locked || pending || busy}
         onClick={() => void remove()}
         title={copy.remove}
         type="button"
       >
         <Trash2 aria-hidden="true" className="size-4" />
       </button>
+      {multi && <CartTransfer disabled={locked || pending || draft !== quantity} itemId={itemId} />}
       <p
         aria-live="polite"
         className="sr-only"

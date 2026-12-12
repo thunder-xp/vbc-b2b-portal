@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { type ActionResult, failureFromError, invalidInput, success } from "../../access-control/actions/action-result";
 import { getAuthenticatedUserId } from "../../access-control/actions/service-factory";
-import type { CartDetailDto, LiveSelectionCartInput, LiveSelectionCartResult, QuickOrderCartStateDto } from "../services";
+import type { CartDetailDto, CartWorkspaceDto, LiveSelectionCartInput, LiveSelectionCartResult, QuickOrderCartStateDto } from "../services";
 import { createCartService } from "./service-factory";
 
 export type CartCommercialRecheckResult = {
@@ -70,18 +70,53 @@ export async function getCartCheckoutIntentAction(
   }
 }
 
-export async function addToCartAction(productId: string, quantity = 1): Promise<ActionResult<number>> {
+export async function getCartWorkspaceAction(): Promise<ActionResult<CartWorkspaceDto>> {
+  try { return success("Cart workspace loaded.", await createCartService().getWorkspace(await getAuthenticatedUserId())); }
+  catch (error) { return failureFromError(error); }
+}
+
+async function updateWorkspace(
+  apply: (service: ReturnType<typeof createCartService>, userId: string) => Promise<CartWorkspaceDto>,
+): Promise<ActionResult<CartWorkspaceDto>> {
   try {
-    const totalUnitCount = await createCartService().addItem(await getAuthenticatedUserId(), productId, quantity);
+    const workspace = await apply(createCartService(), await getAuthenticatedUserId());
+    revalidateCart();
+    return success("Cart workspace updated.", workspace);
+  } catch (error) { return failureFromError(error); }
+}
+
+export async function createProjectCartAction(name: string) {
+  return updateWorkspace((service, userId) => service.changeProject(userId, { operation: "create", name }));
+}
+
+export async function selectProjectCartAction(cartId: string) {
+  return updateWorkspace((service, userId) => service.changeProject(userId, { operation: "select", cartId }));
+}
+
+export async function renameProjectCartAction(cartId: string, name: string) {
+  return updateWorkspace((service, userId) => service.changeProject(userId, { operation: "rename", cartId, name }));
+}
+
+export async function archiveProjectCartAction(cartId: string, confirmNonEmpty: boolean) {
+  return updateWorkspace((service, userId) => service.changeProject(userId, { operation: "archive", cartId, confirmNonEmpty }));
+}
+
+export async function transferCartItemAction(itemId: string, targetCartId: string, mode: "move" | "copy") {
+  return updateWorkspace((service, userId) => service.transferItem(userId, itemId, targetCartId, mode));
+}
+
+export async function addToCartAction(productId: string, quantity = 1, cartId: string | null = null): Promise<ActionResult<number>> {
+  try {
+    const totalUnitCount = await createCartService().addItem(await getAuthenticatedUserId(), productId, quantity, cartId);
     revalidateCart();
     return success("Товар добавлен в корзину.", totalUnitCount);
   } catch (error) { return failureFromError(error); }
 }
 
-export async function addSelectionToCartAction(selections: LiveSelectionCartInput[]): Promise<ActionResult<LiveSelectionCartResult>> {
+export async function addSelectionToCartAction(selections: LiveSelectionCartInput[], cartId: string | null = null): Promise<ActionResult<LiveSelectionCartResult>> {
   if (!Array.isArray(selections) || selections.length < 1 || selections.length > 50) return invalidInput("Выберите от 1 до 50 товаров.");
   try {
-    const result = await createCartService().addItems(await getAuthenticatedUserId(), selections);
+    const result = await createCartService().addItems(await getAuthenticatedUserId(), selections, cartId);
     revalidateCart();
     return success(result.priceChanged ? "Корзина обновлена по текущим ценам." : "Подборка добавлена в корзину.", result);
   } catch (error) { return failureFromError(error); }

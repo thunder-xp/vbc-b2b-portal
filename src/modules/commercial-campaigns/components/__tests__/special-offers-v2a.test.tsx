@@ -44,7 +44,7 @@ describe("Special Offers V2A presentation", () => {
     render(<CampaignBundleProgress progress={progress} mechanicType="bundle_special_price" locale="ru" />);
     const button = screen.getByRole("button", { name: "Добавить набор в корзину" }); expect(button).toBeEnabled(); fireEvent.click(button);
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-    expect(complete).toHaveBeenCalledExactlyOnceWith({ campaignId: "campaign", publicationVersion: 3, requestId: expect.any(String) });
+    expect(complete).toHaveBeenCalledExactlyOnceWith({ campaignId: "campaign", publicationVersion: 3, cartId: null, requestId: expect.any(String) });
     expect(screen.queryByText(/PROMO/)).toBeNull();
   });
   it("retains old fixed-bundle stock behavior", () => {

@@ -2,7 +2,8 @@
 
 import Decimal from "decimal.js";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useCampaignCartRequest } from "./useCampaignCartRequest";
+import { useState, useTransition } from "react";
 import type { PartnerLocale } from "@/src/modules/partner-locale";
 import { addCampaignItemToCartAction } from "../actions/commercial-campaign.actions";
 import type { CampaignSpendState } from "../types";
@@ -10,7 +11,7 @@ import type { CampaignSpendState } from "../types";
 /** Presentation of server-owned USD progress. No browser eligibility or monetary calculation. */
 export function CampaignSpendProgress({ progress, locale }: { progress: CampaignSpendState; locale: PartnerLocale }) {
   const router = useRouter();
-  const requestId = useRef<string | null>(null);
+  const cart = useCampaignCartRequest();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState("");
   const ro = locale === "ro";
@@ -26,12 +27,12 @@ export function CampaignSpendProgress({ progress, locale }: { progress: Campaign
     <ul className="mt-2 grid gap-1 text-sm">{progress.qualifyingProducts.map((product) => <li className="break-words" key={product.campaignItemId}>SKU {product.sku} · {product.name} · {product.currentQuantity} {ro ? "buc." : "шт."}</li>)}</ul>
     {reward ? <p className="mt-2 break-words text-sm">{ro ? "Produs cu PROMO" : "Товар с PROMO"}: SKU {reward.sku} · {reward.name}</p> : null}
     {!progress.rewardStockReady && reward ? <p className="mt-2 text-xs text-amber-800">{ro ? "Disponibilitatea produsului cu PROMO necesită confirmare." : "Наличие товара с PROMO требует подтверждения."}</p> : null}
-    {reward && progress.conditionsReady && progress.thresholdReached && !progress.rewardPresent ? <button className="mt-3 min-h-11 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white disabled:bg-zinc-300" disabled={pending || !progress.rewardStockReady} onClick={() => startTransition(async () => {
-      requestId.current ??= crypto.randomUUID();
-      const result = await addCampaignItemToCartAction({ campaignItemId: reward.campaignItemId, publicationVersion: progress.publicationVersion, quantity: reward.minimumQuantity, requestId: requestId.current });
+    {reward && progress.conditionsReady && progress.thresholdReached && !progress.rewardPresent ? <button className="mt-3 min-h-11 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white disabled:bg-zinc-300" disabled={pending || cart.busy || !progress.rewardStockReady} onClick={() => startTransition(() => cart.submit(async (request) => {
+      const result = await addCampaignItemToCartAction({ campaignItemId: reward.campaignItemId, publicationVersion: progress.publicationVersion, quantity: reward.minimumQuantity, ...request });
       setMessage(result.success ? ro ? "Produs adăugat în coș." : "Товар добавлен в корзину." : ro ? "Oferta nu este disponibilă." : result.message);
-      if (result.success) { requestId.current = null; router.refresh(); }
-    })} type="button">{pending ? ro ? "Se adaugă…" : "Добавляем…" : ro ? "Adaugă cu PROMO" : "Добавить по PROMO"}</button> : null}
+      if (result.success) router.refresh();
+      return result.success;
+    }))} type="button">{pending ? ro ? "Se adaugă…" : "Добавляем…" : ro ? "Adaugă cu PROMO" : "Добавить по PROMO"}</button> : null}
     {message ? <p className="mt-2 text-xs" role="status">{message}</p> : null}
   </section>;
 }

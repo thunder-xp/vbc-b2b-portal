@@ -26,13 +26,13 @@ describe("fixed bundle presentation", () => {
     expect(screen.getByText("В корзине: 3 / 4")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Добавить комплект" })).toBeEnabled();
   });
-  it("uses only campaign/request identity and refreshes the shared cart after atomic completion", async () => {
+  it("uses only campaign, destination and request identity and refreshes after atomic completion", async () => {
     complete.mockResolvedValue({ success: true, data: { ...progress, eligible: true }, message: "Комплект добавлен в корзину." });
     render(<CampaignBundleProgress locale="ru" progress={progress} />);
     fireEvent.click(screen.getByRole("button", { name: "Добавить комплект" }));
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-    expect(complete).toHaveBeenCalledWith({ campaignId: "bundle-1", requestId: expect.any(String), publicationVersion: 1 });
-    expect(Object.keys(complete.mock.calls[0][0]).sort()).toEqual(["campaignId", "publicationVersion", "requestId"]);
+    expect(complete).toHaveBeenCalledWith({ campaignId: "bundle-1", cartId: null, requestId: expect.any(String), publicationVersion: 1 });
+    expect(Object.keys(complete.mock.calls[0][0]).sort()).toEqual(["campaignId", "cartId", "publicationVersion", "requestId"]);
   });
   it("keeps one retry identity after transport failure", async () => {
     complete.mockResolvedValue({ success: false, message: "Unavailable" });

@@ -1,6 +1,7 @@
 "use client";
 
 import { AddToCartButton } from "../../orders/components/AddToCartButton";
+import { CartDestination } from "../../orders/components/CartWorkspaceControls";
 import type { ProductCardCapabilityModel } from "../../partner-cabinet/services";
 import { getCatalogCopy, usePartnerLocale } from "../../partner-locale";
 import type { CatalogSort } from "../services";
@@ -37,6 +38,7 @@ export function CatalogSearch({
     {sort !== "default" && <input name="sort" type="hidden" value={sort} />}
     <InstantSearchInput<PartnerSuggestion>
       categories={categories}
+      commercialHeader={capabilities.canAddToOrder ? <CartDestination /> : null}
       commercial={({ commercialView, id }) => <div className="flex min-w-0 items-center justify-between gap-1 @lg:w-[55%]">
         {capabilities.showPrice && <ProductPricingBlock commercialView={commercialView} locale={locale}
           showPartnerPrice={capabilities.showPartnerPrice}

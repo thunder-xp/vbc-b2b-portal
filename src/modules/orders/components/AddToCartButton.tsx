@@ -1,38 +1,40 @@
 "use client";
 
 import { Check, ShoppingCart } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 
 import { recordBehaviorInteraction } from "../../behavior-analytics/components/BehaviorViewEvent";
 import { getCatalogCopy, usePartnerLocale } from "../../partner-locale";
 import { addToCartAction } from "../actions/cart.actions";
-import { notifyAuthoritativeCartCount } from "./cart-badge-events";
+import { useCartWorkspace } from "./CartWorkspaceProvider";
 
 export function AddToCartButton({ productId, showQuantityLabel = true, compact, fromSearch }: { productId: string; showQuantityLabel?: boolean; compact?: boolean; fromSearch?: boolean }) {
   const copy = getCatalogCopy(usePartnerLocale());
   const [quantity, setQuantity] = useState(1);
-  const [message, setMessage] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-  const router = useRouter();
+  const [feedback, setFeedback] = useState<{ cartId: string | null; message: string } | null>(null);
+  const [pending, setPending] = useState(false);
+  const { add, name, busy, active } = useCartWorkspace();
+  const message = feedback?.cartId === (active?.id ?? null) ? feedback.message : null;
+  const label = active?.name ? `${copy.addToCart} · ${name}` : copy.addToCart;
   return <div className={compact ? "relative shrink-0" : "space-y-1.5"}>
     <div className="flex flex-wrap gap-2">
     {!compact && <label className="grid gap-1 text-xs font-medium text-zinc-600"><span className={showQuantityLabel ? undefined : "sr-only"}>{copy.quantity}</span>
       <input aria-label={copy.quantity} className="h-11 w-24 rounded-md border border-zinc-300 px-3 text-center text-sm" max={9999} min={1} onChange={(event) => setQuantity(normalizeQuantity(event.target.valueAsNumber))} type="number" value={quantity} />
     </label>}
-    <button aria-label={compact ? copy.addToCart : undefined} title={compact ? message ?? copy.addToCart : undefined}
-      className={`mt-auto inline-flex h-11 items-center justify-center gap-2 rounded-md bg-emerald-700 ${compact ? "w-11" : "px-5"} text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-60`} disabled={pending} onClick={() => startTransition(async () => {
-      setMessage(null);
-      const result = await addToCartAction(productId, quantity);
-      setMessage(result.success ? copy.addedToCart : copy.addFailed);
-      if (result.success) {
-        notifyAuthoritativeCartCount(result.data);
+    <button aria-label={compact ? label : undefined} title={compact ? message ?? label : undefined}
+      className={`mt-auto inline-flex h-11 items-center justify-center gap-2 rounded-md bg-emerald-700 ${compact ? "w-11" : "px-5"} text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-60`} disabled={pending || busy || active?.submitting} onClick={async () => {
+      setFeedback(null);
+      setPending(true);
+      await add(async (cartId) => {
+        const result = await addToCartAction(productId, quantity, cartId);
+        setFeedback({ cartId, message: result.success ? copy.addedToCart : copy.addFailed });
+        if (!result.success) return false;
         recordBehaviorInteraction({ eventName: "product_added_to_cart", productId, quantity, route: fromSearch ? "/cabinet/catalog" : "/cabinet/catalog/product", sourceSurface: fromSearch ? "catalog_search" : "product_detail" });
-        router.refresh();
-      }
-    })} type="button">
+        return result.data;
+      }).finally(() => setPending(false));
+    }} type="button">
       {compact && message === copy.addedToCart ? <Check aria-hidden="true" className="size-5" /> : <ShoppingCart aria-hidden="true" className={compact ? "size-5" : "size-4"} />}
-      <span className={compact ? "sr-only" : undefined}>{pending ? copy.adding : copy.addToCart}</span>
+      <span className={compact ? "sr-only" : "truncate"}>{pending ? copy.adding : label}</span>
     </button>
     </div>
     {message && <p aria-live="polite" className={compact ? message === copy.addedToCart ? "sr-only" : "absolute bottom-0 right-0 z-10 w-44 rounded bg-rose-50 p-1 text-xs text-rose-900" : "text-xs font-medium text-emerald-700"}>{message}</p>}

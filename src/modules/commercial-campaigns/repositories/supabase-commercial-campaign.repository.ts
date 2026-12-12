@@ -21,12 +21,12 @@ export class SupabaseCommercialCampaignRepository implements CommercialCampaignR
     return mapCampaign(data)[0] ?? null;
   }
   async addToCart(input: Parameters<CommercialCampaignRepository["addToCart"]>[0]) {
-    const { data, error } = await (await createClient()).rpc("add_commercial_campaign_item_to_cart_v2", { p_company_id: input.companyId, p_campaign_item_id: input.campaignItemId, p_publication_version: input.publicationVersion, p_quantity: input.quantity, p_request_id: input.requestId });
+    const { data, error } = await (await createClient()).rpc("add_commercial_campaign_item_to_cart_checked", { expected_cart_id: input.cartId ?? null, p_company_id: input.companyId, p_campaign_item_id: input.campaignItemId, p_publication_version: input.publicationVersion, p_quantity: input.quantity, p_request_id: input.requestId });
     if (error || !record(data)) throw new CommercialCampaignRepositoryError(error?.code ?? null);
     return { cartItemId: text(data.cartItemId), quantity: number(data.quantity), mechanicType: mechanicType(data.mechanicType), thresholdQuantity: nullableNumber(data.thresholdQuantity), promoEligible: data.promoEligible === true, eligibilityReason: eligibilityReason(data.eligibilityReason) };
   }
   async completeBundle(input: Parameters<CommercialCampaignRepository["completeBundle"]>[0]) {
-    const { data, error } = await (await createClient()).rpc("complete_commercial_campaign_bundle_v2", {
+    const { data, error } = await (await createClient()).rpc("complete_commercial_campaign_bundle_checked", { expected_cart_id: input.cartId ?? null,
       p_company_id: input.companyId, p_campaign_id: input.campaignId, p_publication_version: input.publicationVersion, p_request_id: input.requestId,
     });
     const progress = mapBundle(data);

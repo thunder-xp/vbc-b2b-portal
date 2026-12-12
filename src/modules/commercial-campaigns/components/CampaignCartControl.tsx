@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useCampaignCartRequest } from "./useCampaignCartRequest";
 import { ShoppingCart } from "lucide-react";
 import { useState, useTransition } from "react";
 import { formatPartnerMoney, secondaryCopy, usePartnerLocale } from "@/src/modules/partner-locale";
@@ -31,7 +32,7 @@ export function CampaignCartControl({
   const locale = usePartnerLocale();
   const copy = secondaryCopy(locale);
   const [quantity, setQuantity] = useState(minimum);
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const cart = useCampaignCartRequest();
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
   const threshold = mechanicType === "quantity_threshold_promo" ? promoThresholdQuantity : null;
@@ -62,17 +63,17 @@ export function CampaignCartControl({
       <button
         className={`inline-flex min-h-11 items-center gap-2 rounded-md bg-emerald-700 ${compact ? "px-3 text-xs" : "px-4 text-sm"} font-semibold text-white disabled:bg-zinc-300`}
         disabled={
-          pending ||
+          pending || cart.busy ||
           quantity < minimum ||
           Boolean(maximum && quantity > maximum)
         }
         onClick={() =>
-          startTransition(async () => {
+          startTransition(() => cart.submit(async (request) => {
             const result = await addCampaignItemToCartAction({
               campaignItemId: itemId,
               publicationVersion,
               quantity,
-              requestId,
+              ...request,
             });
             setMessage(
               result.success
@@ -81,8 +82,9 @@ export function CampaignCartControl({
                   : result.message
                 : copy.cartError,
             );
-            if (result.success) { setRequestId(crypto.randomUUID()); if (mechanicType === "fixed_bundle_promo" || mechanicType === "conditional_attach_promo") router.refresh(); }
-          })
+            if (result.success && (mechanicType === "fixed_bundle_promo" || mechanicType === "conditional_attach_promo")) router.refresh();
+            return result.success;
+          }))
         }
         type="button"
       >

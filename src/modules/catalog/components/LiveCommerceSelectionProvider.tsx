@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 
 import { addSelectionToCartAction } from "../../orders/actions/cart.actions";
-import { notifyAuthoritativeCartCount } from "../../orders/components/cart-badge-events";
+import { useCartWorkspace } from "../../orders/components/CartWorkspaceProvider";
+import { CartDestination } from "../../orders/components/CartWorkspaceControls";
 import { getQuickProductCopy, usePartnerLocale } from "../../partner-locale";
 import {
   LIVE_COMMERCE_SELECTION_ADD_EVENT,
@@ -50,6 +51,7 @@ export function LiveCommerceSelectionProvider({
 }) {
   const locale = usePartnerLocale();
   const copy = getQuickProductCopy(locale);
+  const cart = useCartWorkspace();
   const router = useRouter();
   const [items, setItems] = useState<LiveCommerceSelectionItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
@@ -57,6 +59,7 @@ export function LiveCommerceSelectionProvider({
   const [barVisible, setBarVisible] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     let restored: LiveCommerceSelectionItem[] = [];
@@ -136,22 +139,28 @@ export function LiveCommerceSelectionProvider({
     setMessage(null);
   }
 
-  function addToCart() {
-    if (!items.length || pending || !canAddToCart) return;
-    startTransition(async () => {
-      const result = await addSelectionToCartAction(items.map((item) => ({
-        productId: item.id,
-        quantity: item.quantity,
-        snapshotPartnerPrice: item.partnerPrice?.amount ?? null,
-      })));
-      if (!result.success) {
-        setMessage(result.message);
-        return;
-      }
+  async function addToCart() {
+    if (!items.length || pending || adding || !canAddToCart) return;
+    setAdding(true);
+    try {
+      const added = await cart.add(async (cartId) => {
+        const result = await addSelectionToCartAction(items.map((item) => ({
+          productId: item.id,
+          quantity: item.quantity,
+          snapshotPartnerPrice: item.partnerPrice?.amount ?? null,
+        })), cartId);
+        if (!result.success) {
+          setMessage(result.message);
+          return false;
+        }
+        return result.data.totalUnitCount;
+      });
+      if (!added) return;
       clear();
-      notifyAuthoritativeCartCount(result.data.totalUnitCount);
       router.push("/cabinet/cart");
-    });
+    } finally {
+      setAdding(false);
+    }
   }
 
   return <SelectionContext value={context}>
@@ -182,7 +191,8 @@ export function LiveCommerceSelectionProvider({
           </div>
           <footer className="space-y-2 border-t border-zinc-200 bg-white p-4">
             {message ? <p aria-live="polite" className="text-sm text-red-700">{message}</p> : null}
-            <button className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:bg-zinc-300 disabled:text-zinc-600" disabled={!canAddToCart || pending} onClick={addToCart} type="button"><ShoppingCart aria-hidden="true" className="size-4" />{pending ? copy.addingSelectionToCart : copy.selectionToCart}</button>
+            {canAddToCart && <CartDestination />}
+            <button className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:bg-zinc-300 disabled:text-zinc-600" disabled={!canAddToCart || pending || adding || cart.busy || cart.active?.submitting} onClick={addToCart} type="button"><ShoppingCart aria-hidden="true" className="size-4" />{adding ? copy.addingSelectionToCart : copy.selectionToCart}</button>
             {canCreateEstimate
               ? <Link className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-zinc-300 bg-white px-4 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2" href="/cabinet/estimates/new?source=selection" onClick={() => setOpen(false)} prefetch={false}>{copy.createEstimate}</Link>
               : <span aria-disabled="true" className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-zinc-200 bg-zinc-100 px-4 text-sm font-semibold text-zinc-500">{copy.createEstimate}</span>}

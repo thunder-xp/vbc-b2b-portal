@@ -6,6 +6,7 @@ import { getCatalogCopy, type PartnerLocale } from "../../partner-locale";
 import type { CatalogProductDetailDto } from "../services";
 import { toLiveCommerceSelectionProduct } from "../services/live-commerce-selection";
 import { CatalogQuantityCartAction } from "./CatalogQuantityCartAction";
+import { CartDestination } from "../../orders/components/CartWorkspaceControls";
 
 export function ProductActions({
   canAddToOrder,
@@ -34,6 +35,7 @@ export function ProductActions({
       aria-label={copy.productActions}
       className="mt-3 flex flex-wrap items-end gap-2"
     >
+      {canAddToOrder && <CartDestination />}
       {canAddToOrder ? <CatalogQuantityCartAction productId={product.id} selectionProduct={toLiveCommerceSelectionProduct({ ...product, commercialView })} sourceSurface="product_detail" /> : null}
       <div
         aria-label={copy.additionalActions}

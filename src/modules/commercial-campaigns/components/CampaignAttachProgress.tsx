@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useCampaignCartRequest } from "./useCampaignCartRequest";
+import { useState, useTransition } from "react";
 import type { PartnerLocale } from "@/src/modules/partner-locale";
 import { addCampaignItemToCartAction } from "../actions/commercial-campaign.actions";
 import type { CampaignAttachState } from "../types";
@@ -9,7 +10,7 @@ import type { CampaignAttachState } from "../types";
 /** Server-owned basket progress; the browser sends only item and quantity intent. */
 export function CampaignAttachProgress({ progress, locale }: { progress: CampaignAttachState; locale: PartnerLocale }) {
   const router = useRouter();
-  const requestId = useRef<string | null>(null);
+  const cart = useCampaignCartRequest();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState("");
   const ro = locale === "ro";
@@ -29,13 +30,13 @@ export function CampaignAttachProgress({ progress, locale }: { progress: Campaig
     {!progress.triggerStockReady || !progress.rewardStockReady ? <p className="mt-2 text-xs text-amber-800">{ro ? "Stoc insuficient pentru ofertă." : "Недостаточно наличия для предложения."}</p> : null}
     {reward && progress.conditionsReady && progress.triggersSatisfied && !progress.rewardPresent ? <button
       className="mt-3 min-h-11 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white disabled:bg-zinc-300"
-      disabled={pending || !progress.triggerStockReady || !progress.rewardStockReady}
-      onClick={() => startTransition(async () => {
-        requestId.current ??= crypto.randomUUID();
-        const result = await addCampaignItemToCartAction({ campaignItemId: reward.campaignItemId, publicationVersion: progress.publicationVersion, quantity: reward.minimumQuantity, requestId: requestId.current });
+      disabled={pending || cart.busy || !progress.triggerStockReady || !progress.rewardStockReady}
+      onClick={() => startTransition(() => cart.submit(async (request) => {
+        const result = await addCampaignItemToCartAction({ campaignItemId: reward.campaignItemId, publicationVersion: progress.publicationVersion, quantity: reward.minimumQuantity, ...request });
         setMessage(result.success ? ro ? "Produs adăugat în coș." : "Товар добавлен в корзину." : ro ? "Oferta nu este disponibilă." : result.message);
-        if (result.success) { requestId.current = null; router.refresh(); }
-      })} type="button">{pending ? ro ? "Se adaugă…" : "Добавляем…" : ro ? "Adaugă produsul cu PROMO" : "Добавить товар по PROMO"}</button> : null}
+        if (result.success) router.refresh();
+        return result.success;
+      }))} type="button">{pending ? ro ? "Se adaugă…" : "Добавляем…" : ro ? "Adaugă produsul cu PROMO" : "Добавить товар по PROMO"}</button> : null}
     {message ? <p className="mt-2 text-xs" role="status">{message}</p> : null}
   </section>;
 }

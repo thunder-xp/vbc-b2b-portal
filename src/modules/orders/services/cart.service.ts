@@ -7,7 +7,8 @@ import { DomainConflictError, InvalidStateError, NotFoundError } from "../../acc
 import { MembershipStatus } from "../../access-control/types";
 import type { CatalogService } from "../../catalog/services";
 import type { PricingInventoryService, ProductCommercialViewDto } from "../../pricing-inventory/services";
-import type { CartRepository, CheckoutConfigurationRepository, EstimateCartTransferResult } from "../repositories";
+import type { CartRepository, CartWorkspace, CheckoutConfigurationRepository, EstimateCartTransferResult, ProjectCartChange } from "../repositories";
+import { OrderRepositoryError } from "../repositories/order.repository";
 import { toPartnerCheckoutOptions, type PartnerCheckoutOptionsDto } from "./checkout-configuration.service";
 
 export type CartLineDto = {
@@ -115,7 +116,12 @@ export type EstimateToCartPreviewLine = EstimateToCartSourceLine & {
 
 export type EstimateToCartResult = EstimateCartTransferResult;
 
+export type CartWorkspaceDto = CartWorkspace;
+
 export interface CartService {
+  getWorkspace(userId: string): Promise<CartWorkspaceDto>;
+  changeProject(userId: string, change: ProjectCartChange): Promise<CartWorkspaceDto>;
+  transferItem(userId: string, itemId: string, targetCartId: string, mode: "move" | "copy"): Promise<CartWorkspaceDto>;
   getCart(userId: string): Promise<CartDetailDto>;
   getCheckoutIntent(userId: string, cartId: string): Promise<{
     cartId: string;
@@ -123,8 +129,8 @@ export interface CartService {
   }>;
   getItemCount(userId: string): Promise<number>;
   getQuickOrderState(userId: string): Promise<QuickOrderCartStateDto>;
-  addItem(userId: string, productId: string, quantity: number): Promise<number>;
-  addItems(userId: string, selections: LiveSelectionCartInput[]): Promise<LiveSelectionCartResult>;
+  addItem(userId: string, productId: string, quantity: number, cartId?: string | null): Promise<number>;
+  addItems(userId: string, selections: LiveSelectionCartInput[], cartId?: string | null): Promise<LiveSelectionCartResult>;
   updateQuantity(userId: string, itemId: string, quantity: number): Promise<number>;
   removeItem(userId: string, itemId: string): Promise<number>;
   getEstimateSource(userId: string): Promise<CartEstimateSourceDto>;
@@ -152,17 +158,12 @@ export class DefaultCartService implements CartService {
   ) {}
 
   async getCart(userId: string): Promise<CartDetailDto> {
-    const { companyId, visibility } = await measurePerformanceStage("cart", "cart_context", async () => ({
-      companyId: await this.resolveCompanyId(userId),
-      visibility: this.pricingInventoryService.getCommercialVisibility
-        ? await this.pricingInventoryService.getCommercialVisibility(userId)
-        : null,
-    }));
-    const cart = await measurePerformanceStage(
-      "cart",
-      "active_cart",
-      () => this.repository.findActive(companyId, userId),
-    );
+    const companyId = await measurePerformanceStage("cart", "cart_context", () => this.resolveCompanyId(userId));
+    const [cart, visibility] = await Promise.all([
+      measurePerformanceStage("cart", "active_cart", () => this.repository.findActive(companyId, userId)),
+      this.pricingInventoryService.getCommercialVisibilityForCompany?.(userId, companyId)
+        ?? this.pricingInventoryService.getCommercialVisibility?.(userId),
+    ]);
     if (!cart) return {
       id: null,
       intentVersion: null,
@@ -321,19 +322,53 @@ export class DefaultCartService implements CartService {
     };
   }
 
-  async addItem(userId: string, productId: string, quantity: number): Promise<number> {
+  async getWorkspace(userId: string): Promise<CartWorkspaceDto> {
+    return this.repository.getWorkspace(await this.resolveCompanyId(userId));
+  }
+
+  async changeProject(userId: string, change: ProjectCartChange): Promise<CartWorkspaceDto> {
     const companyId = await this.resolveCompanyId(userId);
+    if (change.operation !== "create") requireCartReference(change.cartId);
+    if (change.operation === "create" || change.operation === "rename") {
+      const name = typeof change.name === "string" ? change.name.trim() : "";
+      if (!name || Array.from(name).length > 80 || /\p{Cc}/u.test(name)) {
+        throw new InvalidStateError("Invalid project name.");
+      }
+      change = { ...change, name };
+    }
+    if (change.operation === "archive" && typeof change.confirmNonEmpty !== "boolean") {
+      throw new InvalidStateError("Invalid archive confirmation.");
+    }
+    await this.repository.changeProject(companyId, change).catch(rethrowContextConflict);
+    return this.repository.getWorkspace(companyId);
+  }
+
+  async transferItem(userId: string, itemId: string, targetCartId: string, mode: "move" | "copy"): Promise<CartWorkspaceDto> {
+    const companyId = await this.resolveCompanyId(userId);
+    requireCartReference(itemId);
+    requireCartReference(targetCartId);
+    if (mode !== "move" && mode !== "copy") throw new InvalidStateError("Invalid cart operation.");
+    await this.repository.transferItem(companyId, itemId, targetCartId, mode).catch(rethrowContextConflict);
+    return this.repository.getWorkspace(companyId);
+  }
+
+  async addItem(userId: string, productId: string, quantity: number, cartId: string | null = null): Promise<number> {
+    const companyId = await this.resolveCompanyId(userId);
+    if (cartId !== null) requireCartReference(cartId);
     const normalizedProductId = productId.trim();
     normalizeQuantity(quantity);
     if (!(await this.catalogService.getProductOrderIdentities(userId, [normalizedProductId])).length) {
       throw new NotFoundError("Catalog product was not found.");
     }
-    await this.repository.addItem(companyId, normalizedProductId, quantity);
+    try {
+      await this.repository.addItem(companyId, normalizedProductId, quantity, cartId);
+    } catch (error) { rethrowContextConflict(error); }
     return this.repository.getActiveItemCount(companyId);
   }
 
-  async addItems(userId: string, selections: LiveSelectionCartInput[]): Promise<LiveSelectionCartResult> {
+  async addItems(userId: string, selections: LiveSelectionCartInput[], cartId: string | null = null): Promise<LiveSelectionCartResult> {
     const companyId = await this.resolveCompanyId(userId);
+    if (cartId !== null) requireCartReference(cartId);
     if (!Array.isArray(selections) || selections.length < 1 || selections.length > 50) {
       throw new InvalidStateError("Select between 1 and 50 products.");
     }
@@ -367,7 +402,8 @@ export class DefaultCartService implements CartService {
     const result = await this.repository.addItems(
       companyId,
       items.map(({ productId, quantity }) => ({ productId, quantity })),
-    );
+      cartId,
+    ).catch(rethrowContextConflict);
     const totalUnitCount = await this.repository.getActiveItemCount(companyId);
     return { ...result, priceChanged, missingPrice, totalUnitCount };
   }
@@ -536,6 +572,19 @@ export class DefaultCartService implements CartService {
       reconciliation.correlationId ?? "",
     );
   }
+}
+
+function requireCartReference(id: string) {
+  if (typeof id !== "string" || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) {
+    throw new InvalidStateError("Invalid cart reference.");
+  }
+}
+
+function rethrowContextConflict(error: unknown): never {
+  if (error instanceof OrderRepositoryError && error.code === "PT409") {
+    throw new DomainConflictError("CART_CONTEXT_CHANGED");
+  }
+  throw error;
 }
 
 function normalizeQuantity(quantity: number): number {

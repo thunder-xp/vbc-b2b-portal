@@ -1060,6 +1060,17 @@ describe("DefaultPartnerOrderService", () => {
     expect(dependencies.orderProvider.exportSalesOrder).not.toHaveBeenCalled();
   });
 
+  it.each([{ cartId: "another-cart" }, { submittedBy: "another-user" }, { companyId: "another-company" }])(
+    "rejects a replay for a different checkout %j before export or payment redirect",
+    async (scope) => {
+      const d = makeDependencies();
+      d.orderRepository.findBySubmissionKey.mockResolvedValue(order({ ...scope, status: PartnerOrderStatus.Submitted }));
+      await expect(d.service.submit("user-1", input())).rejects.toMatchObject({ code: "ORDER_CART_VERSION_CONFLICT" });
+      expect(d.orderRepository.beginSubmission).not.toHaveBeenCalled();
+      expect(d.orderProvider.exportSalesOrder).not.toHaveBeenCalled();
+    },
+  );
+
   it("returns an already submitted order without a second 1C request", async () => {
     const dependencies = makeDependencies();
     dependencies.orderRepository.findBySubmissionKey.mockResolvedValue(order({ status: PartnerOrderStatus.Submitted }));
@@ -1394,7 +1405,7 @@ function withPriceUpdatedAt(view: ReturnType<typeof commercial>, lastUpdatedAt: 
   };
 }
 function order(overrides: Partial<PartnerOrder> = {}): PartnerOrder {
-  return { id: "order-1", companyId: "company-1", submittedBy: "user-1", cartId: "cart-1", submissionKey: SUBMISSION_KEY, submissionAttemptId: "99999999-9999-4999-8999-999999999999", status: PartnerOrderStatus.Processing, integrationStatus: PartnerOrderIntegrationStatus.Processing, oneCOrderStatus: null, requestedDeliveryDate: "2099-01-10", external1cRef: null, external1cNumber: null, external1cDate: null, payloadSnapshot: salesOrderSnapshot(), safeErrorCode: null, safeErrorMessage: null, documentTotal: null, currencyCode: null, contractNumber: null, confirmedAt: null, lastReconciledAt: null, submittedAt: null, createdAt: "2026-01-01", updatedAt: "2026-01-01", ...overrides };
+  return { id: "order-1", companyId: "company-1", submittedBy: "user-1", cartId: input().cartId, submissionKey: SUBMISSION_KEY, submissionAttemptId: "99999999-9999-4999-8999-999999999999", status: PartnerOrderStatus.Processing, integrationStatus: PartnerOrderIntegrationStatus.Processing, oneCOrderStatus: null, requestedDeliveryDate: "2099-01-10", external1cRef: null, external1cNumber: null, external1cDate: null, payloadSnapshot: salesOrderSnapshot(), safeErrorCode: null, safeErrorMessage: null, documentTotal: null, currencyCode: null, contractNumber: null, confirmedAt: null, lastReconciledAt: null, submittedAt: null, createdAt: "2026-01-01", updatedAt: "2026-01-01", ...overrides };
 }
 
 function exportResult() { return { orderReference: ref("77777777-7777-4777-8777-777777777777"), orderNumber: "NSUU-TEST", documentDate: "2026-07-13T20:17:30.000Z", status: "unposted", exportedAt: "2026-07-13T20:17:31.000Z", requestedDeliveryDate: "2099-01-10", documentTotal: 25, itemCount: 1, totalUnits: 2 }; }

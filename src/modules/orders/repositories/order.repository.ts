@@ -51,14 +51,35 @@ export type EstimateCartTransferResult = {
   repeated: boolean;
 };
 
+export type CartWorkspace = {
+  activeCartId: string | null;
+  carts: Array<{
+    id: string;
+    name: string | null;
+    isDefault: boolean;
+    positionCount: number;
+    totalUnitCount: number;
+    submitting: boolean;
+  }>;
+};
+
+export type ProjectCartChange =
+  | { operation: "create"; name: string }
+  | { operation: "select"; cartId: string }
+  | { operation: "rename"; cartId: string; name: string }
+  | { operation: "archive"; cartId: string; confirmNonEmpty: boolean };
+
 export interface CartRepository {
+  getWorkspace(companyId: string): Promise<CartWorkspace>;
+  changeProject(companyId: string, change: ProjectCartChange): Promise<void>;
+  transferItem(companyId: string, itemId: string, targetCartId: string, mode: "move" | "copy"): Promise<void>;
   getActiveItemCount(companyId: string): Promise<number>;
   findActive(companyId: string, userId: string): Promise<Cart | null>;
   findReconciliationLock(cartId: string): Promise<CartReconciliationLock | null>;
   findReconciliationLockForItem(itemId: string): Promise<CartReconciliationLock | null>;
   listItems(cartId: string): Promise<CartItem[]>;
-  addItem(companyId: string, productId: string, quantity: number): Promise<CartItem>;
-  addItems(companyId: string, items: Array<{ productId: string; quantity: number }>): Promise<{ cartId: string; added: number; updated: number }>;
+  addItem(companyId: string, productId: string, quantity: number, expectedCartId: string | null): Promise<CartItem>;
+  addItems(companyId: string, items: Array<{ productId: string; quantity: number }>, expectedCartId: string | null): Promise<{ cartId: string; added: number; updated: number }>;
   updateItemQuantity(itemId: string, quantity: number): Promise<CartItem>;
   removeItem(itemId: string): Promise<void>;
   mergeEstimateProducts(input: {

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useCampaignCartRequest } from "./useCampaignCartRequest";
+import { useState, useTransition } from "react";
 import type { PartnerLocale } from "@/src/modules/partner-locale";
 import { completeCampaignBundleAction } from "../actions/commercial-campaign.actions";
 import type { CampaignBundleState as BundleProgress } from "../types";
@@ -9,7 +10,7 @@ import type { CampaignBundleState as BundleProgress } from "../types";
 /** All qualification, progress and stock decisions arrive from the server basket authority. */
 export function CampaignBundleProgress({ progress, locale, mechanicType, compact=false }: { progress: BundleProgress; locale: PartnerLocale; mechanicType?: import("../types").CampaignMechanicType; compact?:boolean }) {
   const router = useRouter();
-  const requestId = useRef<string | null>(null);
+  const cart = useCampaignCartRequest();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState("");
   const ro = locale === "ro";
@@ -28,13 +29,13 @@ export function CampaignBundleProgress({ progress, locale, mechanicType, compact
     {!progress.conditionsReady ? <p className="mt-2 text-xs text-amber-800">{special ? ro ? "Condițiile ofertei nu sunt disponibile." : "Условия предложения недоступны." : ro ? "Condițiile PROMO nu sunt disponibile." : "Условия PROMO недоступны."}</p> : null}
     {!progress.stockReady ? <p className="mt-2 text-xs text-amber-800">{ro ? "Stoc insuficient pentru setul complet." : "Недостаточно наличия для полного комплекта."}</p> : null}
     <button className="mt-3 min-h-11 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white disabled:bg-zinc-300"
-      disabled={pending || !progress.conditionsReady || (mechanicType !== "bundle_special_price" && !progress.stockReady) || progress.eligible}
-      onClick={() => startTransition(async () => {
-        requestId.current ??= crypto.randomUUID();
-        const result = await completeCampaignBundleAction({ campaignId: progress.campaignId, publicationVersion: progress.publicationVersion, requestId: requestId.current });
+      disabled={pending || cart.busy || !progress.conditionsReady || (mechanicType !== "bundle_special_price" && !progress.stockReady) || progress.eligible}
+      onClick={() => startTransition(() => cart.submit(async (request) => {
+        const result = await completeCampaignBundleAction({ campaignId: progress.campaignId, publicationVersion: progress.publicationVersion, ...request });
         setMessage(result.success ? ro ? "Set adăugat în coș." : result.message : ro ? "Set indisponibil. Verificați condițiile." : result.message);
-        if (result.success) { requestId.current = null; router.refresh(); }
-      })} type="button">{pending ? ro ? "Se adaugă…" : "Добавляем…" : compact || mechanicType === "bundle_special_price" ? ro ? "Adaugă setul în coș" : "Добавить набор в корзину" : ro ? "Adaugă setul" : "Добавить комплект"}</button>
+        if (result.success) router.refresh();
+        return result.success;
+      }))} type="button">{pending ? ro ? "Se adaugă…" : "Добавляем…" : compact || mechanicType === "bundle_special_price" ? ro ? "Adaugă setul în coș" : "Добавить набор в корзину" : ro ? "Adaugă setul" : "Добавить комплект"}</button>
     {message ? <p className="mt-2 text-xs" role="status">{message}</p> : null}
   </section>;
 }

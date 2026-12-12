@@ -11,7 +11,7 @@ vi.mock("@/src/modules/partner-cabinet/actions/workspace-context.action", () => 
   getPartnerWorkspaceContextAction: mocks.getPartnerWorkspaceContextAction,
 }));
 vi.mock("@/src/modules/orders/actions/cart.actions", () => ({
-  getCartItemCountAction: vi.fn().mockResolvedValue({ success: true, data: 0 }),
+  getCartWorkspaceAction: vi.fn().mockResolvedValue({ success: true, data: { activeCartId: null, carts: [] } }),
 }));
 vi.mock("@/src/modules/notifications/actions/notification.actions", () => ({
   getNotificationSummaryAction: vi.fn().mockResolvedValue({ success: true, data: { unreadCount: 0, items: [] } }),

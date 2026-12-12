@@ -66,7 +66,7 @@ describe("LiveCommerceSelectionProvider", () => {
     await user.click(screen.getByRole("button", { name: "Add camera" }));
     await user.click(screen.getByRole("button", { name: "Открыть" }));
     await user.click(await screen.findByRole("button", { name: "В корзину" }));
-    await waitFor(() => expect(mocks.addToCart).toHaveBeenCalledWith([{ productId: product.id, quantity: 2, snapshotPartnerPrice: 52.9 }]));
+    await waitFor(() => expect(mocks.addToCart).toHaveBeenCalledWith([{ productId: product.id, quantity: 2, snapshotPartnerPrice: 52.9 }], null));
     expect(mocks.push).toHaveBeenCalledWith("/cabinet/cart");
     expect(sessionStorage.getItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY)).toBeNull();
   });
