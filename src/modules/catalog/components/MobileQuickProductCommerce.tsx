@@ -143,11 +143,11 @@ export function MobileQuickProductCommerce({
     setQuery(value);
     const normalized = value.trim();
     if (normalized.length >= 2 && normalized.length <= 100) {
-      if (lastRequestedRef.current === normalized.toLocaleLowerCase("en")) {
-        setLoading(false);
-        setSearchFailed(false);
-        return;
-      }
+      if (lastRequestedRef.current === normalized.toLocaleLowerCase("en")) return;
+      // Discard the old request immediately, including the next debounce window.
+      controllerRef.current?.abort();
+      lastRequestedRef.current = null;
+      setResults([]);
       setLoading(true);
       setSearchFailed(false);
       return;

@@ -12,12 +12,13 @@ import type { NewRollingPeriod } from "../../commerce-period";
 export { buildCategoryTree };
 export type { CatalogCategoryNode };
 
-export function CategoryMegaMenu({ categories, collection, merchandisingLabel, period, sort = "default" }: { categories: Array<Pick<CatalogCategoryDto, "id" | "name" | "parentId">>; collection?: CatalogCollection; merchandisingLabel?: MerchandisingLabelCode; period?: NewRollingPeriod; sort?: CatalogSort }) {
+export function CategoryMegaMenu({ categories, context, collection, merchandisingLabel, period, sort = "default" }: { context?: Parameters<typeof buildCatalogHref>[0]; categories: Array<Pick<CatalogCategoryDto, "id" | "name" | "parentId">>; collection?: CatalogCollection; merchandisingLabel?: MerchandisingLabelCode; period?: NewRollingPeriod; sort?: CatalogSort }) {
   const copy = getCatalogCopy(usePartnerLocale());
   return <CatalogCategoryMenu
     categories={categories}
-    categoryHref={(category) => buildCatalogHref({ categoryId: category.id, collection, merchandisingLabel, period, sort })}
+    categoryHref={(category) => buildCatalogHref({ ...context, categoryId: category.id, collection, merchandisingLabel, period, sort })}
     labels={{
+      all: copy.all,
       back: copy.back,
       close: copy.closeCategories,
       dialog: copy.categoriesDialog,

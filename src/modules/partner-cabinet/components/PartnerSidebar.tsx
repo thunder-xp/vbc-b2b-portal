@@ -12,6 +12,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { WorkspaceCapabilityKey, WorkspaceNavigationItem } from "../services";
+import { isCatalogDiscoveryLocation } from "../../catalog/services/catalog-route-state";
 import { activeNavigationKey } from "./active-navigation";
 import { NavigationPendingIndicator } from "./NavigationPendingIndicator";
 import { partnerNavigationIcons, type PartnerNavigationIconKey } from "./partner-navigation-icons";
@@ -279,7 +280,9 @@ export function PartnerSidebar({
   const searchParams = useSearchParams();
   const catalogCapability = navigation.find((item) => item.key === "catalog" && item.availability === "available");
   const canSelectProducts = hasWorkspaceAccess && ["catalog", "cart"].every((key) => navigation.some((item) => item.key === key && item.availability === "available"));
-  const activeKey = activeNavigationKey(pathname, searchParams, [
+  const activeKey = catalogCapability && pathname === "/cabinet/catalog" && isCatalogDiscoveryLocation(searchParams)
+    ? "catalog_full"
+    : activeNavigationKey(pathname, searchParams, [
     ...navigation.filter((item) => item.availability === "available"),
     ...(catalogCapability ? [{ key: "catalog_full", href: "/cabinet/catalog?view=all" }] : []),
     ...(canSelectProducts ? [{ key: "product_selection", href: "/cabinet/quick-order" }] : []),

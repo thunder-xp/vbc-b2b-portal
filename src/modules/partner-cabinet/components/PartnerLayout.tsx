@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { PartnerWorkspaceAccessState, WorkspaceNavigationItem } from "../services";
+import type { PartnerWorkspaceAccessState, ProductCardCapabilityModel, WorkspaceNavigationItem } from "../services";
 import type { WorkspaceQuickActionDto } from "../services";
 import type { NotificationSummary } from "../../notifications";
 import { PartnerHeader } from "./PartnerHeader";
@@ -27,6 +27,7 @@ export type PartnerWorkspaceShellContext = {
   navigation: WorkspaceNavigationItem[];
   cartItemCount: number;
   notificationSummary: NotificationSummary;
+  productCard?: ProductCardCapabilityModel;
   canAddSelectionToCart?: boolean;
   canCreateEstimateFromSelection?: boolean;
   canManagePurchasingLists?: boolean;

@@ -8,6 +8,13 @@ import {
 } from "../catalog-partner-page.contract";
 
 describe("catalog partner page contract", () => {
+  it("accepts optional short descriptions and rejects non-text values", () => {
+    const row = { ...productionCardRow(), short_description: "  IP camera  " };
+    expect(isCatalogPartnerPageRow(row)).toBe(true);
+    if (isCatalogPartnerPageRow(row)) expect(mapCatalogPartnerPageRow(row).shortDescription).toBe("IP camera");
+    expect(isCatalogPartnerPageRow({ ...row, short_description: { html: "text" } })).toBe(false);
+  });
+
   it("accepts the production-shaped SKU 400691 card contract", () => {
     expect(isCatalogPartnerPageRow(productionCardRow())).toBe(true);
   });

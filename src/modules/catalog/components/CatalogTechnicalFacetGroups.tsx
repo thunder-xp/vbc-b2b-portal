@@ -10,11 +10,13 @@ type Facet = {
 export function CatalogTechnicalFacetGroups({
   facets,
   hrefForSelection,
+  rangeLocale,
   selection,
   tone = "default",
 }: {
   facets: Facet[];
   hrefForSelection: (selection: CatalogFacetSelection) => string;
+  rangeLocale?: "ru" | "ro";
   selection: CatalogFacetSelection;
   tone?: "default" | "retail";
 }) {
@@ -26,5 +28,5 @@ export function CatalogTechnicalFacetGroups({
       return { count: value.count, selected, value: value.value };
     }),
   }));
-  return <CatalogTechnicalFacetGroupsClient baseHref={hrefForSelection({})} groups={groups} selection={selection} tone={tone} />;
+  return <CatalogTechnicalFacetGroupsClient baseHref={hrefForSelection({})} groups={groups} rangeLocale={rangeLocale} selection={selection} tone={tone} />;
 }

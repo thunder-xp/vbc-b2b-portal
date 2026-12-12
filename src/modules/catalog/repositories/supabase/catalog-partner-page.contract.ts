@@ -54,6 +54,7 @@ export type CatalogPartnerPageRow = {
   id: string;
   sku: string;
   name: string;
+  short_description?: string | null;
   slug: string;
   image_url: string | null;
   brand_id: string | null;
@@ -101,6 +102,7 @@ export function isCatalogPartnerPageRow(value: unknown): value is CatalogPartner
   return typeof row.id === "string"
     && typeof row.sku === "string"
     && typeof row.name === "string"
+    && (row.short_description === undefined || nullableString(row.short_description))
     && typeof row.slug === "string"
     && nullableString(row.image_url)
     && nullableNumber(row.partner_price_amount)
@@ -120,6 +122,7 @@ export function mapCatalogPartnerPageRow(row: CatalogPartnerPageRow): CatalogPar
     id: row.id,
     sku: row.sku,
     name: row.name,
+    shortDescription: row.short_description?.trim() || null,
     slug: row.slug,
     imageUrl: row.image_url,
     brand: row.brand_id && row.brand_name && row.brand_slug

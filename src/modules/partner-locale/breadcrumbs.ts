@@ -1,3 +1,4 @@
+import { isCatalogDiscoveryLocation } from "../catalog/services/catalog-route-state";
 import type { PartnerLocale } from "./locale";
 import { workspaceNavigationHref, type WorkspaceCapabilityKey } from "../partner-cabinet/services/workspace-capability.service";
 
@@ -322,7 +323,7 @@ export function resolvePartnerBreadcrumbs(
   if (area === "catalog") {
     if (second === "replenishment") return items("procurement", "products", "replenishment");
     if (second) return items("procurement", "products", "product");
-    return items("procurement", "products", searchParams.get("view") === "all" ? "catalog" : "showcase");
+    return items("procurement", "products", isCatalogDiscoveryLocation(searchParams) ? "catalog" : "showcase");
   }
   if (area === "quick-order") return items("procurement", "purchases", "quickOrder");
   if (area === "opportunities") return items("procurement", "purchases", second ? "opportunity" : "opportunities");

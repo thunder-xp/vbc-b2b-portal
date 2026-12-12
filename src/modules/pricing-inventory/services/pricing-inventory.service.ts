@@ -115,6 +115,8 @@ export interface PricingInventoryService {
   getCartCommercialViews?(userId: string, cartId: string, productIds: string[]): Promise<ProductCommercialInternalDto[]>;
   getProductStockViews?(userId: string, productIds: string[]): Promise<Array<{ productId: string; stock: ProductStockViewDto }>>;
   getCommercialVisibility?(userId: string): Promise<CommercialVisibilityContext>;
+  /** Use only with company context already resolved and authorized by the server. */
+  getCommercialVisibilityForCompany?(userId: string, companyId: string): Promise<CommercialVisibilityContext>;
   listAvailableCurrencyCodes?(userId: string): Promise<string[]>;
   getProductCommercialViews(
     userId: string,
@@ -535,7 +537,7 @@ export class DefaultPricingInventoryService implements PricingInventoryService {
     return { id: activeMembership.companyId, external1cPriceTypeId: context.company.external1cPriceTypeId ?? null };
   }
 
-  private async getCommercialVisibilityForCompany(
+  async getCommercialVisibilityForCompany(
     userId: string,
     companyId: string,
   ): Promise<CommercialVisibilityContext> {

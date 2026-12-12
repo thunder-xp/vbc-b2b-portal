@@ -45,6 +45,7 @@ export type CatalogPartnerPageRecord = {
   id: string;
   sku: string;
   name: string;
+  shortDescription?: string | null;
   slug: string;
   imageUrl: string | null;
   brand: Pick<CatalogBrand, "id" | "name" | "slug"> | null;

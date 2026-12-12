@@ -10,6 +10,7 @@ type CatalogProductCardFrameProps = {
   secondaryActions?: ReactNode;
   secondaryActionsLabel?: string;
   title: ReactNode;
+  searchResult?: boolean;
   density?: "comfortable" | "compact";
   className?: string;
   square?: boolean;
@@ -26,6 +27,7 @@ export function CatalogProductCardFrame({
   secondaryActions,
   secondaryActionsLabel = "Дополнительные действия",
   title,
+  searchResult,
   density = "comfortable",
   className = "",
   square = false,
@@ -37,12 +39,12 @@ export function CatalogProductCardFrame({
     <div className={`flex flex-1 flex-col ${compact ? "p-2.5" : "p-3"}`}>
       <div className="h-4 min-w-0">{metadata}</div>
       <div className="mt-1 h-10 min-w-0">{title}</div>
-      {context ? <div className={compact ? "mt-1 min-h-4" : "mt-2 min-h-8"}>{context}</div> : null}
-      <div className={`${compact ? "mt-2" : "mt-3"} grid overflow-hidden rounded-md text-sm`}>
+      {context ? <div className={searchResult ? "mt-2 flex-1 max-sm:order-1" : compact ? "mt-1 min-h-4" : "mt-2 min-h-8"}>{context}</div> : null}
+      <div className={`${compact ? "mt-2" : "mt-3"} grid-cols-1 grid overflow-hidden rounded-md text-sm`}>
         <div className={compact ? "h-12" : "h-[5.75rem]"}>{commercial}</div>
         <div className={compact ? "h-8" : "h-9"}>{availability}</div>
       </div>
-      <div className={`mt-auto ${compact ? "pt-2" : "pt-3"}`}>
+      <div className={`mt-auto ${searchResult ? "max-sm:order-2" : ""} ${compact ? "pt-2" : "pt-3"}`}>
         {actions}
         {secondaryActions ? <div aria-label={secondaryActionsLabel} className="mt-2 flex min-h-11 justify-end gap-1.5">{secondaryActions}</div> : null}
       </div>
