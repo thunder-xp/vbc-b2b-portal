@@ -10,5 +10,5 @@ export function CatalogFilterLink({
   className: string;
   href: string;
 }) {
-  return <Link className={className} href={href} prefetch={false}>{children}</Link>;
+  return <Link className={className} href={href} prefetch={false} scroll={false}>{children}</Link>;
 }

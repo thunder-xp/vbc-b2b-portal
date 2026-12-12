@@ -378,6 +378,8 @@ describe("Partner workspace shell", () => {
 
   it.each([
     ["", "Витрина", "/cabinet/catalog"],
+    ["search=2441T", "Каталог товаров", "/cabinet/catalog?view=all"],
+    ["category=cctv", "Каталог товаров", "/cabinet/catalog?view=all"],
     ["view=all", "Каталог товаров", "/cabinet/catalog?view=all"],
   ])("opens products and highlights the governed catalog mode for %s", (search, label, href) => {
     pathname = "/cabinet/catalog";

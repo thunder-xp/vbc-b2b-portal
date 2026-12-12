@@ -23,7 +23,7 @@ export function CatalogSortControl({
   return (
     <form
       action="/cabinet/catalog"
-      className="flex w-full min-w-0 gap-2 sm:w-auto"
+      className="order-last col-span-2 flex w-full min-w-0 gap-2 sm:w-auto xl:order-none xl:col-span-1"
       data-testid="catalog-toolbar-sort"
     >
       {hiddenFields.map((field) => (
@@ -34,12 +34,12 @@ export function CatalogSortControl({
           value={field.value}
         />
       ))}
-      <label className="min-w-0 flex-1">
-        <span className="sr-only">{copy.sort}</span>
+      <label className="flex min-w-0 flex-1 items-center gap-2">
+        <span className="text-sm font-medium text-zinc-600 xl:sr-only">{copy.sort}</span>
         <AutoSubmitCatalogSort
           data-catalog-toolbar-control
           aria-label={copy.sort}
-          className="h-11 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-800 outline-none focus:border-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 sm:w-48"
+          className="h-11 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-800 outline-none focus:border-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 xl:w-48"
           defaultValue={sort}
           name="sort"
         >

@@ -6,6 +6,12 @@ import {
   type DeferredPerformanceMeasurement,
 } from "@/src/lib/performance/request-diagnostics";
 import { listCatalogFacetsAction } from "@/src/modules/catalog/actions/list-facets.action";
+import { listCatalogBrandsAction } from "@/src/modules/catalog/actions/list-brands.action";
+import { CatalogSearchInteractions } from "@/src/modules/catalog/components/CatalogSearchInteractions";
+import { CatalogSearchRecovery } from "@/src/modules/catalog/components/CatalogSearchRecovery";
+import { interpretSearch } from "@/src/modules/catalog/services/professional-search";
+import { catalogRangeLabel } from "@/src/modules/catalog/services/catalog-sort-state";
+import { updateCatalogFacetSelection } from "@/src/modules/catalog/services/catalog-facet-state";
 import type { listCatalogProductsAction } from "@/src/modules/catalog/actions/list-products.action";
 import { CatalogFilters } from "@/src/modules/catalog/components/CatalogFilters";
 import type { CatalogAvailability } from "@/src/modules/catalog/components/CatalogFilters";
@@ -47,7 +53,7 @@ type Props = {
   initialViewMode: CatalogViewMode;
   merchandisingLabel?: MerchandisingLabelCode;
   locale: PartnerLocale;
-  productsPromise: ReturnType<typeof listCatalogProductsAction>;
+  productsPromise: Promise<Awaited<ReturnType<typeof listCatalogProductsAction>> & { latencyMs: number }>;
   search?: string;
   sort: CatalogSort;
   workspacePromise: ReturnType<typeof getPartnerWorkspaceContextAction>;
@@ -96,28 +102,90 @@ async function renderCatalogResults({
   const resultsTitle = selectedCategory?.name ?? (categorySet ? undefined : collection === "replenishment" ? copy.latestArrival : null);
   const facetPerformanceMeasurement = deferRoutePerformance();
 
-  return <div className="space-y-6">
-    <BehaviorViewEvent brandId={brandId} categoryId={categoryId} dedupeKey={`catalog:${period}:${categoryId ?? categoryIds?.join(",") ?? categorySet ?? "all"}:${search ?? ""}:${availability}:${collection ?? merchandisingLabel ?? ""}:${page}`} eventName="catalog_viewed" resultCount={productsResult.data.totalCount} route="/cabinet/catalog" searchQuery={search} sourceSurface={collection === "replenishment" ? "warehouse_replenishment" : explicitAll ? "full_catalog" : "catalog_discovery"} />
+  const capabilities = workspaceContextResult.success ? workspaceContextResult.data.capabilities.productCard : RESTRICTED_PRODUCT_CARD_CAPABILITIES;
+  const state = { attributeFilters, availability, brandId, categoryId, categoryIds, categorySet, collection, explicitAll, merchandisingLabel, page, period, search, sort };
+  const parsed = search ? interpretSearch(search) : null;
+  const firstBrand = productsResult.data.products.find((item) => item.brand?.id === brandId)?.brand;
+  const href = (patch: Parameters<typeof buildCatalogHref>[0]) => buildCatalogHref({ ...state, ...patch, page: 1 });
+  const hasFilters = categoryId || categorySet || categoryIds?.length || brandId || collection || merchandisingLabel
+    || availability !== "all" || Object.keys(attributeFilters).length > 0;
+  const brandLabel = locale === "ro" ? "Marcă" : "Бренд";
+
+  return <CatalogSearchInteractions searching={Boolean(search)}>
+    <BehaviorViewEvent key={`catalog:${search ?? ""}`} brandId={brandId} categoryId={categoryId} dedupeKey={`catalog:${period}:${categoryId ?? categoryIds?.join(",") ?? categorySet ?? "all"}:${availability}:${collection ?? merchandisingLabel ?? ""}:${page}`} eventName="catalog_viewed" resultCount={productsResult.data.totalCount} route="/cabinet/catalog" sourceSurface={collection === "replenishment" ? "warehouse_replenishment" : explicitAll ? "full_catalog" : "catalog_discovery"} />
     {categoryId ? <BehaviorViewEvent categoryId={categoryId} dedupeKey={`category:${categoryId}`} eventName="category_viewed" resultCount={productsResult.data.totalCount} route="/cabinet/catalog" sourceSurface="category" /> : null}
-    {search ? <BehaviorViewEvent dedupeKey={`search:${search}:${productsResult.data.totalCount}`} eventName={productsResult.data.totalCount ? "search_performed" : "search_no_results"} resultCount={productsResult.data.totalCount} route="/cabinet/catalog" searchQuery={search} sourceSurface="catalog_search" /> : null}
+    {search ? <BehaviorViewEvent key={`search:${search}`} dedupeKey={`search:${productsResult.data.totalCount}`} metadataSafe={{ action: "submitted", resultCount: productsResult.data.totalCount, latencyMs: productsResult.latencyMs }} eventName={productsResult.data.totalCount ? "search_performed" : "search_no_results"} resultCount={productsResult.data.totalCount} route="/cabinet/catalog" sourceSurface="catalog_search" /> : null}
     {resultsTitle || merchandisingLabel === "TOP" || merchandisingLabel === "NEW" || merchandisingLabel === "HOT" ? <CatalogResultsHeader action={merchandisingLabel === "TOP" || merchandisingLabel === "NEW" || merchandisingLabel === "HOT" ? <RollingPeriodSelector activePeriod={periodState ?? null} hrefForPeriod={(target) => buildCatalogHref({ attributeFilters, availability, brandId, categoryId, categoryIds, categorySet, collection, explicitAll, merchandisingLabel, page: 1, period: target, search, sort })} locale={locale} /> : undefined} title={resultsTitle ?? merchandisingLabelName(merchandisingLabel!, copy)} /> : null}
-    {(search || selectedCategory || categorySet || categoryIds?.length || collection || merchandisingLabel || availability !== "all" || Object.keys(attributeFilters).length > 0) && <div className="flex flex-wrap items-center gap-1.5 text-sm" data-catalog-active-filters><span className="mr-0.5 text-zinc-500">{copy.activeFilters}:</span>{selectedCategory && <FilterChip href={buildCatalogHref({ brandId, collection, explicitAll, availability, merchandisingLabel, page: 1, period, search, sort, attributeFilters })} label={selectedCategory.name} />}{(categorySet || categoryIds?.length) ? <FilterChip href={buildCatalogHref({ brandId, collection, explicitAll, availability, merchandisingLabel, page: 1, period, search, sort, attributeFilters })} label={copy.categories} /> : null}{search && <FilterChip href={buildCatalogHref({ brandId, categoryIds, categorySet, collection, explicitAll, availability, categoryId, merchandisingLabel, page: 1, period, sort, attributeFilters })} label={`${copy.searchFilter}: ${search}`} />}{collection && <FilterChip href={buildCatalogHref({ brandId, categoryIds, categorySet, explicitAll, availability, categoryId, page: 1, search, sort, attributeFilters })} label={copy.replenishment} />}{merchandisingLabel && <FilterChip href={buildCatalogHref({ brandId, categoryIds, categorySet, collection, explicitAll, availability, categoryId, page: 1, search, sort, attributeFilters })} label={merchandisingLabelName(merchandisingLabel, copy)} />}{availability !== "all" && <FilterChip href={buildCatalogHref({ brandId, categoryIds, categorySet, collection, explicitAll, categoryId, merchandisingLabel, page: 1, period, search, sort, attributeFilters })} label={availability === "in_stock" ? copy.inStock : copy.expected} />}{Object.entries(attributeFilters).flatMap(([key, values]) => values.map((value) => <FilterChip href={buildCatalogHref({ brandId, categoryIds, categorySet, collection, explicitAll, availability, categoryId, merchandisingLabel, page: 1, period, search, sort, attributeFilters: withoutAttributeValue(attributeFilters, key, value) })} key={`${key}:${value}`} label={`${copy.characteristicFilter}: ${value}`} />))}<Link className="ml-0.5 whitespace-nowrap text-sm font-medium text-emerald-700" href={explicitAll ? "/cabinet/catalog?view=all" : "/cabinet/catalog"} prefetch={false}>{copy.clearAll}</Link></div>}
-    <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+    {(search || hasFilters) && <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm" data-catalog-active-filters>
+      <span className="mr-0.5 text-zinc-500 max-sm:sr-only">{copy.activeFilters}</span>
+      {categoryId && <FilterChip href={href({ categoryId: undefined })} label={selectedCategory?.name ?? copy.categories} />}
+      {categorySet || categoryIds?.length ? <FilterChip href={href({ categoryIds: undefined, categorySet: undefined })} label={copy.categories} /> : null}
+      {brandId && <FilterChip href={href({ brandId: undefined })} label={firstBrand?.name ?? brandLabel} />}
+      {search && (!parsed?.chips.length || parsed.text) && (
+        <FilterChip href={href({ search: undefined })} label={`${copy.searchFilter}: ${search}`} />
+      )}
+      {parsed?.chips.map((chip) => <FilterChip
+        href={href({ search: chip.without || undefined, explicitAll: !chip.without || explicitAll })}
+        key={`${chip.kind}:${chip.label}`}
+        label={chip.label}
+        prefix={chip.kind === "brand" ? brandLabel : chip.kind === "category" ? copy.categories : copy.characteristicFilter}
+      />)}
+      {collection && <FilterChip href={href({ collection: undefined })} label={copy.replenishment} />}
+      {merchandisingLabel && <FilterChip href={href({ merchandisingLabel: undefined })} label={merchandisingLabelName(merchandisingLabel, copy)} />}
+      {availability !== "all" && <FilterChip href={href({ availability: "all" })} label={availability === "in_stock" ? copy.inStock : copy.expected} />}
+      {Object.entries(attributeFilters).flatMap(([key, values]) => values.map((value) => {
+        const group = catalogRangeLabel(key, locale);
+        const sign = key.startsWith("min_") || key === "price_min" ? "≥ " : key.startsWith("max_") || key === "price_max" ? "≤ " : "";
+        return <FilterChip
+          href={href({ attributeFilters: updateCatalogFacetSelection(attributeFilters, key, value) })}
+          key={`${key}:${value}`}
+          label={group ? `${group}: ${sign}${value}` : `${copy.characteristicFilter}: ${value}`}
+        />;
+      }))}
+      <Link className="ml-0.5 inline-flex min-h-9 items-center text-sm font-medium text-emerald-700" href="/cabinet/catalog?view=all" prefetch={false}>{copy.clearAll}</Link>
+    </div>}
+    <div className="grid min-w-0 gap-3 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-6">
       <Suspense fallback={<CatalogFacetFallback copy={copy} />}>
-        <CatalogFacetResults attributeFilters={attributeFilters} availability={availability} brandId={brandId} categoryId={categoryId} categoryIds={categoryIds} categorySet={categorySet} collection={collection} explicitAll={explicitAll} locale={locale} merchandisingLabel={merchandisingLabel} performanceMeasurement={facetPerformanceMeasurement} period={period} search={search} sort={sort} />
+        <CatalogFacetResults
+          {...state}
+          locale={locale}
+          performanceMeasurement={facetPerformanceMeasurement}
+          recognizedCount={parsed?.chips.length ?? 0}
+          showAvailability={capabilities.showStock}
+          showPriceRange={Boolean(capabilities.showPrice && capabilities.showPartnerPrice)}
+          totalCount={productsResult.data.totalCount}
+        />
       </Suspense>
       <section className="min-w-0 space-y-5">
-        <CatalogPresentation capabilities={workspaceContextResult.success ? workspaceContextResult.data.capabilities.productCard : RESTRICTED_PRODUCT_CARD_CAPABILITIES} catalogState={{ attributeFilters, availability, brandId, categoryId, categoryIds, categorySet, collection, explicitAll, merchandisingLabel, page, period, search, sort }} commercialViews={commercialViews} companyId={workspaceContextResult.success ? workspaceContextResult.data.companyId : null} contextBadge={collection === "replenishment" ? copy.replenishment : undefined} emptyState={<EmptyCatalog message={search ? copy.noSearchResults : copy.noCategoryProducts} title={copy.notFoundTitle} />} initialMode={initialViewMode} products={productsResult.data.products} quickLinks={<CatalogQuickLinks categories={categories} locale={locale} state={{ attributeFilters, availability, brandId, categoryId, categoryIds: categoryIds ?? [], categorySet, collection, explicitAll, merchandisingLabel, mode: "discovery", page, period, search, sort }} />} userId={workspaceContextResult.success ? workspaceContextResult.data.userId : null} />
+        <CatalogPresentation
+          capabilities={capabilities}
+          catalogState={state}
+          commercialViews={commercialViews}
+          companyId={workspaceContextResult.success ? workspaceContextResult.data.companyId : null}
+          contextBadge={collection === "replenishment" ? copy.replenishment : undefined}
+          emptyState={!productsResult.data.products.length ? <CatalogSearchRecovery categories={categories} locale={locale} parsed={parsed} state={state} /> : null}
+          initialMode={initialViewMode}
+          products={productsResult.data.products}
+          quickLinks={<CatalogQuickLinks categories={categories} locale={locale} state={{ ...state, categoryIds: categoryIds ?? [], mode: "discovery" }} />}
+          userId={workspaceContextResult.success ? workspaceContextResult.data.userId : null}
+        />
         {productsResult.data.products.length > 0 ? <CatalogPagination availability={availability} brandId={brandId} categoryId={categoryId} categoryIds={categoryIds} categorySet={categorySet} collection={collection} explicitAll={explicitAll} merchandisingLabel={merchandisingLabel} locale={locale} page={productsResult.data.page} pageSize={productsResult.data.pageSize} period={period} search={search} sort={sort} totalCount={productsResult.data.totalCount} attributeFilters={attributeFilters} /> : null}
       </section>
     </div>
-  </div>;
+  </CatalogSearchInteractions>;
 }
+
+type FacetProps = Pick<Props, "attributeFilters" | "availability" | "brandId" | "categoryId" | "categoryIds" | "categorySet" | "collection" | "explicitAll" | "locale" | "merchandisingLabel" | "period" | "search" | "sort"> & {
+  recognizedCount: number;
+  showPriceRange: boolean;
+  showAvailability: boolean;
+  totalCount: number;
+};
 
 export async function CatalogFacetResults({
   performanceMeasurement,
   ...props
-}: Pick<Props, "attributeFilters" | "availability" | "brandId" | "categoryId" | "categoryIds" | "categorySet" | "collection" | "explicitAll" | "locale" | "merchandisingLabel" | "period" | "search" | "sort"> & { performanceMeasurement: DeferredPerformanceMeasurement }) {
+}: FacetProps & { performanceMeasurement: DeferredPerformanceMeasurement }) {
   return performanceMeasurement(() => renderCatalogFacetResults(props));
 }
 
@@ -135,7 +203,12 @@ async function renderCatalogFacetResults({
   sort,
   brandId,
   explicitAll,
-}: Pick<Props, "attributeFilters" | "availability" | "brandId" | "categoryId" | "categoryIds" | "categorySet" | "collection" | "explicitAll" | "locale" | "merchandisingLabel" | "period" | "search" | "sort">) {
+  recognizedCount,
+  showPriceRange,
+  showAvailability,
+  totalCount,
+}: FacetProps) {
+  const brandsPromise = listCatalogBrandsAction();
   const result = await listCatalogFacetsAction({
     attributeFilters,
     availability,
@@ -147,7 +220,13 @@ async function renderCatalogFacetResults({
     period,
     search,
   });
+  const brands = await brandsPromise;
   return <CatalogFilters
+    brands={brands.success ? brands.data : []}
+    recognizedCount={recognizedCount}
+    showAvailability={showAvailability}
+    showPriceRange={showPriceRange}
+    totalCount={totalCount}
     attributeFilters={attributeFilters}
     availability={availability}
     brandId={brandId}
@@ -166,14 +245,13 @@ async function renderCatalogFacetResults({
 }
 
 function CatalogFacetFallback({ copy }: { copy: CatalogCopy }) {
-  return <aside aria-busy="true" aria-label={copy.filtersLoading} className="min-h-80 rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
+  return <aside aria-busy="true" aria-label={copy.filtersLoading} className="lg:min-h-80 rounded-lg border border-zinc-200 bg-white p-4 shadow-sm">
     <div className="h-10 animate-pulse rounded bg-zinc-100" />
-    <div className="mt-5 space-y-4">{Array.from({ length: 5 }, (_, index) => <div className="h-9 animate-pulse rounded bg-zinc-100" key={index} />)}</div>
+    <div className="mt-5 hidden space-y-4 lg:block">{Array.from({ length: 5 }, (_, index) => <div className="h-9 animate-pulse rounded bg-zinc-100" key={index} />)}</div>
   </aside>;
 }
 
-function withoutAttributeValue(filters: Record<string, string[]>, key: string, value: string): Record<string, string[]> { const next = Object.fromEntries(Object.entries(filters).map(([entryKey, values]) => [entryKey, values.filter((item) => entryKey !== key || item !== value)])); return Object.fromEntries(Object.entries(next).filter(([, values]) => values.length)); }
-function FilterChip({ href, label }: { href: string; label: string }) { return <Link className="max-w-52 truncate whitespace-nowrap rounded-full border border-zinc-300 bg-white px-2.5 py-1 text-xs text-zinc-700 hover:border-emerald-500" href={href} prefetch={false} title={label}>{label} ×</Link>; }
+function FilterChip({ href, label, prefix }: { href: string; label: string; prefix?: string }) { return <Link className="max-w-full truncate whitespace-nowrap lg:max-w-64 rounded-full border border-zinc-300 bg-white px-2.5 py-1 text-xs text-zinc-700 hover:border-emerald-500" href={href} prefetch={false} title={label}>{prefix && <span className="max-sm:sr-only">{prefix}: </span>}{label} ×</Link>; }
 function createCommercialViewMap(views: ProductCommercialViewDto[]): Record<string, ProductCommercialViewDto> { return Object.fromEntries(views.map((view) => [view.productId, view])); }
 function merchandisingLabelName(label: MerchandisingLabelCode, copy: CatalogCopy): string { return label === "TOP" ? copy.popular : label === "NEW" ? copy.newItems : copy.hotPrice; }
 type CatalogCopy = ReturnType<typeof getCatalogCopy>;

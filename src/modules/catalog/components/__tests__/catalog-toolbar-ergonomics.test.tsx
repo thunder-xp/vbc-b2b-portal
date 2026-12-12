@@ -22,7 +22,7 @@ describe("B2B catalog toolbar ergonomics", () => {
     expect(document.querySelector('input[name="category"]')).toHaveValue("cameras");
     expect(document.querySelector('input[name="sort"]')).toHaveValue("price_desc");
     const css = source("src/modules/partner-cabinet/components/PartnerFormStandard.module.css");
-    expect(css).toContain("padding-inline: var(--partner-control-padding-start, 10px) 10px");
+    expect(css).toContain("padding-inline: var(--partner-control-padding-start, 10px) var(--partner-control-padding-end, 10px)");
     expect(css).toContain("--partner-control-padding-start: 40px");
     expect(css).toContain("[data-catalog-toolbar-control]");
     expect(css).toContain("--partner-control-height: 44px");

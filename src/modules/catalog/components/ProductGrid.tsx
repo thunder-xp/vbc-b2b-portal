@@ -27,7 +27,7 @@ export function ProductGrid({ capabilities, catalogState, commercialViews = {}, 
   const favorites = new Set(favoriteProductIds);
   const returnTarget = returnTargetOverride ?? buildCatalogHref(catalogState);
   return (
-    <CatalogProductGridFrame>
+    <CatalogProductGridFrame className={catalogState.search ? "grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))]!" : ""}>
       {products.map((product, index) => (
         <ProductCard
           commercialView={commercialViews[product.id]}
@@ -40,6 +40,7 @@ export function ProductGrid({ capabilities, catalogState, commercialViews = {}, 
           imagePriority={index === 0}
           locale={locale}
           product={product}
+          searchResult={Boolean(catalogState.search)}
           userId={userId}
         />
       ))}

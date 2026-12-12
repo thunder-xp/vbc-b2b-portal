@@ -32,6 +32,7 @@ type Labels = {
   selectCategory: string;
   selectDirection: string;
   trigger: string;
+  all?: string;
 };
 
 export function CatalogCategoryMenu<T extends CatalogCategoryMenuItem>({
@@ -60,23 +61,28 @@ export function CatalogCategoryMenu<T extends CatalogCategoryMenuItem>({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
 
+  const close = () => {
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  };
+
   useEffect(() => {
     if (!open) return;
     const menu = menuRef.current;
-    menu?.querySelector<HTMLElement>("button, a")?.focus();
+    const visibleControls = () => [...(menu?.querySelectorAll<HTMLElement>("button, a") ?? [])]
+      .filter((item) => !item.hasAttribute("disabled") && item.checkVisibility?.() !== false);
+    visibleControls()[0]?.focus();
 
     const handlePointerDown = (event: PointerEvent) => {
       if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
+        close();
         return;
       }
       if (event.key !== "Tab" || !menu) return;
-      const items = [...menu.querySelectorAll<HTMLElement>("button, a")]
-        .filter((item) => !item.hasAttribute("disabled"));
+      const items = visibleControls();
       const first = items[0];
       const last = items.at(-1);
       if (!first || !last) return;
@@ -101,7 +107,7 @@ export function CatalogCategoryMenu<T extends CatalogCategoryMenuItem>({
     <button
       aria-controls={menuId}
       aria-expanded={open}
-      aria-haspopup="menu"
+      aria-haspopup="dialog"
       className={`inline-flex h-11 items-center gap-2 px-4 text-sm font-semibold text-white ${tone === "retail" ? "bg-blue-700 hover:bg-blue-800" : "bg-emerald-700 hover:bg-emerald-800"} ${square ? "" : "rounded-md"}`}
       onClick={() => setOpen((value) => {
         if (!value) onOpen?.();
@@ -121,16 +127,18 @@ export function CatalogCategoryMenu<T extends CatalogCategoryMenuItem>({
       role="dialog"
     >
       <div className="flex h-14 items-center justify-between border-b border-zinc-200 px-4 lg:hidden">
-        <button aria-label={labels.back} className="grid size-11 place-items-center" onClick={() => category ? setCategoryId(null) : direction ? setDirectionId(null) : setOpen(false)} type="button"><ChevronLeft className="size-5" /></button>
-        <p className="font-semibold">{category?.name ?? direction?.name ?? labels.trigger}</p>
-        <button aria-label={labels.close} className="grid size-11 place-items-center" onClick={() => setOpen(false)} type="button"><X className="size-5" /></button>
+        <button aria-label={labels.back} className="grid size-11 place-items-center" onClick={() => category ? setCategoryId(null) : direction ? setDirectionId(null) : close()} type="button"><ChevronLeft className="size-5" /></button>
+        <p className="min-w-0 truncate font-semibold">{category?.name ?? direction?.name ?? labels.trigger}</p>
+        <button aria-label={labels.close} className="grid size-11 place-items-center" onClick={close} type="button"><X className="size-5" /></button>
       </div>
       <div className="grid max-h-[calc(100vh-3.5rem)] overflow-auto p-3 lg:grid-cols-3 lg:gap-4 lg:p-5">
         <div className={`${direction ? "hidden" : "block"} lg:block`}><CategoryColumn categoryHref={categoryHref} items={tree} onChoose={(id) => { setDirectionId(id); setCategoryId(null); }} onNavigate={() => setOpen(false)} selectedId={directionId} tone={tone} /></div>
         <div className={`${direction && !category ? "block" : "hidden"} lg:block`}>
+          {direction && labels.all && <Link className="flex min-h-11 items-center px-3 text-sm font-semibold text-emerald-800" href={categoryHref(direction)} onClick={close} prefetch={false}>{labels.all} · {direction.name}</Link>}
           {direction ? <CategoryColumn categoryHref={categoryHref} items={direction.children} onChoose={setCategoryId} onNavigate={() => setOpen(false)} selectedId={categoryId} tone={tone} /> : <MenuHint text={labels.selectDirection} />}
         </div>
         <div className={`${category ? "block" : "hidden"} lg:block`}>
+          {category && labels.all && <Link className="flex min-h-11 items-center px-3 text-sm font-semibold text-emerald-800" href={categoryHref(category)} onClick={close} prefetch={false}>{labels.all} · {category.name}</Link>}
           {category ? <CategoryLinks categoryHref={categoryHref} items={category.children.length ? category.children : [category]} onNavigate={() => setOpen(false)} tone={tone} /> : <MenuHint text={labels.selectCategory} />}
         </div>
       </div>

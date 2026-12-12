@@ -28,6 +28,8 @@ import {
 } from "./catalog-sorting";
 import { deriveProductDescriptionSummary } from "./product-description-summary";
 import { isCustomerFacingCatalogAttributeKey } from "../attribute-semantics";
+import { normalizeCatalogRangeFilter } from "./catalog-sort-state";
+import type { CommercialVisibilityContext } from "../../access-control/services";
 
 export type CatalogCategoryDto = {
   id: string;
@@ -339,6 +341,9 @@ export class DefaultCatalogService implements CatalogService, ProductReferenceSe
   async listFacets(userId: string, input: CatalogFacetListInput): Promise<CatalogFacetDto[]> {
     const companyId = await this.ensureCatalogAccess(userId);
     const attributeFilters = normalizeAttributeFilters(input.attributeFilters);
+    if (attributeFilters.price_min || attributeFilters.price_max) {
+      restrictPriceFilters(attributeFilters, await this.catalogVisibility(userId, companyId));
+    }
     const rows = await this.catalogRepository.listPartnerFacets?.({
         companyId,
         categoryId: input.categoryId,
@@ -354,6 +359,12 @@ export class DefaultCatalogService implements CatalogService, ProductReferenceSe
     return buildFacets(rows, attributeFilters);
   }
 
+  private catalogVisibility(userId: string, companyId: string) {
+    const service = this.pricingInventoryService;
+    return service?.getCommercialVisibilityForCompany?.(userId, companyId)
+      ?? service?.getCommercialVisibility?.(userId);
+  }
+
   private async listPartnerCatalogPage(
     userId: string,
     companyId: string,
@@ -364,7 +375,15 @@ export class DefaultCatalogService implements CatalogService, ProductReferenceSe
       attributeFilters: Record<string, string[]>;
     },
   ): Promise<CatalogProductListResult> {
-    const partnerPage = await this.catalogRepository.listPartnerPage!({
+    // The page RPC enforces its own ACL. Only price bounds depend on the
+    // visibility decision before the query. Never share it across requests.
+    const visibilityRequest = this.catalogVisibility(userId, companyId);
+    if (input.attributeFilters.price_min || input.attributeFilters.price_max) {
+      restrictPriceFilters(input.attributeFilters, await visibilityRequest);
+    }
+    const [visibility, partnerPage] = await Promise.all([
+      visibilityRequest,
+      this.catalogRepository.listPartnerPage!({
         companyId,
         categoryId: input.categoryId,
         categoryIds: input.categoryIds,
@@ -378,10 +397,8 @@ export class DefaultCatalogService implements CatalogService, ProductReferenceSe
         limit: input.pageSize,
         offset: (input.page - 1) * input.pageSize,
         period: input.period ?? 365,
-      });
-    const visibility = this.pricingInventoryService?.getCommercialVisibility
-      ? await this.pricingInventoryService.getCommercialVisibility(userId)
-      : undefined;
+      }),
+    ]);
     const commercialViews = partnerPage.items.map((item) =>
       toPublicCommercialView(
         projectProductCommercialSnapshot(item.commercialSnapshot, visibility),
@@ -394,7 +411,7 @@ export class DefaultCatalogService implements CatalogService, ProductReferenceSe
         sku: item.sku,
         name: item.name,
         slug: item.slug,
-        shortDescription: null,
+        shortDescription: item.shortDescription ?? null,
         imageUrl: item.imageUrl,
         brand: item.brand ? { ...item.brand, description: null, logoUrl: null } : null,
         category: item.category ? { ...item.category, description: null } : null,
@@ -793,7 +810,27 @@ function createAttributeDatasheet(
   }
 }
 
-function normalizeAttributeFilters(filters: Record<string, string[]> | undefined): Record<string, string[]> { return Object.fromEntries(Object.entries(filters ?? {}).flatMap(([key, values]) => { const clean = [...new Set(values.map((value) => value.trim()).filter((value) => value.length > 0 && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)))].slice(0, 20); return /^property_[0-9a-f-]{36}$/.test(key) && isCustomerFacingCatalogAttributeKey(key) && clean.length ? [[key, clean]] : []; })); }
+function restrictPriceFilters(filters: Record<string, string[]>, visibility?: CommercialVisibilityContext) {
+  if (visibility?.mode === "full" && visibility.canViewPartnerPrice) return;
+  delete filters.price_min;
+  delete filters.price_max;
+}
+
+function normalizeAttributeFilters(filters: Record<string, string[]> | undefined): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
+  for (const [key, values] of Object.entries(filters ?? {})) {
+    const range = normalizeCatalogRangeFilter(key, values[0]);
+    if (range !== undefined && values.length === 1) {
+      result[key] = [range];
+    } else if (/^property_[0-9a-f-]{36}$/.test(key) && isCustomerFacingCatalogAttributeKey(key)) {
+      const clean = [...new Set(values.map((value) => value.trim()).filter((value) =>
+        value.length > 0 && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value),
+      ))].slice(0, 20);
+      if (clean.length) result[key] = clean;
+    }
+  }
+  return result;
+}
 function intersectProductIds(left: string[] | undefined, right: string[] | undefined): string[] | undefined {
   if (left === undefined) return right;
   if (right === undefined) return left;

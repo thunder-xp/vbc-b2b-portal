@@ -9,6 +9,27 @@ import type { PricingInventoryService, ProductCommercialInternalDto } from "../.
 import { DefaultCatalogService } from "../catalog.service";
 
 describe("DefaultCatalogService listing projection", () => {
+  it.each([false, true])("filters prices with server visibility only (full=%s)", async (full) => {
+    const repo = new AggregateListingRepository();
+    const facets = vi.spyOn(repo, "listPartnerFacets");
+    const visibility = vi.fn(async () => ({
+      userId: "user-1", companyId: "company", mode: full ? "full" as const : "retail_only" as const,
+      canViewPartnerPrice: full, canViewRetailPrice: true, canViewMargin: full,
+      canViewPartnerTotals: full, canUseCommercialCalculations: full,
+    }));
+    const service = new DefaultCatalogService(repo, companyAccessService,
+      Object.assign(new PricingServiceStub({}), { getCommercialVisibility: visibility }));
+    const key = "min_property_42aecb86-8fc1-11ec-ba8b-7239d3b7bd5c";
+    const input = { attributeFilters: { price_min: ["0"], price_max: ["90,5"], [key]: ["2"], invalid: ["1"] } };
+    const expected = { [key]: ["2"], ...(full ? { price_min: ["0"], price_max: ["90.5"] } : {}) };
+    await service.listProducts("user-1", input);
+    expect(repo.aggregateInput?.attributeFilters).toEqual(expected);
+    await service.listFacets("user-1", input);
+    expect(facets).toHaveBeenCalledWith(expect.objectContaining({ attributeFilters: expected }));
+    expect(visibility).toHaveBeenCalledTimes(2);
+    expect(input.attributeFilters.price_max).toEqual(["90,5"]);
+  });
+
   it("filters descendant categories and loads listing datasheets in one batch", async () => {
     const repository = new ListingRepository();
     const result = await new DefaultCatalogService(repository, companyAccessService).listProducts("user-1", { categoryId: "root", page: 1, pageSize: 12, sort: "default" });

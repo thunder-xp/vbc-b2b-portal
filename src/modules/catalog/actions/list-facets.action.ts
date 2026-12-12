@@ -22,6 +22,7 @@ import {
 } from "./catalog-action-input";
 import { measurePerformanceStage } from "@/src/lib/performance/request-diagnostics";
 import { resolveRollingPeriod } from "../../commerce-period";
+import { createPricingInventoryService } from "../../pricing-inventory/actions/service-factory";
 
 export async function listCatalogFacetsAction(
   input: CatalogFacetListInput,
@@ -32,6 +33,7 @@ export async function listCatalogFacetsAction(
     const facets = await measurePerformanceStage("catalog", "facets", () => new DefaultCatalogService(
       new SupabaseCatalogRepository(),
       createCompanyAccessService(),
+      createPricingInventoryService(),
     ).listFacets(userId, {
       categoryId: normalizeCatalogOptionalText(input.categoryId),
       categoryIds: normalizeCatalogCategoryIds(input.categoryIds),

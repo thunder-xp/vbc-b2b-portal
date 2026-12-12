@@ -4,7 +4,7 @@ import type { CatalogAvailability } from "../components/CatalogFilters";
 import { parseCatalogAttributeFilters } from "./catalog-sort-state";
 import { parseCatalogSort, type CatalogSort } from "./catalog-sorting";
 import { parseCatalogQuickLinkCode, type CatalogQuickLinkCode } from "./catalog-quick-links";
-import { parseRollingPeriodState, resolveRollingPeriod, type NewRollingPeriod, type RollingPeriodState } from "../../commerce-period";
+import { parseRollingPeriodState, resolveRollingPeriod, type NewRollingPeriod, type RollingPeriodState } from "../../commerce-period/rolling-period";
 
 export type CatalogRouteMode = "curated" | "discovery";
 
@@ -30,6 +30,13 @@ export type CatalogRouteState = {
 };
 
 type CatalogSearchParams = Record<string, string | string[] | undefined> | undefined;
+
+/** Header and sidebar follow the same route decision as the catalog page. */
+export function isCatalogDiscoveryLocation(params: Pick<URLSearchParams, "get"> & { toString?: () => string }): boolean {
+  if (params.get("view") === "all") return true;
+  const fields = new URLSearchParams(params.toString?.());
+  return parseCatalogRouteState(Object.fromEntries(fields)).mode === "discovery";
+}
 
 export function parseCatalogRouteState(params: CatalogSearchParams): CatalogRouteState {
   const categoryId = parseIdentifier(single(params?.category));

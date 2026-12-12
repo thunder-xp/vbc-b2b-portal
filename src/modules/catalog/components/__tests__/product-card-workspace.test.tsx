@@ -26,6 +26,19 @@ const product = { id: "product-1", sku: "NV-100", name: "IP Camera", slug: "ip-c
 const commercialView = { productId: "product-1", partnerPrice: { currencyCode: "USD", amount: 45.81, formattedAmount: "$45.81" }, partnerPriceMdl: { currencyCode: "MDL", amount: 800, formattedAmount: "800 MDL" }, retailPrice: { currencyCode: "MDL", amount: 920, formattedAmount: "920 MDL" }, msrpPriceUsd: { currencyCode: "USD", amount: 60, formattedAmount: "$60.00" }, stock: { status: "expected" as const, label: "Ожидается", exactAvailableQuantity:0,exactPhysicalQuantity:0,exactReservedQuantity:0,exactIncomingQuantity:12,expectedArrival:null,hasVariantStock:false,lastUpdatedAt: "2026-07-11T00:00:00.000Z" }, isDemoData: false };
 
 describe("ProductCard workspace context", () => {
+  it("shows authorized quick cart, brand and bounded search details only inside search", () => {
+    const capabilities = resolveWorkspaceCapabilities(new Set(["catalog.view"])).productCard;
+    const result = { ...product, brand: { id: "brand", slug: "brand", description: null, logoUrl: null, name: "Dahua" } };
+    const { rerender } = render(<ProductCard capabilities={{ ...capabilities, canAddToOrder: true }} product={result} searchResult />);
+    expect(screen.getByText("Professional camera")).toBeInTheDocument();
+    expect(screen.getByText(/SKU NV-100 · Dahua/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add" })).toBeInTheDocument();
+    expect(screen.getByText("4")).toBeInTheDocument();
+    rerender(<ProductCard capabilities={capabilities} commercialView={commercialView} product={result} searchResult />);
+    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+    expect(screen.queryByText("$45.81")).not.toBeInTheDocument();
+  });
+
   it("presents scoped and retail prices with public business labels", () => {
     const capabilities = resolveWorkspaceCapabilities(new Set(["catalog.view", "pricing.partner_price.view", "pricing.retail_price.view", "stock.view"])).productCard;
     const { container } = render(<ProductCard capabilities={capabilities} commercialView={commercialView} product={product} />);

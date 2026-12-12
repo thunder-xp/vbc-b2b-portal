@@ -40,7 +40,7 @@ export function CatalogPresentation({ capabilities, catalogState, commercialView
   return <div className="space-y-3">
     <div className="flex min-w-0 items-center gap-2" data-testid="catalog-results-toolbar">
       <div className="min-w-0 flex-1">{quickLinks}</div>
-      <div className="shrink-0"><CatalogViewSwitcher mode={mode} onChange={setMode} /></div>
+      {products.length > 0 && <div className="shrink-0"><CatalogViewSwitcher mode={mode} onChange={setMode} /></div>}
     </div>
     {!products.length ? emptyState : mode === "list"
       ? <ProductList capabilities={capabilities} catalogState={catalogState} commercialViews={commercialViews} companyId={companyId} contextBadge={contextBadge} favoriteProductIds={favoriteProductIds} locale={locale} products={products} returnTargetOverride={detailReturnHref} userId={userId} />

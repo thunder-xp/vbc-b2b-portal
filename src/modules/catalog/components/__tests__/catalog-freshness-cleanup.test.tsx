@@ -30,8 +30,8 @@ describe("catalog freshness messaging cleanup", () => {
 
     rerender(<CatalogBreadcrumb categories={categories} selectedId="cameras" />);
     expect(screen.getByRole("navigation", { name: "Хлебные крошки" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Весь каталог" })).toHaveAttribute("href", "/cabinet/catalog");
-    expect(screen.getByRole("link", { name: "Камеры" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Весь каталог" })).toHaveAttribute("href", "/cabinet/catalog?view=all");
+    expect(screen.getByText("Камеры")).toHaveAttribute("aria-current", "page");
   });
 
   it("keeps concrete product-level missing price and unknown stock states", () => {

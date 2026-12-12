@@ -7,6 +7,7 @@ import type { CatalogProductCardDto } from "../../services";
 
 vi.mock("next/link", () => ({ default: ({ children, href, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
 vi.mock("../CatalogCardImage", () => ({ CatalogCardImage: ({ alt }: { alt: string }) => <span>{alt}</span> }));
+vi.mock("../../../orders/components/AddToCartButton", () => ({ AddToCartButton: () => <button type="button">Direct order</button> }));
 vi.mock("../CatalogQuantityCartAction", () => ({ CatalogQuantityCartAction: () => <div data-testid="quantity-cart"><input aria-label="Quantity" /><button type="button">Add to cart</button></div> }));
 vi.mock("../../../purchasing-lists/components/FavoriteProductButton", () => ({ FavoriteProductButton: () => <button type="button">Favorite</button> }));
 vi.mock("../ProductSpecificationAction", () => ({ ProductSpecificationAction: () => <button type="button">Estimate</button> }));
@@ -75,7 +76,7 @@ describe("B2B catalog list row", () => {
     expect(screen.queryByRole("link", { name: /Unsupported|Not filterable/ })).not.toBeInTheDocument();
   });
 
-  it("renders at most five governed chips and preserves governed display units", () => {
+  it("renders at most four search chips and preserves governed display units", () => {
     renderList({
       ...product,
       keyCharacteristics: [
@@ -89,7 +90,7 @@ describe("B2B catalog list row", () => {
       ],
     });
 
-    expect(screen.getAllByTestId("catalog-list-characteristics")[0]?.querySelectorAll("a")).toHaveLength(5);
+    expect(screen.getAllByTestId("catalog-list-characteristics")[0]?.querySelectorAll("a")).toHaveLength(4);
     expect(screen.getByRole("link", { name: "Feature 2: 30 m" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Feature 4: Value 4" })).not.toBeInTheDocument();
   });
@@ -119,7 +120,7 @@ describe("B2B catalog list row", () => {
       "min-[1440px]:flex-nowrap",
     );
     expect(actions).toContainElement(screen.getByTestId("quantity-cart"));
-    for (const label of ["Favorite", "Estimate", "Compare"]) {
+    for (const label of ["Favorite", "Estimate", "Compare", "Direct order"]) {
       expect(actions).toContainElement(screen.getByRole("button", { name: label }));
     }
   });

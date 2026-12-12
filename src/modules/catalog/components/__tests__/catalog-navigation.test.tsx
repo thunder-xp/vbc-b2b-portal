@@ -51,6 +51,20 @@ describe("catalog navigation", () => {
     );
   });
 
+  it("offers parent category links and keeps the current search when switching branches", async () => {
+    const user = userEvent.setup();
+    render(<CategoryMegaMenu categories={categories} context={{ search: "IPC", brandId: "brand" }} />);
+    await user.click(screen.getByRole("button", { name: "Категории" }));
+    await user.click(screen.getByRole("button", { name: "Видеонаблюдение" }));
+    expect(screen.getByRole("link", { name: "Все · Видеонаблюдение" })).toHaveAttribute(
+      "href", "/cabinet/catalog?brand=brand&category=direction&search=IPC",
+    );
+    await user.click(screen.getByRole("button", { name: "Камеры" }));
+    expect(screen.getByRole("link", { name: "Все · Камеры" })).toHaveAttribute(
+      "href", "/cabinet/catalog?brand=brand&category=category&search=IPC",
+    );
+  });
+
   it("toggles the category menu from its trigger", async () => {
     const user = userEvent.setup();
     render(<CategoryMegaMenu categories={categories} />);

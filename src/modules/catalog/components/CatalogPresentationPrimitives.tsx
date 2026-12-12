@@ -12,7 +12,7 @@ export function CatalogProductGridFrame({ children, className = "", layout = "de
 }
 
 export function CatalogToolbarFrame({ children }: { children: ReactNode }) {
-  return <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-[auto_minmax(0,1fr)] xl:grid-cols-[auto_minmax(16rem,1fr)_auto_auto] xl:items-center">{children}</div>;
+  return <div className="grid min-w-0 grid-cols-1 gap-2 max-sm:has-[[data-partner-search]]:grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-3 xl:grid-cols-[auto_minmax(16rem,1fr)_auto_auto] xl:items-center">{children}</div>;
 }
 
 export function CatalogResultsHeader({ action, countLabel, eyebrow, eyebrowTone = "default", title }: { action?: ReactNode; countLabel?: string; eyebrow?: string; eyebrowTone?: "default" | "retail"; title: string }) {

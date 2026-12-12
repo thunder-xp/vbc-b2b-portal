@@ -122,6 +122,20 @@ describe("mobile quick product commerce", () => {
     expect(arrow).toHaveFocus();
   });
 
+  it("cancels an obsolete request as soon as the user changes the identifier", async () => {
+    const search = vi.fn().mockReturnValueOnce(new Promise(() => {}));
+    vi.stubGlobal("fetch", search);
+    render(<MobileQuickProductCommerce canSelectProducts locale="ru" />);
+    const input = screen.getByRole("searchbox");
+    fireEvent.change(input, { target: { value: "400540" } });
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    const signal = search.mock.calls[0][1].signal;
+    expect(signal.aborted).toBe(false);
+    fireEvent.change(input, { target: { value: "400545" } });
+    expect(signal.aborted).toBe(true);
+    expect(search).toHaveBeenCalledOnce();
+  });
+
   it("ignores an obsolete response after a newer search wins", async () => {
     let resolveFirst!: (value: unknown) => void;
     const first = new Promise((resolve) => { resolveFirst = resolve; });

@@ -14,6 +14,7 @@ import {
 import { listCatalogCategoriesAction } from "@/src/modules/catalog/actions/list-categories.action";
 import { listCatalogProductsAction } from "@/src/modules/catalog/actions/list-products.action";
 import { CatalogBreadcrumb } from "@/src/modules/catalog/components/CatalogBreadcrumb";
+import { RESTRICTED_PRODUCT_CARD_CAPABILITIES } from "@/src/modules/catalog/components/product-card.model";
 import { CatalogSearch } from "@/src/modules/catalog/components/CatalogSearch";
 import { CatalogSortControl } from "@/src/modules/catalog/components/CatalogSortControl";
 import { CatalogToolbarFrame } from "@/src/modules/catalog/components/CatalogPresentationPrimitives";
@@ -84,19 +85,32 @@ async function renderCatalogPage({ searchParams }: CatalogPageProps) {
     period: routeState.period,
     search: routeState.search,
   });
+  const categories = categoriesResult.data.map(({ id, name, parentId }) => ({ id, name, parentId }));
+  const categoryContext = {
+    search: routeState.search, brandId: routeState.brandId, availability: routeState.availability,
+    explicitAll: routeState.explicitAll, sort: routeState.sort,
+    attributeFilters: routeState.attributeFilters, collection: routeState.collection,
+    merchandisingLabel: routeState.merchandisingLabel, period: routeState.period,
+  };
+  const workspacePromise = measurePerformanceStage("catalog", "commercial_context", getPartnerWorkspaceContextAction);
   const resultsPerformanceMeasurement = deferRoutePerformance();
+  const searchStarted = performance.now();
 
-  return <div className="space-y-6">
+  return <div className="min-w-0 space-y-3 sm:space-y-6">
     <CatalogToolbarFrame>
-      <CategoryMegaMenu categories={categoriesResult.data.map(({ id, name, parentId }) => ({ id, name, parentId }))} collection={routeState.collection} merchandisingLabel={routeState.merchandisingLabel} period={routeState.period} sort={routeState.sort} />
-      <CatalogSearch categoryId={routeState.categoryId} categoryIds={selectedTopCategoryIds} categorySet={routeState.categorySet} collection={routeState.collection} explicitAll={routeState.explicitAll} initialSearch={routeState.search} merchandisingLabel={routeState.merchandisingLabel} period={routeState.period} sort={routeState.sort} />
+      <CategoryMegaMenu categories={categories} context={categoryContext} collection={routeState.collection} merchandisingLabel={routeState.merchandisingLabel} period={routeState.period} sort={routeState.sort} />
+      <div className="order-first col-span-2 min-w-0 sm:order-none sm:col-span-1" data-partner-search>
+        <Suspense fallback={<div aria-label={copy.loading} className="h-11 animate-pulse rounded-md bg-zinc-100" />}>
+          <CatalogSearchWithWorkspace workspacePromise={workspacePromise} categories={categories} hiddenFields={sortHiddenFields} categoryId={routeState.categoryId} categoryIds={selectedTopCategoryIds} categorySet={routeState.categorySet} collection={routeState.collection} explicitAll={routeState.explicitAll} initialSearch={routeState.search} merchandisingLabel={routeState.merchandisingLabel} period={routeState.period} sort={routeState.sort} />
+        </Suspense>
+      </div>
       {routeState.mode === "discovery" ? <CatalogSortControl hiddenFields={sortHiddenFields} locale={locale} sort={routeState.sort} /> : null}
       <CatalogModeLink curated={routeState.mode === "curated"} labels={{ allCatalog: copy.allCatalog, showcase: copy.showcase }} />
     </CatalogToolbarFrame>
-    {routeState.mode === "discovery" ? <CatalogBreadcrumb categories={categoriesResult.data} locale={locale} selectedId={routeState.categoryId} /> : null}
+    {routeState.mode === "discovery" ? <CatalogBreadcrumb context={categoryContext} categories={categoriesResult.data} locale={locale} selectedId={routeState.categoryId} /> : null}
     <Suspense fallback={<CatalogResultsFallback ariaLabel={copy.loading} curated={routeState.mode === "curated"} />}>
       {routeState.mode === "curated"
-        ? <CuratedCatalogResults locale={locale} merchandisingPromise={listCatalogMerchandisingSectionsAction({ popular: resolveRollingPeriod(routeState.popularPeriodState), new: resolveRollingPeriod(routeState.newPeriodState), hot: resolveRollingPeriod(routeState.hotPeriodState) })} performanceMeasurement={resultsPerformanceMeasurement} periods={{ popular: routeState.popularPeriodState ?? null, new: routeState.newPeriodState ?? null, hot: routeState.hotPeriodState ?? null }} workspacePromise={measurePerformanceStage("catalog", "commercial_context", getPartnerWorkspaceContextAction)} />
+        ? <CuratedCatalogResults locale={locale} merchandisingPromise={listCatalogMerchandisingSectionsAction({ popular: resolveRollingPeriod(routeState.popularPeriodState), new: resolveRollingPeriod(routeState.newPeriodState), hot: resolveRollingPeriod(routeState.hotPeriodState) })} performanceMeasurement={resultsPerformanceMeasurement} periods={{ popular: routeState.popularPeriodState ?? null, new: routeState.newPeriodState ?? null, hot: routeState.hotPeriodState ?? null }} workspacePromise={workspacePromise} />
         : <CatalogResults
             attributeFilters={routeState.attributeFilters}
             availability={routeState.availability}
@@ -127,19 +141,26 @@ async function renderCatalogPage({ searchParams }: CatalogPageProps) {
               period: routeState.period,
               search: routeState.search,
               sort: routeState.sort,
-            })}
+            }).then((result) => ({ ...result, latencyMs: Math.round(performance.now() - searchStarted) }))}
             search={routeState.search}
             sort={routeState.sort}
-            workspacePromise={measurePerformanceStage("catalog", "commercial_context", getPartnerWorkspaceContextAction)}
+            workspacePromise={workspacePromise}
           />}
     </Suspense>
   </div>;
 }
 
+async function CatalogSearchWithWorkspace({ workspacePromise, ...props }: React.ComponentProps<typeof CatalogSearch> & {
+  workspacePromise: ReturnType<typeof getPartnerWorkspaceContextAction>;
+}) {
+  const workspace = await workspacePromise;
+  return <CatalogSearch {...props} capabilities={workspace.success ? workspace.data.capabilities.productCard : RESTRICTED_PRODUCT_CARD_CAPABILITIES} />;
+}
+
 function CatalogModeLink({ curated, labels }: { curated: boolean; labels: { allCatalog: string; showcase: string } }) {
   const Icon = curated ? catalogNavigationIcons.catalog : catalogNavigationIcons.showcase;
   return <Link
-    className="inline-flex h-11 shrink-0 items-center gap-2 rounded-md border border-zinc-300 bg-white px-4 text-sm font-semibold text-zinc-900 hover:border-emerald-600 hover:text-emerald-800"
+    className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-zinc-300 bg-white px-2 sm:px-4 text-sm font-semibold text-zinc-900 hover:border-emerald-600 hover:text-emerald-800"
     href={curated ? "/cabinet/catalog?view=all" : "/cabinet/catalog"}
     prefetch={false}
   >
@@ -153,6 +174,6 @@ function CatalogResultsFallback({ ariaLabel, curated }: { ariaLabel: string; cur
     <div className="h-16 animate-pulse border-b border-zinc-200 bg-zinc-100" />
     {curated
       ? <div className="grid min-h-[300px] grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{Array.from({ length: 5 }, (_, index) => <div className="h-[300px] animate-pulse rounded-md bg-zinc-100" key={index} />)}</div>
-      : <div className="grid gap-6 lg:grid-cols-[260px_1fr]"><div className="h-80 animate-pulse rounded-lg bg-zinc-100" /><div className="grid min-h-[620px] grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{Array.from({ length: 10 }, (_, index) => <div className="h-[300px] animate-pulse rounded-md bg-zinc-100" key={index} />)}</div></div>}
+      : <div className="grid min-w-0 gap-3 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-6"><div className="h-11 lg:h-80 animate-pulse rounded-lg bg-zinc-100" /><div className="grid min-h-[620px] grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{Array.from({ length: 10 }, (_, index) => <div className="h-[300px] animate-pulse rounded-md bg-zinc-100" key={index} />)}</div></div>}
   </div>;
 }
