@@ -55,6 +55,15 @@ export type SalesOrderHistoryExistenceResult = {
 };
 
 export interface OrderProvider {
+  resolveSalesOrderVat?(input: {
+    productRefs: string[];
+    priceTypeRefs: string[];
+    contractRef: string;
+    organizationRef: string;
+  }): Promise<{
+    vatIncluded: boolean;
+    rates: ReadonlyMap<string, { rateRef: string; ratePercent: number }>;
+  }>;
   exportSalesOrder(order: SalesOrderDTO): Promise<SalesOrderExportResultDTO>;
   findExportedSalesOrders(order: SalesOrderDTO): Promise<SalesOrderExportResultDTO[]>;
   fetchSalesOrders(

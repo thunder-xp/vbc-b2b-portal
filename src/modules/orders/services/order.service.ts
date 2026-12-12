@@ -9,6 +9,7 @@ import type { OrderProvider, PartnerProvider } from "../../integration/contracts
 import type { ExternalReferenceDTO, SalesOrderDTO } from "../../integration/dto";
 import { IntegrationProviderUnavailableError, IntegrationTimeoutError } from "../../integration/errors";
 import { isStale } from "../../integration/freshness";
+import { includedLineVat } from "../../integration/mapping/sales-order-vat";
 import type { PricingInventoryService } from "../../pricing-inventory/services";
 import type {
   CheckoutConfigurationRepository,
@@ -98,7 +99,6 @@ export interface CommercialRateCheckoutGuardPort {
 const ORDERS_PERMISSION = "orders.manage";
 const ZERO_CHARACTERISTIC_REF = "00000000-0000-0000-0000-000000000000";
 const DEFAULT_UNIT_REF = "a4f770f7-5a4e-435f-a55f-28cb995d36c9";
-const DEFAULT_VAT_RATE_REF = "acf7b292-1a78-11e5-8b0f-00155d010501";
 const REST_AUTHOR_REF = "272a1ac4-0194-11eb-8975-000c29cf9dd4";
 const ORDER_STATE_REF = "acf7b2a1-1a78-11e5-8b0f-00155d010501";
 const SALES_STRUCTURAL_UNIT_REF = "6d5affb3-94b3-4377-a8c2-8d07f0450d95";
@@ -639,7 +639,7 @@ export class DefaultPartnerOrderService implements PartnerOrderService {
     });
 
     const viewsById = new Map(commercialViews.map((item) => [item.cartItemId ?? item.productId, item]));
-    const snapshots: OrderItemSnapshotInput[] = cartItems.map((item) => {
+    const pricedLines: Omit<OrderItemSnapshotInput, "externalVatRateRef">[] = cartItems.map((item) => {
       const identity = identitiesById.get(item.productId);
       const view = viewsById.get(item.id) ?? viewsById.get(item.productId);
       const sourcePrice = view?.partnerPrice;
@@ -747,7 +747,7 @@ export class DefaultPartnerOrderService implements PartnerOrderService {
       return {
         cartItemId: item.id, productId: item.productId, externalProductRef: trimmedExternal1cId,
         externalCharacteristicRef: ZERO_CHARACTERISTIC_REF, externalUnitRef: DEFAULT_UNIT_REF,
-        externalVatRateRef: DEFAULT_VAT_RATE_REF, productName: identity.name, sku: identity.sku,
+        productName: identity.name, sku: identity.sku,
         quantity: item.quantity, partnerUnitPrice: price.amount, currencyCode: "MDL",
         lineTotal,
         sourceUnitPrice: evidence.sourceAmount,
@@ -775,14 +775,49 @@ export class DefaultPartnerOrderService implements PartnerOrderService {
       stage: "product_reference_resolution_completed",
       cartId: cart.id,
       submissionKey,
-      resolvedProductCount: snapshots.length,
+      resolvedProductCount: pricedLines.length,
       deployedCommitSha: deployedCommitSha(),
     });
-    const currencyCodes = [...new Set(snapshots.map((item) => item.currencyCode))];
+    const currencyCodes = [...new Set(pricedLines.map((item) => item.currencyCode))];
     if (currencyCodes.length !== 1 || currencyCodes[0] !== "MDL") {
       throw new RecoverableOrderSubmissionError("Cart prices are not available in MDL.");
     }
-    const exportSnapshots = snapshots;
+    // Resolve all tax evidence before acquiring the cart or attempting an ERP write.
+    let snapshots: TaxedOrderItem[];
+    try {
+      const priceTypes = new Set([checkoutPriceTypeRef]);
+      for (const { effectivePriceEvidence } of pricedLines) {
+        if (effectivePriceEvidence?.priceSource === "CAMPAIGN_PROMO") {
+          priceTypes.add(effectivePriceEvidence.priceTypeRef.toLowerCase());
+        }
+      }
+      const basis = await this.orderProvider.resolveSalesOrderVat?.({
+        productRefs: [...new Set(pricedLines.map((line) => line.externalProductRef.toLowerCase()))],
+        priceTypeRefs: [...priceTypes],
+        contractRef: resolvedCheckout.contract.contractRef,
+        organizationRef: resolvedCheckout.contract.organizationRef!,
+      });
+      if (basis?.vatIncluded !== true) throw new Error("Unverified VAT inclusion.");
+      snapshots = pricedLines.map((line) => {
+        const rate = basis.rates.get(line.externalProductRef.toLowerCase());
+        if (!rate || !isOneCGuid(rate.rateRef)) throw new Error("Unverified VAT reference.");
+        return {
+          ...line,
+          externalVatRateRef: rate.rateRef.trim().toLowerCase(),
+          vatRatePercent: rate.ratePercent,
+          vatAmount: includedLineVat(line.lineTotal, rate.ratePercent),
+        };
+      });
+    } catch (error) {
+      failOrderSubmission(
+        "order_vat_resolution",
+        new RecoverableOrderSubmissionError(
+          "1C order VAT could not be verified.",
+          error instanceof IntegrationTimeoutError ? "ORDER_1C_TIMEOUT" : "ORDER_PAYLOAD_VALIDATION_FAILED",
+        ),
+        { cartId: cart.id, companyId: company.id, submissionKey, causeType: error instanceof Error ? error.name : "unknown" },
+      );
+    }
     const exportCurrencyCode = "MDL";
     console.info({
       event: "partner_order_submission_diagnostic",
@@ -802,7 +837,7 @@ export class DefaultPartnerOrderService implements PartnerOrderService {
       contractRef: resolvedCheckout.contract.contractRef, priceTypeRef: checkoutPriceTypeRef,
       organizationReference: ref(resolvedCheckout.contract.organizationRef!, "organization"),
       documentCurrencyRef: checkoutSettlementCurrencyRef,
-      currencyCode: exportCurrencyCode, snapshots: exportSnapshots,
+      currencyCode: exportCurrencyCode, snapshots,
       paymentMethod: resolvedCheckout.paymentMethod,
       paymentDate: resolvedCheckout.paymentDate,
       fulfillmentMethod: resolvedCheckout.fulfillmentMethod,
@@ -1143,10 +1178,12 @@ function mapOrderPreparationRepositoryError(error: unknown): RecoverableOrderSub
   return null;
 }
 
+type TaxedOrderItem = OrderItemSnapshotInput & { vatRatePercent: number; vatAmount: number };
+
 function buildSalesOrder(input: {
   submissionKey: string; deliveryDate: string; companyRef: string; contractRef: string; priceTypeRef: string;
   organizationReference: ExternalReferenceDTO; documentCurrencyRef: string; currencyCode: string;
-  snapshots: OrderItemSnapshotInput[];
+  snapshots: TaxedOrderItem[];
   paymentMethod: CheckoutPaymentMethod; paymentDate: string; fulfillmentMethod: CheckoutFulfillmentMethod;
   carrierReference: ExternalReferenceDTO | null;
 }): SalesOrderDTO {
@@ -1170,11 +1207,14 @@ function buildSalesOrder(input: {
     fulfillmentMethod: input.fulfillmentMethod,
     carrierReference: input.carrierReference,
     documentTotal: sumMoney(input.snapshots.map((item) => item.lineTotal)),
+    vatIncluded: true,
+    vatAmount: sumMoney(input.snapshots.map((item) => item.vatAmount)),
     items: input.snapshots.map((item) => ({
       productReference: ref(item.externalProductRef, "catalog-product"), sku: item.sku, name: item.productName,
       quantity: item.quantity, unitCode: null, price: { amount: item.partnerUnitPrice, currency: item.currencyCode },
       characteristicReference: ref(item.externalCharacteristicRef, "product-characteristic"),
       unitReference: ref(item.externalUnitRef, "unit"), vatRateReference: ref(item.externalVatRateRef, "vat-rate"), lineTotal: item.lineTotal,
+      vatRatePercent: item.vatRatePercent, vatAmount: item.vatAmount,
     })),
     comment: `Заказ создан через Novotech Partner Platform. Идентификатор: ${input.submissionKey}`,
     metadata: null,

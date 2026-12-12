@@ -14,6 +14,9 @@ export type SalesOrderItemDTO = {
   characteristicReference: ExternalReferenceDTO;
   unitReference: ExternalReferenceDTO;
   vatRateReference: ExternalReferenceDTO;
+  /** Optional only for reading historical snapshots. New exports require both. */
+  vatRatePercent?: number;
+  vatAmount?: number;
   lineTotal: number;
 };
 
@@ -37,6 +40,8 @@ export type SalesOrderDTO = {
   fulfillmentMethod?: "pickup" | "delivery";
   carrierReference?: ExternalReferenceDTO | null;
   documentTotal: number;
+  vatIncluded?: boolean;
+  vatAmount?: number;
   items: SalesOrderItemDTO[];
   comment: string | null;
   metadata: IntegrationMetadataDTO | null;
