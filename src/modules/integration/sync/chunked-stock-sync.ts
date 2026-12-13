@@ -28,6 +28,7 @@ export type StockSyncStage = "warehouse_scan" | "physical_scan" | "reserved_scan
 export type StockSyncState = {
   status: StockSyncStatus;
   activeSyncId: string | null;
+  activeChunkToken?: string | null;
   lastFailedSyncId: string | null;
   snapshotTime: string | null;
   currentStage: StockSyncStage | null;
@@ -133,7 +134,7 @@ export interface StockSyncStore {
   listSupplierOrderRefs(syncId: string, offset: number, limit: number): Promise<string[]>;
   stageSupplierDocuments(syncId: string, rows: SupplierOrderDocumentRow[]): Promise<void>;
   checkpoint(syncId: string, input: CheckpointInput): Promise<void>;
-  publish(syncId: string): Promise<void>;
+  publish(syncId: string, token: string): Promise<void>;
   fail(syncId: string, stage: StockSyncStage, page: number, error: unknown, retryable: boolean): Promise<void>;
   failLaunch(syncId: string, message: string): Promise<void>;
 }
@@ -187,16 +188,17 @@ export class ChunkedStockSyncService {
       while (pages < MAX_PAGES && this.now() - started < BUDGET_MS) {
         state = await this.store.getState();
         const stage = state.currentStage;
-        if (!stage || stage === "completed" || stage === "stock_publication") break;
+        if (state.activeSyncId !== syncId || !stage || stage === "completed") break;
+        if (stage === "stock_publication") {
+          if (!state.scanComplete) throw new Error("Incomplete stock publication checkpoint");
+          return await this.publishCheckpoint(syncId, token, pages);
+        }
         if (stage === "supplier_order_documents") {
           const fetched = await this.fetchWithRetry(syncId, stage, () => this.supplierProvider.fetchSupplierOrderSnapshot(), (documents) => documents.length);
           await this.store.stageSupplierDocuments(syncId, fetched.value);
           pages += 1;
           await this.store.checkpoint(syncId, { stage: "stock_publication", nextSkip: 0, received: fetched.value.length, normalized: fetched.value.length, sourceStaged: fetched.value.length, kind: "supplier_documents", complete: true });
-          await this.store.publish(syncId);
-          const completedState = await this.store.getState();
-          const projection = await this.completeOrchestration(syncId, completedState);
-          return { state: completedState, pages, projection };
+          return await this.publishCheckpoint(syncId, token, pages);
         }
         if (stage === "supplier_arrival_balance") {
           const fetched = await this.fetchWithRetry(syncId, stage, () => this.supplierProvider.fetchSupplierBalances(state.snapshotTime!), (page) => page.received);
@@ -244,17 +246,27 @@ export class ChunkedStockSyncService {
         pages += 1;
       }
       await this.store.release(syncId, token);
-      return { state: await this.store.getState(), pages };
+      const next = await this.store.getState();
+      return { state: next, pages, needsContinuation: pages > 0 && next.activeSyncId === syncId && next.status === "running" };
     } catch (error) {
       const current = await this.store.getState();
+      if (current.activeSyncId !== syncId || (current.activeChunkToken && current.activeChunkToken !== token)) return { state: current, pages };
       const stage = current.currentStage ?? "physical_scan";
-      const retryable = isRetryableSourceError(error);
+      const retryable = isRetryableSourceError(error) || (stage === "stock_publication" &&
+        isRecord(error) && /^(08|40001|40P01|55P03|57014|PGRST00)/.test(String(error.code)));
       console.error({ event: "stock_sync_chunk_failed", syncId, stage, errorType: error instanceof Error ? error.name : typeof error, errorCode: technicalErrorCode(error, stage), statusCode: getOneCSafeDiagnostic(error)?.statusCode ?? null, requestKind: operationIdentity(stage).requestKind, resourceName: operationIdentity(stage).resourceName, retryable });
       await this.store.fail(syncId, stage, current.pagesProcessed + 1, error, retryable);
       const failedState = await this.store.getState();
       if (!failedState.lastFailureRetryable) await this.orchestrator?.failSourceSync(syncId, "stock", failedState.technicalErrorCode ?? "STOCK_SYNC_FAILURE");
       return { state: failedState, pages, projection: null };
     }
+  }
+
+  private async publishCheckpoint(syncId: string, token: string, pages: number) {
+    await this.store.publish(syncId, token);
+    const state = await this.store.getState();
+    const projection = await this.completeOrchestration(syncId, state);
+    return { state, pages, projection, needsContinuation: false };
   }
 
   private async fetchWithRetry<T>(syncId: string, stage: StockSyncStage, fetcher: () => Promise<T>, rows: (value: T) => number): Promise<{ value: T; retryCount: number }> {
@@ -386,12 +398,12 @@ export class SupabaseStockSyncStore implements StockSyncStore {
     const { error } = await createAdminClient().from("stock_sync_state").update(payload).eq("id", "exact_stock").eq("active_sync_id", id);
     if (error) throw dbError(error);
   }
-  async publish(id: string) {
+  async publish(id: string, token: string) {
     const client = createAdminClient();
     const { error: prepareError } = await client.rpc("prepare_exact_stock_publication", { p_sync_id: id });
     if (prepareError) throw dbError(prepareError);
     const started = performance.now();
-    const { error } = await client.rpc("publish_exact_stock_snapshot", { p_sync_id: id });
+    const { error } = await client.rpc("publish_commercial_sync_chunk", { p_domain: "stock", p_sync_id: id, p_token: token });
     const applicationMs = Math.max(0, Math.round(performance.now() - started));
     if (error) throw dbError(error, { applicationMs });
     const { error: metricError } = await client.from("stock_sync_state").update({ publication_application_ms: applicationMs }).eq("id", "exact_stock").eq("last_completed_sync_id", id);
@@ -447,7 +459,7 @@ function errorCategory(stage: StockSyncStage) { return stage === "stock_publicat
 function dbError(error: unknown, diagnostic?: Record<string, unknown>) { const code = isRecord(error) && typeof error.code === "string" ? error.code : undefined; return Object.assign(new Error("Stock persistence failed."), { code, diagnostic }); }
 function mapState(row: Record<string, unknown>): StockSyncState {
   return {
-    status: row.status as StockSyncStatus, activeSyncId: stringOrNull(row.active_sync_id), lastFailedSyncId: stringOrNull(row.last_failed_sync_id), snapshotTime: stringOrNull(row.snapshot_time), currentStage: row.current_stage as StockSyncStage | null, nextSkip: numberValue(row.next_skip), pageSize: numberValue(row.page_size), pagesProcessed: numberValue(row.pages_processed), sourceRequestCount: numberValue(row.source_request_count), successfulSourceCalls: numberValue(row.successful_source_calls), sourceNormalizedRows: numberValue(row.source_normalized_rows), stockSourceStagedRows: numberValue(row.stock_source_staged_rows), incomingSourceStagedRows: numberValue(row.incoming_source_staged_rows), arrivalsSourceStagedRows: numberValue(row.arrivals_source_staged_rows), retryCount: numberValue(row.retry_count), recoveryAttemptCount: numberValue(row.recovery_attempt_count), lastFailureRetryable: row.last_failure_retryable === true, nextRecoveryAttemptAt: stringOrNull(row.next_recovery_attempt_at), lastSuccessfulSourcePhase: stringOrNull(row.last_successful_source_phase), technicalErrorCode: stringOrNull(row.technical_error_code), failedRequestKind: stringOrNull(row.failed_request_kind), failedResourceName: stringOrNull(row.failed_resource_name), failedHttpStatus: nullableNumber(row.failed_http_status), lastSchedulerSeenAt: stringOrNull(row.last_scheduler_seen_at), expectedNextRunAt: stringOrNull(row.expected_next_run_at), physicalStockLastSourceSuccessAt: stringOrNull(row.physical_stock_last_source_success_at), physicalStockLastPublicationAt: stringOrNull(row.physical_stock_last_publication_at), arrivalsLastSourceSuccessAt: stringOrNull(row.arrivals_last_source_success_at), arrivalsLastPublicationAt: stringOrNull(row.arrivals_last_publication_at),
+    status: row.status as StockSyncStatus, activeSyncId: stringOrNull(row.active_sync_id), activeChunkToken: stringOrNull(row.active_chunk_token), lastFailedSyncId: stringOrNull(row.last_failed_sync_id), snapshotTime: stringOrNull(row.snapshot_time), currentStage: row.current_stage as StockSyncStage | null, nextSkip: numberValue(row.next_skip), pageSize: numberValue(row.page_size), pagesProcessed: numberValue(row.pages_processed), sourceRequestCount: numberValue(row.source_request_count), successfulSourceCalls: numberValue(row.successful_source_calls), sourceNormalizedRows: numberValue(row.source_normalized_rows), stockSourceStagedRows: numberValue(row.stock_source_staged_rows), incomingSourceStagedRows: numberValue(row.incoming_source_staged_rows), arrivalsSourceStagedRows: numberValue(row.arrivals_source_staged_rows), retryCount: numberValue(row.retry_count), recoveryAttemptCount: numberValue(row.recovery_attempt_count), lastFailureRetryable: row.last_failure_retryable === true, nextRecoveryAttemptAt: stringOrNull(row.next_recovery_attempt_at), lastSuccessfulSourcePhase: stringOrNull(row.last_successful_source_phase), technicalErrorCode: stringOrNull(row.technical_error_code), failedRequestKind: stringOrNull(row.failed_request_kind), failedResourceName: stringOrNull(row.failed_resource_name), failedHttpStatus: nullableNumber(row.failed_http_status), lastSchedulerSeenAt: stringOrNull(row.last_scheduler_seen_at), expectedNextRunAt: stringOrNull(row.expected_next_run_at), physicalStockLastSourceSuccessAt: stringOrNull(row.physical_stock_last_source_success_at), physicalStockLastPublicationAt: stringOrNull(row.physical_stock_last_publication_at), arrivalsLastSourceSuccessAt: stringOrNull(row.arrivals_last_source_success_at), arrivalsLastPublicationAt: stringOrNull(row.arrivals_last_publication_at),
     physicalRows: numberValue(row.physical_rows), reservedRows: numberValue(row.reserved_rows), incomingRows: numberValue(row.incoming_rows), warehousesLoaded: numberValue(row.warehouses_loaded), supplierBalanceRows: numberValue(row.supplier_balance_rows), supplierBalanceGroups: numberValue(row.supplier_balance_groups), supplierPositiveGroups: numberValue(row.supplier_positive_groups), supplierNonpositiveExcluded: numberValue(row.supplier_nonpositive_excluded), supplierOrdersRequested: numberValue(row.supplier_orders_requested), productsMatched: numberValue(row.products_matched), productsUnmatched: numberValue(row.products_unmatched), rowsPublished: numberValue(row.rows_published), rowsDeactivated: numberValue(row.rows_deactivated), stockStagedRows: numberValue(row.stock_staged_rows), arrivalsStagedRows: numberValue(row.arrivals_staged_rows), stockDeltaUnchanged: numberValue(row.stock_delta_unchanged), stockDeltaInserted: numberValue(row.stock_delta_inserted), stockDeltaUpdated: numberValue(row.stock_delta_updated), stockDeltaRemoved: numberValue(row.stock_delta_removed), arrivalsDeltaUnchanged: numberValue(row.arrivals_delta_unchanged), arrivalsDeltaInserted: numberValue(row.arrivals_delta_inserted), arrivalsDeltaUpdated: numberValue(row.arrivals_delta_updated), arrivalsDeltaRemoved: numberValue(row.arrivals_delta_removed), publicationDbMs: nullableNumber(row.publication_db_ms), publicationApplicationMs: nullableNumber(row.publication_application_ms), publicationTimeoutBudgetMs: numberValue(row.publication_timeout_budget_ms), publicationHeadroomPercent: nullableNumber(row.publication_headroom_percent), publicationLockWaitMs: nullableNumber(row.publication_lock_wait_ms), publicationTriggerRows: numberValue(row.publication_trigger_rows), scanComplete: row.scan_complete === true, startedAt: stringOrNull(row.started_at), lastSuccessfulSyncAt: stringOrNull(row.last_successful_sync_at), errorCategory: stringOrNull(row.error_category), failedStage: stringOrNull(row.failed_stage), safeError: stringOrNull(row.safe_error), failedPage: nullableNumber(row.failed_page), updatedAt: String(row.updated_at),
   };
 }

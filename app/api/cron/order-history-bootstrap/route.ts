@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server";
 
+import { signalCommercialSync } from "@/src/modules/integration/sync/commercial-sync-tick";
 import { authorizeCronRequest } from "@/src/lib/cron-auth";
 import { createOrderHistoryBootstrapService } from "@/src/modules/orders/actions/service-factory";
 import { createMerchandisingService } from "@/src/modules/merchandising/actions/service-factory";
@@ -11,6 +12,7 @@ export async function GET(request: Request) {
   if (!(await authorizeCronRequest(request)).authorized) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  after(signalCommercialSync(true));
   const requestId = crypto.randomUUID();
   after(async () => {
     try {

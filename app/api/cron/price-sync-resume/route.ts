@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
 import { authorizeCronRequest } from "@/src/lib/cron-auth";
 import { getOneCEnv } from "@/src/lib/env";
@@ -20,6 +20,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  if (request.headers.get("x-sync-signal") === "checkpoint") {
+    after(async () => { await resume(request); });
+    return NextResponse.json({ accepted: true }, { status: 202 });
+  }
+  return resume(request);
+}
+
+async function resume(request: Request) {
   const service = createChunkedPriceSyncService(getOneCEnv());
   const heartbeat = await service.heartbeat();
   let state = await service.getState();
@@ -57,7 +65,7 @@ export async function GET(request: Request) {
   });
   const result = await service.continue(state.activeSyncId);
 
-  if (result.needsContinuation) {
+  if (result.needsContinuation && result.pagesProcessedThisInvocation > 0 && result.state.activeSyncId === state.activeSyncId) {
     try {
       await launchPriceSync(state.activeSyncId, new URL(request.url).origin);
     } catch {
@@ -70,7 +78,7 @@ export async function GET(request: Request) {
     }
   }
 
-  if (result.state.status === "succeeded") {
+  if (result.state.status === "succeeded" && "projection" in result) {
     const stock = createChunkedStockSyncService(getOneCEnv());
     const start = await stock.start(result.projection?.trigger ?? "scheduled");
     if (start.started && start.state.activeSyncId) {

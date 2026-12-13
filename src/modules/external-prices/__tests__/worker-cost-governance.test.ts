@@ -12,11 +12,11 @@ describe("external-price worker cost governance", () => {
     expect(source("src/modules/external-prices/import-worker.ts")).toContain('result.status !== "idle"');
   });
 
-  it("does not alter price, stock, warranty, or recovery schedules", () => {
+  it("keeps independent quarter-hour commercial recovery and existing warranty schedules", () => {
     const schedule = JSON.parse(source("vercel.json")) as { crons: Array<{ path: string; schedule: string }> };
     const byPath = new Map(schedule.crons.map((cron) => [cron.path, cron.schedule]));
-    expect(byPath.get("/api/cron/price-sync-resume")).toBe("* * * * *");
-    expect(byPath.get("/api/cron/stock-sync-resume")).toBe("* * * * *");
+    expect(byPath.get("/api/cron/price-sync-resume")).toBe("*/15 * * * *");
+    expect(byPath.get("/api/cron/stock-sync-resume")).toBe("*/15 * * * *");
     expect(byPath.get("/api/cron/warranty-serials")).toBe("*/2 * * * *");
     expect(byPath.get("/api/cron/order-reconciliation")).toBe("*/2 * * * *");
   });

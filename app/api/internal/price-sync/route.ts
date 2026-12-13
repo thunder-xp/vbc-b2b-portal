@@ -34,7 +34,7 @@ export async function POST(request: Request) {
       needsContinuation: result.needsContinuation,
       durationMs: Date.now() - startedAt,
     });
-    if (!result.needsContinuation) return;
+    if (!result.needsContinuation || !result.pagesProcessedThisInvocation || result.state.activeSyncId !== parsed.data.syncId) return;
     if (parsed.data.continuationHopsRemaining === 0) {
       console.info({
         event: "price_sync_immediate_continuation_deferred",

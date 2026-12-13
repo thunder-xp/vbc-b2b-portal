@@ -22,21 +22,30 @@ describe("commercial synchronization schedule", () => {
     }
   });
 
-  it("runs rates before prices before stock and avoids simultaneous starts", () => {
-    const starts = Object.values(COMMERCIAL_SYNC_SCHEDULES).map((job) => utcMinute(job.cron));
+  it("keeps a rate refresh before prices and separates daily price, stock and catalog starts", () => {
+    const { rates, prices, stockAndArrivals, catalog } = COMMERCIAL_SYNC_SCHEDULES;
+    expect(rates.cron).toBe("*/5 * * * *");
+    const starts = [prices, stockAndArrivals, catalog].map(job => utcMinute(job.cron));
+    expect(starts[0]! - 5).toBeGreaterThanOrEqual(0);
+    expect((starts[0]! - 5) % 5).toBe(0);
     expect(new Set(starts).size).toBe(starts.length);
     expect(minutesBetween(starts[0]!, starts[1]!)).toBeGreaterThanOrEqual(60);
     expect(minutesBetween(starts[1]!, starts[2]!)).toBeGreaterThanOrEqual(60);
   });
 
   it("keeps resumable workers separate from daily start schedules", () => {
+    for (const [name, schedule] of [["notification-deliveries","* * * * *"], ["order-history-bootstrap","*/2 * * * *"]]) {
+      expect(configuration.crons).toContainEqual({path: "/api/cron/" + name, schedule});
+    }
+    const resume = configuration.crons.filter(job => /\/(price|stock)-sync-resume$/.test(job.path));
+    expect(resume.length * 24 * 4).toBe(192);
     expect(configuration.crons).toContainEqual({
       path: "/api/cron/price-sync-resume",
-      schedule: "* * * * *",
+      schedule: "*/15 * * * *",
     });
     expect(configuration.crons).toContainEqual({
       path: "/api/cron/stock-sync-resume",
-      schedule: "* * * * *",
+      schedule: "*/15 * * * *",
     });
   });
 });

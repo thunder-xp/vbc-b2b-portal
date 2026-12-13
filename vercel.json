@@ -12,11 +12,11 @@
     },
     {
       "path": "/api/cron/price-sync-resume",
-      "schedule": "* * * * *"
+      "schedule": "*/15 * * * *"
     },
     {
       "path": "/api/cron/stock-sync-resume",
-      "schedule": "* * * * *"
+      "schedule": "*/15 * * * *"
     },
     {
       "path": "/api/cron/commercial-rate",

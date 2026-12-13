@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
 import { authorizeCronRequest } from "@/src/lib/cron-auth";
 import { getOneCEnv } from "@/src/lib/env";
@@ -13,6 +13,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  if (request.headers.get("x-sync-signal") === "checkpoint") {
+    after(async () => { await resume(request); });
+    return NextResponse.json({ accepted: true }, { status: 202 });
+  }
+  return resume(request);
+}
+
+async function resume(request: Request) {
   const service = createChunkedStockSyncService(getOneCEnv());
   let state = await service.getState();
   let heartbeat: Awaited<ReturnType<typeof service.heartbeat>> = fallbackHeartbeat(state);
@@ -52,6 +60,13 @@ export async function GET(request: Request) {
   }
 
   const result = await service.continue(state.activeSyncId);
+  if (result.needsContinuation) {
+    try {
+      await launchStockSync(state.activeSyncId, new URL(request.url).origin);
+    } catch {
+      console.warn({ event: "stock_sync_watchdog_chain_deferred", syncId: state.activeSyncId });
+    }
+  }
   return NextResponse.json({
     resumed: result.pages > 0,
     status: result.state.status,

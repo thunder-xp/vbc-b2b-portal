@@ -28,7 +28,7 @@ describe("internal price worker route", () => {
     mocks.afterCallbacks.length = 0;
     vi.stubEnv("PRICE_SYNC_SECRET", "secret");
     mocks.getState.mockResolvedValue({ activeSyncId: syncId, status: "running", currentStage: "price_register_scan", nextSkip: 0, pagesProcessed: 0, rowsScanned: 0 });
-    mocks.continueSync.mockResolvedValue({ pagesProcessedThisInvocation: 5, needsContinuation: true, state: { status: "running", currentStage: "price_register_scan" } });
+    mocks.continueSync.mockResolvedValue({ pagesProcessedThisInvocation: 5, needsContinuation: true, state: { activeSyncId: syncId, status: "running", currentStage: "price_register_scan" } });
     mocks.launch.mockResolvedValue({ status: 202 });
   });
 
