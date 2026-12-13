@@ -16,7 +16,20 @@ const mocks = vi.hoisted(() => ({
   listFavorites: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
+const renderScope = vi.hoisted(() => new Map<unknown, Map<string, unknown>>());
+// jsdom has no RSC cache dispatcher. Model the request boundary of one deep link.
+vi.mock("react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("react")>(),
+  cache: (load: (...args: unknown[]) => unknown) => (...args: unknown[]) => {
+    const key = JSON.stringify(args);
+    const entries = renderScope.get(load) ?? new Map<string, unknown>();
+    renderScope.set(load, entries);
+    if (!entries.has(key)) entries.set(key, load(...args));
+    return entries.get(key);
+  },
+}));
+vi.mock("next/navigation", () => ({ notFound: vi.fn(), useSearchParams: () => new URLSearchParams(location.search) }));
+vi.mock("@/src/modules/catalog/actions", () => ({ getProductMerchandisingLabelsAction: async () => ({success:true, data:[]}) }));
 vi.mock("next/link", () => ({ default: ({ children, href, ...props }: { children: React.ReactNode; href: string }) => <a href={href} {...props}>{children}</a> }));
 vi.mock("@/src/modules/catalog/actions/product-page.action", () => ({
   getCatalogProductRouteIdentityAction: mocks.getIdentity,
@@ -57,11 +70,20 @@ vi.mock("@/src/modules/competitive-intelligence", () => ({ PartnerProductCompeti
 vi.mock("@/src/modules/competitive-intelligence/components", () => ({ ProductCompetitiveIntelligence: () => <div>Own competitive observations</div> }));
 vi.mock("@/src/modules/competitive-intelligence/retail-pricing.service", () => ({ CompetitorRetailPricingService: class { getProductPricing = mocks.getCompetitorPricing; } }));
 
-import ProductDetailPage from "../page";
+import ProductTabPage from "../page";
+import ProductLayout from "../layout";
+
+async function ProductDetailPage(props: Parameters<typeof ProductTabPage>[0]) {
+  const tab = (await props.searchParams)?.tab;
+  history.replaceState(null, "", "/?tab=" + (tab || "overview"));
+  const children = await ProductTabPage(props);
+  return ProductLayout({ params: props.params, children });
+}
 
 describe("product detail page data loading", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    renderScope.clear();
     mocks.getIdentity.mockResolvedValue({ success: true, data: { id: "product-1", slug: "ip-camera" } });
     mocks.getProduct.mockResolvedValue({ success: true, data: product });
     mocks.getCommercial.mockResolvedValue({ success: true, data: [commercialView] });
@@ -75,6 +97,19 @@ describe("product detail page data loading", () => {
     mocks.getCoBuy.mockResolvedValue({ success: true, data: [] });
     mocks.getKnowledge.mockResolvedValue({ success: true, data: [] });
   });
+
+  it.each(["overview", "description", "characteristics", "datasheet", "pricing", "analytics", "analogs", "related"])(
+    "keeps one authorized purchase rail and one co-buy read on %s",
+    async (tab) => {
+      render(await ProductDetailPage({ params: Promise.resolve({ slug: "ip-camera" }), searchParams: Promise.resolve({ tab }) }));
+      expect(screen.getAllByRole("button", { name: "В корзину" })).toHaveLength(1);
+      expect(screen.getAllByTestId("product-cobuy-section")).toHaveLength(1);
+      expect(mocks.getCoBuy).toHaveBeenCalledOnce();
+      expect(mocks.getCommercial).toHaveBeenCalledOnce();
+      expect(mocks.getIdentity).toHaveBeenCalledOnce();
+      expect(mocks.getWorkspace).toHaveBeenCalledOnce();
+    },
+  );
 
   it("loads current commercial data once for the initial Overview render", async () => {
     render(await ProductDetailPage({ params: Promise.resolve({ slug: "ip-camera" }), searchParams: Promise.resolve({}) }));
@@ -96,17 +131,17 @@ describe("product detail page data loading", () => {
     render(await ProductDetailPage({ params: Promise.resolve({ slug: "ip-camera" }), searchParams: Promise.resolve({ tab: "relations" }) }));
     expect(mocks.getRelationSections).toHaveBeenCalledWith("product-1");
     expect(mocks.getRelationSummary).not.toHaveBeenCalled();
-    expect(mocks.getCoBuy).not.toHaveBeenCalled();
+    expect(mocks.getCoBuy).toHaveBeenCalledOnce();
     expect(mocks.getCommercial).toHaveBeenCalledWith(["product-1"]);
     expect(mocks.getWorkspace).toHaveBeenCalledOnce();
     expect(mocks.listFavorites).not.toHaveBeenCalled();
     expect(screen.getByText("Relations 1/1")).toBeInTheDocument();
-    expect(screen.queryByText("Gallery")).not.toBeInTheDocument();
+    expect(screen.getByText("Gallery")).toBeInTheDocument();
     expect(screen.queryByTestId("product-overview-tab")).not.toBeInTheDocument();
     expect(screen.getAllByTestId("behavior-event").map((node) => node.dataset.eventName)).toEqual(["product_viewed", "product_relations_tab_viewed"]);
   });
 
-  it("places qualified co-buy cards after commerce and before reference content", async () => {
+  it("places one qualified co-buy section after the selected content", async () => {
     mocks.getCoBuy.mockResolvedValue({
       success: true,
       data: [{ id: "co-buy-1" }],
@@ -128,7 +163,7 @@ describe("product detail page data loading", () => {
       commerce.compareDocumentPosition(coBuy) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      coBuy.compareDocumentPosition(knowledge) & Node.DOCUMENT_POSITION_FOLLOWING,
+      knowledge.compareDocumentPosition(coBuy) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
@@ -153,7 +188,7 @@ describe("product detail page data loading", () => {
     let resolveProduct!: (value: { success: true; data: typeof product }) => void;
     mocks.getProduct.mockReturnValue(new Promise((resolve) => { resolveProduct = resolve; }));
 
-    const page = ProductDetailPage({ params: Promise.resolve({ slug: "ip-camera" }), searchParams: Promise.resolve({}) });
+    const page = ProductLayout({ children: null, params: Promise.resolve({ slug: "ip-camera" }) });
 
     await vi.waitFor(() => {
       expect(mocks.getProduct).toHaveBeenCalledWith("product-1", {
@@ -170,7 +205,7 @@ describe("product detail page data loading", () => {
 
   it("loads only canonical RETAIL history for Pricing", async () => {
     render(await ProductDetailPage({ params: Promise.resolve({ slug: "ip-camera" }), searchParams: Promise.resolve({ tab: "pricing" }) }));
-    expect(mocks.getCommercial).not.toHaveBeenCalled();
+    expect(mocks.getCommercial).toHaveBeenCalledOnce();
     expect(mocks.getWorkspace).toHaveBeenCalledOnce();
     expect(mocks.getRelationSections).not.toHaveBeenCalled();
     expect(mocks.getRelationSummary).not.toHaveBeenCalled();
@@ -182,12 +217,12 @@ describe("product detail page data loading", () => {
   it("loads one bounded competitive projection only for Analytics", async () => {
     render(await ProductDetailPage({ params: Promise.resolve({ slug: "ip-camera" }), searchParams: Promise.resolve({ tab: "analytics" }) }));
     expect(mocks.getWorkspace).toHaveBeenCalledOnce();
-    expect(mocks.getCommercial).not.toHaveBeenCalled();
+    expect(mocks.getCommercial).toHaveBeenCalledOnce();
     expect(mocks.getCompetitive).toHaveBeenCalledOnce();
     expect(mocks.getCompetitive).toHaveBeenCalledWith("company-1", "product-1");
     expect(mocks.getCompetitorPricing).not.toHaveBeenCalled();
     expect(mocks.getProduct).toHaveBeenCalledWith("product-1", {
-      includeAttributes: false,
+      includeAttributes: true,
       includeDocuments: false,
       includeImages: true,
     });
@@ -208,18 +243,18 @@ describe("product detail page data loading", () => {
     expect(screen.queryByText("Дополнительные сертификаты и инструкции пока не опубликованы.")).not.toBeInTheDocument();
   });
 
-  it("loads text only for Description without commercial or image reads", async () => {
+  it("shares a single product and commerce read on direct Description links", async () => {
     render(await ProductDetailPage({
       params: Promise.resolve({ slug: "ip-camera" }),
       searchParams: Promise.resolve({ tab: "description" }),
     }));
 
-    expect(mocks.getCommercial).not.toHaveBeenCalled();
+    expect(mocks.getCommercial).toHaveBeenCalledOnce();
     expect(mocks.getWorkspace).toHaveBeenCalledOnce();
     expect(mocks.getProduct).toHaveBeenCalledWith("product-1", {
-      includeAttributes: false,
+      includeAttributes: true,
       includeDocuments: false,
-      includeImages: false,
+      includeImages: true,
     });
     expect(screen.getByText("Camera description")).toBeInTheDocument();
     expect(screen.getByText("Gallery")).toBeInTheDocument();
@@ -253,7 +288,7 @@ describe("product detail page data loading", () => {
     expect(mocks.getProduct).toHaveBeenCalledOnce();
     expect(mocks.listFavorites).toHaveBeenCalledOnce();
     expect(mocks.listFavorites).toHaveBeenCalledWith(["product-1"]);
-    expect(mocks.getCommercial).not.toHaveBeenCalled();
+    expect(mocks.getCommercial).toHaveBeenCalledOnce();
   });
 });
 

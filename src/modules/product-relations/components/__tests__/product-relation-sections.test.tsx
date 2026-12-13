@@ -49,7 +49,9 @@ describe("ProductRelationSectionsView", () => {
 
   it("uses a bounded responsive grid without horizontal overflow primitives", () => {
     const { container } = render(<ProductRelationSectionsView capabilities={capabilities} sections={{ analogs: [card("one"), card("two")], related: [], synchronizedAt: null }} sourceProductId="source" sourceSlug="source" />);
-    expect(container.querySelector(".grid-cols-1.sm\\:grid-cols-2.lg\\:grid-cols-3.xl\\:grid-cols-5")).toBeTruthy();
+    const grid = container.querySelector("section > .grid");
+    expect(grid?.parentElement).toHaveClass("@container");
+    expect(grid).toHaveClass("grid-cols-1", "@min-[28rem]:grid-cols-2", "@min-[43rem]:grid-cols-3", "@min-[58rem]:grid-cols-4", "@min-[73rem]:grid-cols-5");
   });
 });
 

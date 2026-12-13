@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { FreshnessView } from "../../integration/freshness";
@@ -17,157 +17,31 @@ import { formatPartnerDate, getCatalogCopy, type PartnerLocale } from "../../par
 import { ProductCompetitorPricing } from "../../competitive-intelligence/components/ProductCompetitorPricing";
 import type { ProductCompetitorPricingItem } from "../../competitive-intelligence/types";
 
-export type ProductDetailTab =
-  | "overview"
-  | "description"
-  | "characteristics"
-  | "datasheet"
-  | "pricing"
-  | "analytics"
-  | "analogs"
-  | "related";
+import type { ProductDetailTab } from "./product-detail-tab";
+import { ProductDetailNavigation } from "./ProductDetailNavigation";
 
 type ProductDetailProps = {
   activeTab?: ProductDetailTab;
-  canAddToOrder?: boolean;
-  canManagePurchasingLists?: boolean;
-  companyId?: string | null;
   commercialView?: ProductCommercialViewDto;
   priceFreshness?: FreshnessView | null;
   retailPriceHistory?: RetailPriceHistoryDto | null;
   retailPriceHistoryError?: string | null;
-  initialFavorite?: boolean;
-  product: CatalogProductDetailDto;
+  product?: CatalogProductDetailDto;
+  productId: string;
   returnTarget?: string;
   stockFreshness?: FreshnessView | null;
-  userId?: string | null;
   hasAnalogs?: boolean;
   relationsContent?: ReactNode;
   analyticsContent?: ReactNode;
   locale?: PartnerLocale;
   competitorPricing?: ProductCompetitorPricingItem[];
-  showAnalyticsTab?: boolean;
 };
 
 export function ProductDetail({
-  activeTab = "overview",
-  canAddToOrder = false,
-  canManagePurchasingLists = false,
-  companyId = null,
-  commercialView,
-  hasAnalogs = false,
-  initialFavorite = false,
-  locale = "ru",
-  competitorPricing = [],
-  priceFreshness,
-  product,
-  returnTarget = "/cabinet/catalog",
-  relationsContent,
-  analyticsContent,
-  retailPriceHistory,
-  retailPriceHistoryError,
-  stockFreshness,
-  showAnalyticsTab = false,
-  userId = null,
-}: ProductDetailProps) {
-  const copy = getCatalogCopy(locale);
-  const catalogReturnTarget = parseCatalogReturnTarget(returnTarget);
-  const tabs: Array<{ id: ProductDetailTab; label: string }> = [
-    { id: "overview", label: copy.overview },
-    { id: "description", label: copy.description },
-    { id: "characteristics", label: copy.characteristics },
-    { id: "datasheet", label: copy.instructions },
-    { id: "pricing", label: copy.pricing },
-    ...(showAnalyticsTab ? [{ id: "analytics" as const, label: locale === "ro" ? "Analiză" : "Аналитика" }] : []),
-    { id: "analogs", label: copy.analogs },
-    { id: "related", label: copy.related },
-  ];
-  return (
-    <article className="space-y-4">
-      <nav
-        aria-label={copy.productSections}
-        className="overflow-x-auto border-b border-zinc-200"
-      >
-        <div className="flex min-w-max gap-6">
-          <Link
-            className="inline-flex min-h-11 items-center gap-2 border-b-2 border-transparent px-1 text-sm font-semibold text-zinc-700 hover:text-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
-            href={catalogReturnTarget}
-            prefetch={false}
-          >
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            {copy.backTab}
-          </Link>
-          {tabs.map((tab) => (
-            <Link
-              aria-current={activeTab === tab.id ? "page" : undefined}
-              className={`inline-flex min-h-11 items-center border-b-2 px-1 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${activeTab === tab.id ? "border-emerald-600 text-emerald-800" : "border-transparent text-zinc-500 hover:text-zinc-900"}`}
-              href={buildProductDetailTabHref(tab.id, catalogReturnTarget)}
-              key={tab.id}
-              prefetch={false}
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </div>
-      </nav>
-      {activeTab === "analogs" || activeTab === "related" ? (
-        <div className="min-w-0" data-testid="product-detail-content">
-          {relationsContent}
-        </div>
-      ) : (
-        <ProductTabLayout
-          canAddToOrder={canAddToOrder}
-          canManagePurchasingLists={canManagePurchasingLists}
-          companyId={companyId}
-          initialFavorite={initialFavorite}
-          locale={locale}
-          product={product}
-          commercialView={commercialView}
-          userId={userId}
-        >
-          {activeTab === "overview" ? (
-          <OverviewTab
-            commercialView={commercialView}
-            competitorPricing={competitorPricing}
-            hasAnalogs={hasAnalogs}
-            locale={locale}
-            priceFreshness={priceFreshness}
-            returnTarget={catalogReturnTarget}
-            stockFreshness={stockFreshness}
-          />
-        ) : activeTab === "analytics" ? (
-          analyticsContent
-        ) : (
-          <>
-          {activeTab === "description" ? (
-            <DescriptionTab locale={locale} product={product} />
-          ) : null}
-          {activeTab === "characteristics" ? (
-            <CharacteristicsTab locale={locale} product={product} />
-          ) : null}
-          {activeTab === "datasheet" ? (
-            <DatasheetTab locale={locale} product={product} />
-          ) : null}
-          {activeTab === "pricing" ? (
-            <PricingHistoryTab
-              error={retailPriceHistoryError}
-              history={retailPriceHistory}
-              locale={locale}
-              productId={product.id}
-            />
-          ) : null}
-          </>
-        )}
-        </ProductTabLayout>
-      )}
-    </article>
-  );
-}
-
-function ProductTabLayout({
   canAddToOrder,
   canManagePurchasingLists,
   children,
+  showAnalyticsTab = false,
   commercialView,
   companyId,
   initialFavorite,
@@ -178,6 +52,7 @@ function ProductTabLayout({
   canAddToOrder: boolean;
   canManagePurchasingLists: boolean;
   children: ReactNode;
+  showAnalyticsTab?: boolean;
   commercialView?: ProductCommercialViewDto;
   companyId: string | null;
   initialFavorite: boolean;
@@ -186,25 +61,81 @@ function ProductTabLayout({
   userId: string | null;
 }) {
   return (
-    <div
-      className="grid gap-4 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)] md:items-start lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:gap-5"
-      data-testid="product-detail-layout"
-    >
-      <ProductDetailContextRail
-        canAddToOrder={canAddToOrder}
-        canManagePurchasingLists={canManagePurchasingLists}
-        companyId={companyId}
-        initialFavorite={initialFavorite}
-        locale={locale}
-        product={product}
-        commercialView={commercialView}
-        userId={userId}
-      />
-      <div className="min-w-0" data-testid="product-detail-content">
-        {children}
+    <article className="mb-5 min-w-0 space-y-4">
+      <ProductDetailNavigation locale={locale} showAnalyticsTab={showAnalyticsTab} />
+      <div
+        className="grid gap-4 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)] md:items-start lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:gap-5"
+        data-testid="product-detail-layout"
+      >
+        <ProductDetailContextRail
+          canAddToOrder={canAddToOrder}
+          canManagePurchasingLists={canManagePurchasingLists}
+          companyId={companyId}
+          initialFavorite={initialFavorite}
+          locale={locale}
+          product={product}
+          commercialView={commercialView}
+          userId={userId}
+        />
+        <div className="min-w-0" data-testid="product-detail-content">
+          {children}
+        </div>
       </div>
-    </div>
+    </article>
   );
+}
+
+export function ProductTabContent({
+  activeTab = "overview",
+  commercialView,
+  hasAnalogs = false,
+  locale = "ru",
+  competitorPricing = [],
+  priceFreshness,
+  product,
+  productId,
+  returnTarget = "/cabinet/catalog",
+  relationsContent,
+  analyticsContent,
+  retailPriceHistory,
+  retailPriceHistoryError,
+  stockFreshness,
+}: ProductDetailProps) {
+  const catalogReturnTarget = parseCatalogReturnTarget(returnTarget);
+  switch (activeTab) {
+    case "analogs":
+    case "related":
+      return relationsContent;
+    case "analytics":
+      return analyticsContent;
+    case "description":
+      return product && <DescriptionTab locale={locale} product={product} />;
+    case "characteristics":
+      return product && <CharacteristicsTab locale={locale} product={product} />;
+    case "datasheet":
+      return product && <DatasheetTab locale={locale} product={product} />;
+    case "pricing":
+      return (
+        <PricingHistoryTab
+          error={retailPriceHistoryError}
+          history={retailPriceHistory}
+          locale={locale}
+          productId={productId}
+        />
+      );
+    case "overview":
+      return (
+        <OverviewTab
+          commercialView={commercialView}
+          competitorPricing={competitorPricing}
+          hasAnalogs={hasAnalogs}
+          locale={locale}
+          priceFreshness={priceFreshness}
+          returnTarget={catalogReturnTarget}
+          stockFreshness={stockFreshness}
+        />
+      );
+  }
 }
 
 function OverviewTab({

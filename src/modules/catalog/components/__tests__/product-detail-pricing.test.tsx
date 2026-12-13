@@ -1,7 +1,34 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ProductDetail } from "../ProductDetail";
+import { ProductDetail as DetailFrame, ProductTabContent } from "../ProductDetail";
+import { createContext, useContext, type ComponentProps } from "react";
+
+const SearchParams = createContext(new URLSearchParams());
+vi.mock("next/navigation", () => ({ useSearchParams: () => useContext(SearchParams) }));
+
+type ProductFixture = Omit<ComponentProps<typeof ProductTabContent>, "productId">
+  & Pick<ComponentProps<typeof DetailFrame>, "product">
+  & Partial<ComponentProps<typeof DetailFrame>>;
+
+function ProductDetail(props: ProductFixture) {
+  const params = new URLSearchParams({ tab: props.activeTab ?? "overview", returnTo: props.returnTarget ?? "" });
+  return (
+    <SearchParams.Provider value={params}>
+      <DetailFrame
+        canAddToOrder={false}
+        canManagePurchasingLists={false}
+        initialFavorite={false}
+        userId={null}
+        companyId={null}
+        locale="ru"
+        {...props}
+      >
+        <ProductTabContent productId={props.product.id} {...props} />
+      </DetailFrame>
+    </SearchParams.Provider>
+  );
+}
 
 vi.mock("../../../orders/components/AddToCartButton", () => ({ AddToCartButton: () => <button type="button">Add</button> }));
 
@@ -89,12 +116,12 @@ describe("ProductDetail information architecture", () => {
     expect(screen.getByRole("link", { name: "НАЗАД" })).toHaveAttribute("href", "/cabinet/catalog?search=camera&page=3");
   });
 
-  it("renders relations without the current-product context rail", () => {
+  it("keeps the current-product context rail beside relations", () => {
     render(<ProductDetail activeTab="analogs" canAddToOrder companyId="company-1" product={product} relationsContent={<div>Relations</div>} userId="user-1" />);
-    expect(screen.queryByTestId("product-detail-layout")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("product-detail-context")).not.toBeInTheDocument();
-    expect(screen.queryByText("Изображение товара product-1")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "В корзину" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("product-detail-layout")).toBeInTheDocument();
+    expect(screen.getByTestId("product-detail-context")).toBeInTheDocument();
+    expect(screen.getByText("Изображение товара product-1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "В корзину" })).toBeInTheDocument();
     expect(screen.getByText("Relations")).toBeInTheDocument();
   });
 
