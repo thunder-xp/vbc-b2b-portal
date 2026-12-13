@@ -1,3 +1,13 @@
+import type { WorkspaceNavigationItem } from "../services/workspace-capability.service";
+
+export function productNavigationAccess(navigation: readonly WorkspaceNavigationItem[]) {
+  const available = (key: "catalog" | "cart") =>
+    navigation.some((item) => item.key === key && item.availability === "available" && item.href);
+  const catalogAvailable = available("catalog");
+  const cartAvailable = available("cart");
+  return { catalogAvailable, cartAvailable, quickProductAvailable: catalogAvailable && cartAvailable };
+}
+
 type NavigationRoute = { key: string; href: string | null; activeWhen?: { queryKey: string; values: readonly string[]; includeMissing?: boolean } };
 
 /** Select one most-specific route, including query-defined views of a shared path. */
