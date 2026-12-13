@@ -28,6 +28,8 @@ export default defineConfig({
         extends: true,
         test: {
           environment: "jsdom",
+          // Node 26 exposes a process-wide Web Storage API that shadows jsdom's per-window storage.
+          execArgv: ["--no-experimental-webstorage"],
           include: [
             "app/**/*.test.tsx",
             "src/**/*.test.tsx",
