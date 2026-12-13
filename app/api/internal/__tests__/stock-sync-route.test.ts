@@ -8,7 +8,7 @@ vi.mock("@/src/modules/integration/services",()=>({createChunkedStockSyncService
 import { POST } from "../stock-sync/route";
 
 describe("internal stock worker route",()=>{
-  beforeEach(()=>{vi.clearAllMocks();mocks.afterCallbacks.length=0;vi.stubEnv("STOCK_SYNC_SECRET","secret");mocks.getState.mockResolvedValue({activeSyncId:"22222222-2222-4222-8222-222222222222"});mocks.continueSync.mockResolvedValue({pages:2,state:{status:"running",currentStage:"physical_scan"}});});
+  beforeEach(()=>{vi.clearAllMocks();mocks.afterCallbacks.length=0;vi.stubEnv("STOCK_SYNC_SECRET","secret");mocks.getState.mockResolvedValue({status:"running",activeSyncId:"22222222-2222-4222-8222-222222222222"});mocks.continueSync.mockResolvedValue({pages:2,state:{status:"running",currentStage:"physical_scan"}});});
   it("continues the accepted sync after responding",async()=>{const response=await POST(request("secret"));expect(response.status).toBe(202);expect(mocks.continueSync).not.toHaveBeenCalled();expect(mocks.afterCallbacks).toHaveLength(1);await mocks.afterCallbacks[0]!();expect(mocks.continueSync).toHaveBeenCalledWith("22222222-2222-4222-8222-222222222222");});
   it("rejects unauthorized requests without scheduling work",async()=>{expect((await POST(request("wrong"))).status).toBe(401);expect(mocks.afterCallbacks).toHaveLength(0);});
 });

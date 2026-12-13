@@ -18,7 +18,7 @@ export async function launchPriceSync(
   console.info({ event: "price_sync_initial_launch_started", syncId, stage: "continuation_launch", route: "/api/internal/price-sync" });
   let response: Response;
   try {
-    response = await fetch(route, { method: "POST", headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" }, body: JSON.stringify({ syncId, continuationHopsRemaining }), cache: "no-store", signal: AbortSignal.timeout(4_000) });
+    response = await fetch(route, { method: "POST", headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" }, body: JSON.stringify({ syncId, continuationHopsRemaining }), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(4_000) });
   } catch {
     console.error({ event: "price_sync_initial_launch_failed", syncId, stage: "continuation_launch", route: "/api/internal/price-sync", status: null });
     throw new PriceSyncLaunchError("Internal endpoint could not be reached.");
@@ -34,8 +34,10 @@ export async function launchPriceSync(
 }
 
 export function resolvePriceSyncInternalUrl(requestOrigin?: string | null): URL {
-  const configured = [process.env.PRICE_SYNC_INTERNAL_BASE_URL, process.env.NEXT_PUBLIC_APP_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL, requestOrigin].find((value) => value?.trim());
+  const configured = [process.env.PRICE_SYNC_INTERNAL_BASE_URL, process.env.NEXT_PUBLIC_APP_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_ENV ? null : requestOrigin].find((value) => value?.trim());
   if (!configured) throw new PriceSyncLaunchError("Price synchronization internal base URL is not configured.");
   const normalized = /^https?:\/\//i.test(configured) ? configured : `https://${configured}`;
-  return new URL("/api/internal/price-sync", normalized.replace(/\/+$/, ""));
+  const url = new URL("/api/internal/price-sync", normalized.replace(/\/+$/, ""));
+  if (process.env.VERCEL_ENV && url.protocol !== "https:") throw new PriceSyncLaunchError("Invalid worker origin.");
+  return url;
 }

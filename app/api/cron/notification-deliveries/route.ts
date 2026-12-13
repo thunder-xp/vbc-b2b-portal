@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
+import { signalCommercialSync } from "@/src/modules/integration/sync/commercial-sync-tick";
 import { authorizeCronRequest } from "@/src/lib/cron-auth";
 import {
   NotificationDeliveryWorkerService,
@@ -16,6 +17,7 @@ export async function GET(request: Request) {
   if (!(await authorizeCronRequest(request)).authorized) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  after(signalCommercialSync(false));
 
   try {
     const result = await new NotificationDeliveryWorkerService(

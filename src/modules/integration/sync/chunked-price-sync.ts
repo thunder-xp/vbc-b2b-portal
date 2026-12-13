@@ -104,7 +104,7 @@ export interface PriceSyncStateStore {
   stagePrices(syncId: string, rows: PriceRegisterStageRow[], pageNumber: number, diagnostics: PricePageDiagnostics): Promise<number>;
   stageRetailHistory?(syncId: string, rows: PriceRegisterStageRow[], sourceOffset: number): Promise<number>;
   checkpoint(syncId: string, input: { stage: PriceSyncStage; processedStage?: PriceSyncStage; pageNumber?: number; pageIntegrity?: PricePageIntegrity; nextSkip: number; rowsScanned: number; rowsStaged: number; pageCompleted: boolean; scanComplete?: boolean; priceDiagnostics?: PricePageDiagnostics; latestSourcePeriod?: string | null; retryCount?: number; requestCount?: number; requestDurationMs?: number; requestDurationsMs?: number[]; stagingDurationMs?: number }): Promise<void>;
-  publish(syncId: string): Promise<void>;
+  publish(syncId: string, token: string): Promise<void>;
   fail(syncId: string, category: string, stage: PriceSyncStage, page: number, databaseCode?: string, safeError?: string, retryable?: boolean): Promise<void>;
   failLaunch(syncId: string, safeError: string): Promise<void>;
 }
@@ -134,7 +134,7 @@ export class ChunkedPriceSyncService {
         state = await this.store.getState();
         if (state.activeSyncId !== syncId || !state.currentStage) return { state, needsContinuation: false, pagesProcessedThisInvocation: processed };
         if (state.currentStage === "price_publication") {
-          await this.store.publish(syncId);
+          await this.store.publish(syncId, chunkToken);
           const completedState = await this.store.getState();
           const projection = await this.completeOrchestration(syncId, completedState);
           return { state: completedState, needsContinuation: false, pagesProcessedThisInvocation: processed, projection };
@@ -174,7 +174,7 @@ export class ChunkedPriceSyncService {
           console.info(observation("price_sync_validation_completed", syncId, "price_aggregation", { cumulativeRows: state.rowsScanned + page.rowCount }));
           await this.store.checkpoint(syncId, { stage: "price_publication", nextSkip: 0, rowsScanned: 0, rowsStaged: 0, pageCompleted: false, scanComplete: true });
           console.info(observation("price_sync_publication_started", syncId, "price_publication"));
-          await this.store.publish(syncId);
+          await this.store.publish(syncId, chunkToken);
           const completedState = await this.store.getState();
           console.info(observation("price_sync_publication_completed", syncId, "completed", { rows: completedState.pricesPublished, durationMs: completedState.publicationDurationMs }));
           console.info({ event: "price_sync_chunk_completed", syncId, stage: completedState.currentStage, nextSkip: completedState.nextSkip, pagesProcessed: completedState.pagesProcessed, rowsScanned: completedState.rowsScanned });
@@ -189,6 +189,7 @@ export class ChunkedPriceSyncService {
       return { state: continuedState, needsContinuation: true, pagesProcessedThisInvocation: processed };
     } catch (error) {
       const current = await this.store.getState();
+      if (current.activeSyncId !== syncId || (current.activeChunkToken && current.activeChunkToken !== chunkToken)) return { state: current, needsContinuation: false, pagesProcessedThisInvocation: processed };
       const stage = current.currentStage ?? "price_register_scan";
       const retryable = isRetryableTerminalError(error, stage);
       if (retryable) await this.store.fail(syncId, errorCategory(error, stage), stage, current.pagesProcessed + 1, databaseCode(error), safeIntegrationError(error), true);
@@ -319,14 +320,14 @@ export class SupabasePriceSyncStateStore implements PriceSyncStateStore {
     return retailRows.length;
   }
   async checkpoint(syncId: string, input: { stage: PriceSyncStage; processedStage?: PriceSyncStage; pageNumber?: number; pageIntegrity?: PricePageIntegrity; nextSkip: number; rowsScanned: number; rowsStaged: number; pageCompleted: boolean; scanComplete?: boolean; priceDiagnostics?: PricePageDiagnostics; latestSourcePeriod?: string | null; retryCount?: number; requestCount?: number; requestDurationMs?: number; requestDurationsMs?: number[]; stagingDurationMs?: number }) { const client = createAdminClient(); const state = await this.getState(); if (state.activeSyncId !== syncId) throw Object.assign(new Error("Stale price sync."), { errorCategory: "stale_job" }); const d = input.priceDiagnostics; const { error } = await client.from("price_sync_state").update({ status: "running", current_stage: input.stage, next_skip: input.nextSkip, pages_processed: state.pagesProcessed + (input.pageCompleted ? 1 : 0), rows_scanned: state.rowsScanned + input.rowsScanned, rows_staged: state.rowsStaged + input.rowsStaged, price_rows_received: state.priceRowsReceived + (d?.received ?? 0), price_unique_keys: state.priceUniqueKeys + (d?.uniqueKeys ?? 0), price_duplicate_keys: state.priceDuplicateKeys + (d?.duplicateKeys ?? 0), price_rows_deduplicated: state.priceRowsDeduplicated + (d?.rowsDeduplicated ?? 0), run_latest_source_period: latestTimestamp(state.runLatestSourcePeriod, input.latestSourcePeriod), scan_complete: input.scanComplete ?? state.scanComplete, last_page_stage: input.pageCompleted ? input.processedStage : state.lastPageStage, last_page_number: input.pageCompleted ? input.pageNumber : state.lastPageNumber, last_page_fingerprint: input.pageCompleted ? input.pageIntegrity?.fingerprint : state.lastPageFingerprint, last_page_first_key: input.pageCompleted ? input.pageIntegrity?.firstStableKey : state.lastPageFirstKey, last_page_last_key: input.pageCompleted ? input.pageIntegrity?.lastStableKey : state.lastPageLastKey, retry_count: state.retryCount + (input.retryCount ?? 0), odata_request_count: state.odataRequestCount + (input.requestCount ?? 0), odata_request_duration_ms: state.odataRequestDurationMs + (input.requestDurationMs ?? 0), odata_request_durations_ms: [...state.odataRequestDurationsMs, ...(input.requestDurationsMs ?? [])], staging_duration_ms: state.stagingDurationMs + (input.stagingDurationMs ?? 0), updated_at: new Date().toISOString() }).eq("id", "product_prices").eq("active_sync_id", syncId); if (error) throw persistenceError(error); }
-  async publish(syncId: string) {
+  async publish(syncId: string, token: string) {
     const client = createAdminClient();
     const validationStartedAt = performance.now();
     const discovery = await client.rpc("record_retail_price_history_discovery", { p_sync_id: syncId });
     if (discovery.error) throw Object.assign(persistenceError(discovery.error), { errorCategory: "publication_failure" });
     const validationDurationMs = Math.round(performance.now() - validationStartedAt);
     const publicationStartedAt = performance.now();
-    const { data: publication, error } = await client.rpc("publish_product_prices_self_healing", { p_sync_id: syncId });
+    const { data: publication, error } = await client.rpc("publish_commercial_sync_chunk", { p_domain: "prices", p_sync_id: syncId, p_token: token });
     if (error) throw Object.assign(persistenceError(error), { errorCategory: "publication_failure" });
     if (hasMaterialPriceDelta(publication)) {
       const hotRefresh = await client.rpc("refresh_automated_hot_product_ranking");

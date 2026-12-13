@@ -5,6 +5,33 @@ import { ChunkedStockSyncService,isRetryableStockSourceError,type StockSyncState
 import type { StockBalanceProvider,SupplierArrivalProvider } from "../../providers/one-c";
 
 describe("ChunkedStockSyncService",()=>{
+  it("reclaims stock_publication once without fetching the supplier snapshot again", async () => {
+    const store = fixture(), supplier = supplierFixture();
+    Object.assign(store.state, { status: "running", scanComplete: true, currentStage: "stock_publication" });
+    const service = new ChunkedStockSyncService(providerFixture(), supplier, store);
+    store.claim.mockResolvedValueOnce(false);
+    expect((await service.continue(syncId)).pages).toBe(0);
+    expect(store.publish).not.toHaveBeenCalled();
+    await service.continue(syncId);
+    await service.continue(syncId);
+    expect(store.publish).toHaveBeenCalledOnce();
+    expect(store.publish).toHaveBeenCalledWith(syncId, expect.any(String));
+    expect(supplier.fetchSupplierOrderSnapshot).not.toHaveBeenCalled();
+    expect(store.state.status).toBe("succeeded");
+  });
+
+  it("rejects incomplete publication and defers transient database failure for governed retry", async () => {
+    for (const complete of [false,true]) {
+      const store = fixture();
+      Object.assign(store.state, { status: "running", scanComplete: complete, currentStage: "stock_publication" });
+      store.publish.mockRejectedValueOnce(Object.assign(new Error(), {code:"57014"}));
+      await new ChunkedStockSyncService(providerFixture(), supplierFixture(), store).continue(syncId);
+      expect(store.publish).toHaveBeenCalledTimes(complete ? 1 : 0);
+      expect(store.state.failedStage).toBe("stock_publication");
+      expect(store.state.lastFailureRetryable).toBe(complete);
+    }
+  });
+
   it("preserves the published snapshot when a middle scan fails",async()=>{const store=fixture(),provider=providerFixture();provider.fetchBalances.mockRejectedValueOnce(new Error("failed"));await new ChunkedStockSyncService(provider,supplierFixture(),store).continue(syncId);expect(store.publish).not.toHaveBeenCalled();expect(store.state.status).toBe("failed");});
   it("publishes only after stock, supplier balance and supplier documents complete",async()=>{const store=fixture();const service=new ChunkedStockSyncService(providerFixture(),supplierFixture(),store);const first=await service.continue(syncId);expect(first.pages).toBe(5);expect(store.publish).not.toHaveBeenCalled();const second=await service.continue(syncId);expect(second.pages).toBe(1);expect(store.publish).toHaveBeenCalledOnce();expect(store.state.status).toBe("succeeded");});
   it("duplicate workers cannot process one checkpoint",async()=>{const store=fixture();store.claim.mockResolvedValueOnce(false);const provider=providerFixture();await new ChunkedStockSyncService(provider,supplierFixture(),store).continue(syncId);expect(provider.fetchWarehouses).not.toHaveBeenCalled();});
