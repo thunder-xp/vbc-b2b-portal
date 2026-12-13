@@ -8,6 +8,8 @@ describe("canonical linked Partner breadcrumbs", () => {
   it.each([
     ["ru", "/cabinet/finance", "", ["Рабочий стол", "Заказы и финансы", "Финансы"]],
     ["ru", "/cabinet/orders/order-id", "", ["Рабочий стол", "Заказы и финансы", "Заказы", "Заказ"]],
+    ["ru", "/cabinet/repeat-purchase", "sort=frequent", ["Рабочий стол", "Закупки", "Покупки", "Мои товары"]],
+    ["ro", "/cabinet/repeat-purchase", "search=IPC", ["Spațiu de lucru", "Achiziții", "Achiziții", "Produsele mele"]],
     ["ru", "/cabinet/catalog", "search=2441T", ["Рабочий стол", "Закупки", "Товары", "Каталог товаров"]],
     ["ro", "/cabinet/catalog", "category=cctv", ["Spațiu de lucru", "Achiziții", "Produse", "Catalog produse"]],
     ["ru", "/cabinet/catalog", "period=30", ["Рабочий стол", "Закупки", "Товары", "Витрина"]],

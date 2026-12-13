@@ -74,8 +74,11 @@ describe("partner cabinet behavior events", () => {
 
     for (const route of routes) {
       const source = readFileSync(join(process.cwd(), route), "utf8");
-      expect(source).toContain("BehaviorViewEvent");
-      expect(source).not.toContain("external1c");
+      const views = source.match(/<BehaviorViewEvent\b[\s\S]*?\/>/g) ?? [];
+      expect(views.length, route).toBeGreaterThan(0);
+      for (const view of views) {
+        expect(view, route).not.toMatch(/external_?1c|product_?id/i);
+      }
     }
   });
 });

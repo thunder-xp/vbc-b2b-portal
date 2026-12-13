@@ -11,9 +11,20 @@ import {
   success,
 } from "../../access-control/actions/action-result";
 import { getAuthenticatedUserId } from "../../access-control/actions/service-factory";
-import type { PreviouslyPurchasedProductDto } from "../services/order-history.service";
+import type {
+  MyPurchasedProductDto,
+  MyPurchasedProductsInput,
+  PreviouslyPurchasedProductDto,
+} from "../services/order-history.service";
+import type { PurchasedProductPage } from "../repositories/order-history.repository";
 import { createPartnerOrderHistoryListService } from "./order-history-list.factory";
 import type { EffectiveRollingPeriod } from "../../commerce-period";
+
+export async function listMyPurchasedProductsAction(
+  input: MyPurchasedProductsInput = {},
+): Promise<ActionResult<PurchasedProductPage<MyPurchasedProductDto>>> {
+  return purchasedPage((userId) => createPartnerOrderHistoryListService().listMyPurchasedProducts(userId, input));
+}
 
 export async function listPreviouslyPurchasedProductsAction(input: {
   categoryIds?: string[];
@@ -21,12 +32,11 @@ export async function listPreviouslyPurchasedProductsAction(input: {
   offset?: number;
   period?: EffectiveRollingPeriod;
   search?: string | null;
-} = {}): Promise<ActionResult<{
-  categories: Array<{ id: string; external1cId: string | null; parentId: null; name: string; slug: string; productCount: number }>;
-  allCount: number;
-  items: PreviouslyPurchasedProductDto[];
-  totalCount: number;
-}>> {
+} = {}): Promise<ActionResult<PurchasedProductPage<PreviouslyPurchasedProductDto>>> {
+  return purchasedPage((userId) => createPartnerOrderHistoryListService().listPreviouslyPurchasedProducts(userId, input));
+}
+
+async function purchasedPage<T>(read: (userId: string) => Promise<PurchasedProductPage<T>>): Promise<ActionResult<PurchasedProductPage<T>>> {
   try {
     const userId = await measurePerformanceStage(
       "repeat-purchase",
@@ -36,8 +46,7 @@ export async function listPreviouslyPurchasedProductsAction(input: {
     const page = await measurePerformanceStage(
       "repeat-purchase",
       "previously_purchased_products",
-      () => createPartnerOrderHistoryListService()
-        .listPreviouslyPurchasedProducts(userId, input),
+      () => read(userId),
     );
     return success("Previously purchased products loaded.", page);
   } catch (error) {

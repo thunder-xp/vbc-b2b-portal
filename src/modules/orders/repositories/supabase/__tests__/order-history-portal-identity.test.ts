@@ -19,10 +19,11 @@ describe("order history portal identity resolution", () => {
     expect(source).toContain('.eq("partner_visible", true).maybeSingle()');
   });
 
-  it("uses a server-only merge identity RPC plus the bounded partner page RPC", () => {
-    expect(source).toContain('createAdminClient().rpc("get_partner_order_history_merge_identity_matches"');
-    expect(source).toContain("p_external_refs: candidates.external1cRefs");
-    expect(source).toContain('.rpc("get_partner_order_history_page"');
+  it("merges hidden and visible identities in one bounded partner page without admin reads", () => {
+    expect(source).not.toContain("get_partner_order_history_merge_identity_matches");
+    expect(source).toContain('createClient()).rpc("get_partner_order_history_page_v2"');
+    expect(source).toContain("p_from: input.from");
+    expect(source).toContain("p_to: input.to");
     expect(source).not.toContain('.select("external_1c_order_ref, portal_order_id")');
   });
 

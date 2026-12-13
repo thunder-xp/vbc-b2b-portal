@@ -14,17 +14,15 @@ import type {
   PartnerOrderHistorySyncState,
 } from "../types";
 import { OrderHistorySyncError } from "../services/order-history.errors";
-import type { PartnerOrderHistorySummaryDto } from "../services/order-history.service";
+import type { PartnerOrderHistoryListInput, PartnerOrderHistorySummaryDto } from "../services/order-history.service";
 import { createPartnerOrderHistoryListService } from "./order-history-list.factory";
 
-export async function listPartnerOrderHistoryAction(input: {
-  filter?: string | null;
-  search?: string | null;
-  page?: number | string | null;
-} = {}): Promise<ActionResult<{
+export async function listPartnerOrderHistoryAction(input: PartnerOrderHistoryListInput = {}): Promise<ActionResult<{
   orders: PartnerOrderHistorySummaryDto[];
   filter: "all" | "processing" | "open" | "preorder" | "test" | "completed";
   search: string;
+  from: string;
+  to: string;
   page: number;
   totalPages: number;
   total: number;

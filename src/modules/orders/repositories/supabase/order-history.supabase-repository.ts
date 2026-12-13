@@ -9,7 +9,6 @@ import {
   type CatalogPartnerPageRow,
 } from "@/src/modules/catalog/repositories/supabase/catalog-partner-page.contract";
 import type { PartnerDocumentListItem } from "@/src/modules/documents/types";
-import type { EffectiveRollingPeriod } from "@/src/modules/commerce-period";
 
 import type { SalesOrderHistoryDTO } from "../../../integration/dto";
 import type {
@@ -22,6 +21,8 @@ import type {
 import {
   OrderHistoryRepositoryError,
   type PartnerOrderHistoryRepository,
+  type PurchasedProductQuery,
+  type PurchasedProductSort,
 } from "../order-history.repository";
 
 const HISTORY_COLUMNS = "id, company_id, portal_order_id, external_1c_order_ref, external_1c_order_number, one_c_posted, one_c_deletion_mark, one_c_state_ref, one_c_state_raw, one_c_state_code, one_c_document_date, one_c_delivery_date, one_c_source_version, one_c_last_synced_at, last_existence_verified_at, last_existence_result, external_contract_ref, external_currency_ref, document_total, currency_code, origin_type, partner_visible, hidden_reason, position_count, total_unit_count, created_at, updated_at";
@@ -56,25 +57,42 @@ export class SupabasePartnerOrderHistoryRepository implements PartnerOrderHistor
     });
   }
 
-  async listPreviouslyPurchasedProducts(input: {
-    categoryIds: string[];
-    companyId: string;
-    limit: number;
-    offset: number;
-    period: EffectiveRollingPeriod;
-    search: string | null;
-  }) {
+  async listMyPurchasedProducts(input: PurchasedProductQuery & { sort: PurchasedProductSort }) {
+    const { data, error } = await (await createClient()).rpc(
+      "get_partner_previously_purchased_products_v6",
+      { ...purchaseParams(input), p_sort: input.sort },
+    );
+    if (error || !isRecord(data) || !Array.isArray(data.items)) throw new OrderHistoryRepositoryError();
+    return {
+      allCount: numberValue(data.allCount),
+      totalCount: numberValue(data.totalCount),
+      categories: mapPurchaseCategories(data.categories),
+      items: records(data.items).map((row) => {
+        if (!row.order_id || !row.line_id || !row.last_purchased_at) throw new OrderHistoryRepositoryError();
+        return {
+          id: nullableText(row.id),
+          orderId: text(row.order_id),
+          lineId: text(row.line_id),
+          sku: nullableText(row.sku),
+          name: nullableText(row.name),
+          slug: nullableText(row.slug),
+          categoryId: nullableText(row.category_id),
+          categoryName: nullableText(row.category_name),
+          categorySlug: nullableText(row.category_slug),
+          purchaseCount: numberValue(row.purchase_count),
+          totalQuantity: numberValue(row.total_quantity),
+          lastQuantity: numberValue(row.last_quantity),
+          lastPurchasedAt: text(row.last_purchased_at),
+        };
+      }),
+    };
+  }
+
+  async listPreviouslyPurchasedProducts(input: PurchasedProductQuery) {
     const startedAt = performance.now();
     const { data, error } = await (await createClient()).rpc(
       "get_partner_previously_purchased_products_v5",
-      {
-        p_category_ids: input.categoryIds,
-        p_company_id: input.companyId,
-        p_limit: input.limit,
-        p_offset: input.offset,
-        p_period_days: input.period,
-        p_search: input.search,
-      },
+      purchaseParams(input),
     );
     if (error || !isRecord(data) || !Array.isArray(data.items)) {
       throw new OrderHistoryRepositoryError();
@@ -93,14 +111,7 @@ export class SupabasePartnerOrderHistoryRepository implements PartnerOrderHistor
     });
     const totalCount = numberValue(data.totalCount);
     const allCount = numberValue(data.allCount);
-    const categories = records(data.categories).map((row) => ({
-      id: text(row.id),
-      external1cId: nullableText(row.external1cId),
-      parentId: null as null,
-      name: text(row.name),
-      slug: text(row.slug),
-      productCount: numberValue(row.productCount),
-    })).filter((category) => category.id && category.name && category.slug);
+    const categories = mapPurchaseCategories(data.categories);
     console.info(JSON.stringify({
       event: "partner_previously_purchased_products_loaded",
       durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
@@ -114,8 +125,8 @@ export class SupabasePartnerOrderHistoryRepository implements PartnerOrderHistor
   async getDetailAggregate(orderId: string) {
     const startedAt = performance.now();
     const { data, error } = await (await createClient()).rpc(
-      "get_partner_order_detail_v2",
-      { p_order_id: orderId, p_event_limit: 100, p_document_limit: 20 },
+      "get_partner_order_detail_v3",
+      { p_order_id: orderId },
     );
     if (error) throw new OrderHistoryRepositoryError();
     if (!isRecord(data)) return null;
@@ -126,9 +137,18 @@ export class SupabasePartnerOrderHistoryRepository implements PartnerOrderHistor
       ? data.portal_snapshot
       : null;
 
+    const submissionVat: Record<string, { amount: number; rate: number }> = {};
+    if (data.can_view_partner_price === true && isRecord(data.submission_vat)) {
+      for (const [lineId, entry] of Object.entries(data.submission_vat)) {
+        if (isRecord(entry) && typeof entry.amount === "number" && typeof entry.rate === "number") {
+          submissionVat[lineId] = { amount: entry.amount, rate: entry.rate };
+        }
+      }
+    }
     const aggregate = {
       order: mapHistory(order),
       companyName: text(data.company_name),
+      submissionVat,
       canViewPartnerPrice: data.can_view_partner_price === true,
       items: records(data.items).map(mapItem),
       events: records(data.events).map(mapEvent),
@@ -231,40 +251,36 @@ export class SupabasePartnerOrderHistoryRepository implements PartnerOrderHistor
     return { items: ((data ?? []) as Row[]).map(mapHistory), total: count ?? 0 };
   }
 
-  async listVisible(input: Parameters<PartnerOrderHistoryRepository["listVisible"]>[0]): Promise<{ items: PartnerOrderHistory[]; total: number }> {
-    const page = input.page ?? 1;
-    const pageSize = input.pageSize ?? 25;
-    const from = input.offset ?? (page - 1) * pageSize;
-    const limit = input.limit ?? pageSize;
-    const { data, error } = await (await createClient()).rpc("get_partner_order_history_page", {
+  async listVisible(input: Parameters<PartnerOrderHistoryRepository["listVisible"]>[0]) {
+    const { data, error } = await (await createClient()).rpc("get_partner_order_history_page_v2", {
       p_company_id: input.companyId,
       p_filter: input.filter,
       p_search: input.search,
-      p_offset: from,
-      p_limit: limit,
+      p_from: input.from,
+      p_to: input.to,
+      p_offset: input.offset,
+      p_limit: input.limit,
     });
     if (error || !isRecord(data) || !Array.isArray(data.items)) throw new OrderHistoryRepositoryError();
     return {
-      items: (data.items as Row[]).map(mapHistory),
+      items: records(data.items).map((row) => ({
+        id: text(row.id),
+        external1cOrderNumber: text(row.external_1c_order_number),
+        oneCPosted: row.one_c_posted === true,
+        oneCStateCode: row.one_c_state_code as PartnerOrderHistory["oneCStateCode"],
+        oneCDocumentDate: text(row.one_c_document_date),
+        oneCDeliveryDate: nullableText(row.one_c_delivery_date),
+        oneCLastSyncedAt: text(row.one_c_last_synced_at),
+        documentTotal: nullableNumber(row.document_total),
+        currencyCode: nullableText(row.currency_code),
+        positionCount: numberValue(row.position_count),
+        totalUnitCount: numberValue(row.total_unit_count),
+        portalFallback: row.portal_fallback === true,
+        documentCount: numberValue(row.document_count),
+        projectName: nullableText(row.project_name),
+      })),
       total: numberValue(data.total),
     };
-  }
-
-  async listMergeIdentities(
-    companyId: string,
-    candidates: { external1cRefs: string[]; portalOrderIds: string[] } = { external1cRefs: [], portalOrderIds: [] },
-  ) {
-    if (candidates.external1cRefs.length === 0 && candidates.portalOrderIds.length === 0) return [];
-    const { data, error } = await createAdminClient().rpc("get_partner_order_history_merge_identity_matches", {
-      p_company_id: companyId,
-      p_external_refs: candidates.external1cRefs,
-      p_portal_order_ids: candidates.portalOrderIds,
-    });
-    if (error) throw new OrderHistoryRepositoryError();
-    return ((data ?? []) as Row[]).map((row) => ({
-      external1cOrderRef: text(row.external_1c_order_ref),
-      portalOrderId: nullableText(row.portal_order_id),
-    }));
   }
 
   async findVisibleById(orderId: string): Promise<PartnerOrderHistory | null> {
@@ -612,6 +628,28 @@ function numberValue(value: unknown): number { const number = Number(value); ret
 function nullableNumber(value: unknown): number | null { return value === null || value === undefined ? null : numberValue(value); }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
 function records(value: unknown): Row[] { return Array.isArray(value) ? value.filter(isRecord) : []; }
+
+function purchaseParams(input: PurchasedProductQuery) {
+  return {
+    p_category_ids: input.categoryIds,
+    p_company_id: input.companyId,
+    p_limit: input.limit,
+    p_offset: input.offset,
+    p_period_days: input.period,
+    p_search: input.search,
+  };
+}
+
+function mapPurchaseCategories(value: unknown) {
+  return records(value).map((row) => ({
+    id: text(row.id),
+    external1cId: nullableText(row.external1cId),
+    parentId: null as null,
+    name: text(row.name),
+    slug: text(row.slug),
+    productCount: numberValue(row.productCount),
+  })).filter((category) => category.id && category.name && category.slug);
+}
 
 type PreviouslyPurchasedRow = CatalogPartnerPageRow & {
   purchase_count: number;

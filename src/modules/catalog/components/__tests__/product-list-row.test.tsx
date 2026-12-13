@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { RESTRICTED_PRODUCT_CARD_CAPABILITIES } from "../product-card.model";
 import { ProductList } from "../ProductList";
+import { ProductGrid } from "../ProductGrid";
+import { repeatPurchaseHref } from "../../../orders/components/repeat-purchase-query";
 import type { CatalogProductCardDto } from "../../services";
 
 vi.mock("next/link", () => ({ default: ({ children, href, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
@@ -49,6 +51,37 @@ const capabilities = {
 };
 
 describe("B2B catalog list row", () => {
+  it.each(["grid", "list"])("keeps purchase context, checkout price and one review action in %s", (mode) => {
+    const Presentation = mode === "grid" ? ProductGrid : ProductList;
+    const target = repeatPurchaseHref({ period: 90, sort: "frequent", search: "camera", page: 3 });
+    expect(target).toBe("/cabinet/repeat-purchase?period=90&search=camera&sort=frequent&page=3");
+    render(<Presentation
+      capabilities={{ ...capabilities, showPrice: true }}
+      catalogState={catalogState}
+      companyId={null}
+      products={[product, { ...product, id: "legacy" }]}
+      productSlots={{
+        [product.id]: {
+          actions: <button type="button">Review purchase</button>,
+          commercial: <span>460 MDL</span>,
+          context: <span>2 orders • 16 units</span>,
+          favorite: false,
+        },
+        legacy: { context: null, actions: null, favorite: false, replacement: <article>Archived product</article> },
+      }}
+      returnTargetOverride={target}
+      userId={null}
+    />);
+    expect(screen.getByText("2 orders • 16 units")).toBeInTheDocument();
+    expect(screen.getByText("460 MDL")).toBeInTheDocument();
+    expect(screen.getByText("Archived product")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review purchase" })).toBeInTheDocument();
+    expect(screen.queryByTestId("quantity-cart")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Direct order" })).not.toBeInTheDocument();
+    const url = new URL(screen.getAllByRole("link", { name: "Camera" })[0].getAttribute("href")!, "https://www.nsd.md");
+    expect(url.searchParams.get("returnTo")).toBe(target);
+  });
+
   it("renders accessible icon-only merchandising badges", () => {
     const { container } = renderList();
 

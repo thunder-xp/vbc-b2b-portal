@@ -100,15 +100,17 @@ export interface CartRepository {
   }): Promise<EstimateCartTransferResult>;
   mergeOrderReorderItems(input: {
     orderId: string;
+    expectedCartId: string | null;
     requestKey: string;
     requestFingerprint: string;
-    items: Array<{ lineId: string; quantity: number }>;
+    items: Array<{ lineId: string; productId: string; quantity: number }>;
     summary: Record<string, number>;
   }): Promise<{
     cartId: string;
     repeated: boolean;
     addedProductIds: string[];
     updatedProductIds: string[];
+    totalUnitCount?: number;
   }>;
 }
 

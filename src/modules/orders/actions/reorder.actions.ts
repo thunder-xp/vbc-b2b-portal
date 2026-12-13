@@ -8,38 +8,42 @@ import { getAuthenticatedUserId } from "../../access-control/actions/service-fac
 import type { QuickReorderConversionResultDto, QuickReorderPreviewDto } from "../services";
 import { createQuickReorderService } from "./service-factory";
 
-export async function getQuickReorderPreviewAction(orderId: string): Promise<ActionResult<QuickReorderPreviewDto>> {
+const previewSchema = z.object({
+  orderId: z.string().uuid(),
+  lineIds: z.array(z.string().uuid()).min(1).max(200).optional(),
+});
+
+export async function getQuickReorderPreviewAction(orderId: string, lineIds?: string[]): Promise<ActionResult<QuickReorderPreviewDto>> {
+  const parsed = previewSchema.safeParse({ orderId, lineIds });
+  if (!parsed.success) return invalidInput();
   try {
-    return success("Данные для повторного заказа загружены.", await createQuickReorderService().preview(await getAuthenticatedUserId(), orderId));
+    const preview = await createQuickReorderService().preview(await getAuthenticatedUserId(), parsed.data.orderId, parsed.data.lineIds);
+    return success("Данные для повторной закупки загружены.", preview);
   } catch (error) {
     return failureFromError(error);
   }
 }
 
-const selectionSchema = z.array(z.object({
-  lineId: z.string().uuid(),
-  quantity: z.number().int().min(1).max(9999),
-})).min(1).max(200);
-
-const historicalDemandSchema = z.object({
+const confirmationSchema = z.object({
   orderId: z.string().uuid(),
   requestKey: z.string().uuid(),
-  lineId: z.string().uuid().optional(),
+  expectedCartId: z.string().uuid().nullable(),
+  lines: z.array(z.object({
+    lineId: z.string().uuid(),
+    quantity: z.number().int().min(1).max(9999),
+    confirmationToken: z.string().regex(/^[0-9a-f]{64}$/),
+  })).min(1).max(200),
 });
 
-export async function addHistoricalOrderToCartAction(input: {
-  orderId: string;
-  requestKey: string;
-  lineId?: string;
-}): Promise<ActionResult<QuickReorderConversionResultDto>> {
-  const parsed = historicalDemandSchema.safeParse(input);
-  if (!parsed.success) return invalidInput("Не удалось определить заказ или позицию.");
+export async function addHistoricalOrderToCartAction(
+  input: z.infer<typeof confirmationSchema>,
+): Promise<ActionResult<QuickReorderConversionResultDto>> {
+  const parsed = confirmationSchema.safeParse(input);
+  if (!parsed.success) return invalidInput();
   try {
     const result = await createQuickReorderService().addSelectedToCart(await getAuthenticatedUserId(), parsed.data);
-    revalidatePath("/cabinet/cart");
-    revalidatePath(`/cabinet/orders/${parsed.data.orderId}`);
-    revalidatePath("/cabinet", "layout");
-    return success("Заказ обработан в корзине.", result);
+    if (result.cartId) revalidatePath("/cabinet/cart");
+    return success("Выбранные товары обработаны.", result);
   } catch (error) {
     return failureFromError(error);
   }
@@ -49,27 +53,20 @@ export async function addQuickReorderToCartAction(
   _state: ActionResult<QuickReorderConversionResultDto | null>,
   formData: FormData,
 ): Promise<ActionResult<QuickReorderConversionResultDto | null>> {
-  const orderId = text(formData, "orderId");
-  const requestKey = text(formData, "requestKey");
-  let lines: z.infer<typeof selectionSchema>;
+  const target = formData.get("expectedCartId");
+  if (typeof target !== "string") return invalidInput();
+  let lines: z.infer<typeof confirmationSchema>["lines"];
   try {
-    lines = selectionSchema.parse(JSON.parse(text(formData, "lines")));
+    lines = JSON.parse(text(formData, "lines"));
   } catch {
-    return invalidInput("Проверьте выбранные позиции и количество.");
+    return invalidInput();
   }
-  if (!orderId || !requestKey) return invalidInput("Не удалось определить попытку добавления.");
-  try {
-    const result = await createQuickReorderService().addSelectedToCart(
-      await getAuthenticatedUserId(),
-      { orderId, requestKey, lines },
-    );
-    revalidatePath("/cabinet/cart");
-    revalidatePath(`/cabinet/orders/${orderId}`);
-    revalidatePath("/cabinet", "layout");
-    return success(result.repeated ? "Результат предыдущей попытки восстановлен." : "Выбранные товары обработаны.", result);
-  } catch (error) {
-    return failureFromError(error);
-  }
+  return addHistoricalOrderToCartAction({
+    orderId: text(formData, "orderId"),
+    requestKey: text(formData, "requestKey"),
+    expectedCartId: target === "" ? null : target,
+    lines,
+  });
 }
 
 function text(formData: FormData, key: string): string {

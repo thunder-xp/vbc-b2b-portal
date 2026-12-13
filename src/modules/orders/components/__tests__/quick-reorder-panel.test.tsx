@@ -56,7 +56,7 @@ function preview(): QuickReorderPreviewDto {
 
 function previewLine(lineId: string, productName: string, quantity: number, status: QuickReorderLineStatus, selected: boolean): QuickReorderPreviewLineDto {
   return {
-    lineId, productId: `product-${lineId}`, imageUrl: null, sku: "SKU-1", productName,
+    lineId, confirmationToken: "a".repeat(64), productId: `product-${lineId}`, imageUrl: null, sku: "SKU-1", productName,
     historicalQuantity: quantity,
     historicalUnitPrice: { amount: 8, currencyCode: "USD", formatted: "$8.00" },
     currentUnitPrice: { amount: 10, currencyCode: "USD", formatted: "$10.00" },

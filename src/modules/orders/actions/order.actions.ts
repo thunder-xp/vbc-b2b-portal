@@ -13,6 +13,7 @@ import type { PartnerOrder } from "../types";
 import type { CheckoutFulfillmentMethod, CheckoutPaymentMethod } from "../repositories";
 import { partnerOrderRedirectTo } from "../order-navigation";
 import { createPartnerOrderHistoryService, createPartnerOrderService } from "./service-factory";
+import { createPartnerOrderHistoryListService } from "./order-history-list.factory";
 import { orderSubmissionFailure } from "./order-action-error";
 import { paymentReturnCookieMaxAgeSeconds, paymentReturnCookieName } from "../../payments/payment-return-access";
 import { createB2bPaymentService, maibConfigurationSummary } from "../../payments/server";
@@ -151,7 +152,7 @@ export async function getPartnerOrderHistoryAction(orderId: string): Promise<Act
   try {
     const userId = await getAuthenticatedUserId();
     const authenticatedAt = performance.now();
-    const detail = await createPartnerOrderHistoryService().get(userId, orderId);
+    const detail = await createPartnerOrderHistoryListService().get(userId, orderId);
     const completedAt = performance.now();
     console.info(JSON.stringify({
       event: "partner_order_detail_loaded",

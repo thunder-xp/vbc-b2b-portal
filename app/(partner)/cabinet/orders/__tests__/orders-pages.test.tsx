@@ -43,6 +43,7 @@ const summary = {
   statusLabel: "Подтверждён",
   statusCode: "open" as const,
   posted: true,
+  canRepeat: true,
   documentDate: "2026-07-15T10:00:00Z",
   deliveryDate: "2026-08-01",
   documentTotal: "1 000,00 MDL",
@@ -141,6 +142,7 @@ describe("partner order history pages", () => {
       data: {
         ...summary,
         companyName: "ALERT-SS SRL",
+        canRepeat: false,
         originType: "internal_1c",
         originLabel: "Заказ из истории Novotech",
         lines: [{ productName: "Camera", sku: "400691", quantity: 2, unitPrice: "500,00 MDL", lineTotal: "1 000,00 MDL" }],
@@ -167,8 +169,7 @@ describe("partner order history pages", () => {
     expect(screen.getByTestId("order-metadata-row")).toHaveTextContent("1 000,00 MDL");
     expect(screen.getByRole("heading", { name: "Состав" })).toBeInTheDocument();
     expect(screen.queryByText("Текущий состав в 1С")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "В корзину" })).toHaveAttribute("href", `/cabinet/orders/${summary.id}/reorder`);
-    expect(screen.getByRole("link", { name: "В корзину" }).querySelector(".lucide-shopping-cart")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Повторить весь заказ" })).not.toBeInTheDocument();
   });
 
   it("renders a confirmed-not-created attempt as a preserved-cart recovery state", async () => {
@@ -206,30 +207,35 @@ describe("partner order history pages", () => {
     expect(screen.queryByRole("link", { name: "Купить снова" })).not.toBeInTheDocument();
   });
 
-  it("opens the shared Live Commerce Selection flow from an eligible completed order", async () => {
+  it("shows confirmed portal lines independently of the current price and without guessing VAT", async () => {
     mocks.get.mockResolvedValue({
       success: true,
       data: {
-        ...summary,
-        statusCode: "completed",
-        companyName: "ALERT-SS SRL",
-        originType: "partner_platform",
-        originLabel: null,
-        lines: [],
-        timeline: [],
-        portalSnapshot: null,
-        documents: [],
+        ...summary, statusCode: "completed", originType: "partner_platform", portalSubmissionState: "confirmed_created",
+        lines: [{ lineId: "line-1", productName: "Camera", sku: "400691", quantity: 2, unitPrice: "500,00 MDL",
+          lineTotal: "1 000,00 MDL", current: { price: "610,00 MDL", stock: 4, status: "available", canRepeat: true, analogs: [] } }],
+        timeline: [], portalSnapshot: null, documents: [],
       },
     });
+    const { container } = render(await OrderDetailPage({ params: Promise.resolve({ id: summary.id }) }));
+    expect(screen.getByRole("heading", { name: "Состав" })).toBeInTheDocument();
+    expect(screen.getByText("Camera")).toBeInTheDocument();
+    expect(container.querySelector("[data-historical-price]")).toHaveTextContent("500,00 MDL");
+    expect(container.querySelector("[data-current-price]")).toHaveTextContent("610,00 MDL");
+    expect(screen.queryByText(/НДС/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Повторить весь заказ" })).toBeEnabled();
+    expect(screen.getByRole("checkbox", { name: /Camera/ })).toBeEnabled();
+  });
 
-    render(await OrderDetailPage({ params: Promise.resolve({ id: summary.id }) }));
-
-    expect(screen.getByRole("link", { name: "В корзину" })).toHaveAttribute(
-      "href",
-      `/cabinet/quick-order?repeatOrder=${summary.id}`,
-    );
-    expect(screen.queryByRole("heading", { name: "Состав" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Состав при отправке из платформы")).not.toBeInTheDocument();
+  it("retains the product search, date range and status in links to details and pagination", async () => {
+    mocks.list.mockResolvedValue({ success: true, data: {
+      orders: [{ ...summary, documentCount: 2 }], filter: "completed", search: "Q-21",
+      from: "2026-07-01", to: "2026-07-10", page: 1, totalPages: 2, total: 26, freshness: summary.freshness,
+    } });
+    render(await OrdersPage({ searchParams: Promise.resolve({ query: "Q-21", from: "2026-07-01", to: "2026-07-10", status: "completed" }) }));
+    const href = screen.getByRole("link", { name: /NSUU-001/ }).getAttribute("href")!;
+    expect(new URL(href, "https://example.com").searchParams.get("back")).toBe("/cabinet/orders?status=completed&query=Q-21&from=2026-07-01&to=2026-07-10");
+    expect(screen.getByRole("link", { name: /Документы/ })).toHaveAttribute("href", href + "#documents");
   });
 
   it("returns safe not-found behavior for an inaccessible deleted order", async () => {
