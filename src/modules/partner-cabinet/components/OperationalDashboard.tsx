@@ -11,6 +11,7 @@ import { OpportunityCard } from "../../commercial-opportunities/components/Oppor
 import { SupportDashboardBlock } from "../../partner-support";
 import { formatPartnerDate, formatPartnerMoney, partnerText, type PartnerLocale } from "../../partner-locale";
 import { SalesTrendSummary } from "./SalesTrendSummary";
+import { DashboardProductCarousel } from "./DashboardProductCarousel";
 import { FinanceControlCenter } from "./FinanceControlCenter";
 import { DashboardFulfilment } from "./DashboardFulfilment";
 import { partnerNavigationIcons } from "./partner-navigation-icons";
@@ -74,13 +75,13 @@ export function OperationalDashboard({
         />
         <DiscoverySection locale={locale} products={workspace.discoveryProducts} workspace={workspace} />
         <SpecialOffersSection locale={locale} products={workspace.specialOfferProducts} workspace={workspace} />
-        {href("orders") ? <SalesSection analytics={workspace.salesAnalytics} locale={locale} /> : null}
       </div>
       <aside aria-label={locale === "ro" ? "Situația companiei" : "Сводка компании"} className={styles.rail} data-dashboard-rail>
         <DashboardOverviewCards locale={locale} workspace={workspace} />
         {href("finance") && workspace.financeControl ? (
           <FinanceControlCenter control={workspace.financeControl} guidance={workspace.financeGuidance} locale={locale} />
         ) : null}
+        {href("orders") ? <SalesSection analytics={workspace.salesAnalytics} locale={locale} /> : null}
         <DashboardFulfilment locale={locale} workspace={workspace} />
         {href("support") ? <SupportDashboardBlock items={workspace.supportTickets ?? []} locale={locale} /> : null}
       </aside>
@@ -96,10 +97,11 @@ function DiscoverySection({ locale, products = [], workspace }: {
   if (!products.length) return null;
   return (
     <section aria-labelledby="dashboard-discovery" data-dashboard-section="discovery">
-      <SectionHeading actionHref="/cabinet/catalog" actionLabel={partnerText(locale, "dashboard.openShowcase")} id="dashboard-discovery" title={partnerText(locale, "dashboard.forYou")} />
-      <div className={styles.productRow}>
-        {products.slice(0, 6).map((item, index) => <div className={discoveryProductVisibilityClass(index)} data-dashboard-discovery-product={index + 1} key={item.product.id}><ProductCard analyticsEventName="dashboard_novotech_offer_opened" analyticsSurface="dashboard_discovery" capabilities={workspace.capabilities.productCard} commercialView={item.commercialView} contextBadge={item.primaryDiscoverySignal === "ARRIVAL" ? partnerText(locale, "dashboard.arrival") : undefined} locale={locale} product={item.product} /></div>)}
-      </div>
+      <DashboardProductCarousel locale={locale} heading={
+        <SectionHeading actionHref="/cabinet/catalog" actionLabel={partnerText(locale, "dashboard.openShowcase")} id="dashboard-discovery" title={partnerText(locale, "dashboard.forYou")} />
+      }>
+        {products.slice(0, 6).map((item, index) => <div className="h-full min-w-0" data-dashboard-discovery-product={index + 1} key={item.product.id}><ProductCard analyticsEventName="dashboard_novotech_offer_opened" analyticsSurface="dashboard_discovery" capabilities={workspace.capabilities.productCard} commercialView={item.commercialView} contextBadge={item.primaryDiscoverySignal === "ARRIVAL" ? partnerText(locale, "dashboard.arrival") : undefined} locale={locale} product={item.product} /></div>)}
+      </DashboardProductCarousel>
     </section>
   );
 }
@@ -112,10 +114,11 @@ function SpecialOffersSection({ locale, products = [], workspace }: {
   if (!products.length) return null;
   return (
     <section aria-labelledby="dashboard-special-offers" data-dashboard-section="special-offers">
-      <SectionHeading actionHref="/cabinet/offers" actionLabel={partnerText(locale, "dashboard.allSpecialOffers")} id="dashboard-special-offers" title={partnerText(locale, "dashboard.specialOffers")} />
-      <div className={styles.productRow}>
+      <DashboardProductCarousel locale={locale} heading={
+        <SectionHeading actionHref="/cabinet/offers" actionLabel={partnerText(locale, "dashboard.allSpecialOffers")} id="dashboard-special-offers" title={partnerText(locale, "dashboard.specialOffers")} />
+      }>
         {products.slice(0, 5).map((item, index) => (
-          <div className={specialOfferVisibilityClass(index)} data-dashboard-special-offer={index + 1} key={item.product.id}>
+          <div className="h-full min-w-0" data-dashboard-special-offer={index + 1} key={item.product.id}>
             <ProductCard
               analyticsEventName="dashboard_novotech_offer_opened"
               analyticsSurface="dashboard_offers"
@@ -130,25 +133,9 @@ function SpecialOffersSection({ locale, products = [], workspace }: {
             />
           </div>
         ))}
-      </div>
+      </DashboardProductCarousel>
     </section>
   );
-}
-
-export function specialOfferVisibilityClass(index: number): string {
-  if (index === 0) return "min-w-0";
-  if (index === 1) return "hidden min-w-0 sm:block";
-  if (index === 2) return "hidden min-w-0 lg:block";
-  if (index === 3) return "hidden min-w-0 xl:block";
-  return "hidden min-w-0 2xl:block";
-}
-
-export function discoveryProductVisibilityClass(index: number): string {
-  if (index === 0) return "min-w-0";
-  if (index === 1) return "hidden min-w-0 sm:block";
-  if (index === 2) return "hidden min-w-0 lg:block";
-  if (index < 4) return "hidden min-w-0 xl:block";
-  return "hidden min-w-0 2xl:block";
 }
 
 function ContinueWork({ locale, workspace }: { locale: PartnerLocale; workspace: WorkspaceHomeDto }) {
@@ -217,15 +204,16 @@ function RepeatPurchaseSection({
   if (!products.length) return null;
   return (
     <section aria-labelledby={`dashboard-${analyticsSurface}`} data-dashboard-section="repeat-purchase">
-      <SectionHeading
-        actionHref={selectionFullHref(periods.repeat)}
-        actionLabel={partnerText(locale, "dashboard.openAll")}
-        count={hiddenDashboardProductCount(eligibleCount, products.length)}
-        id={`dashboard-${analyticsSurface}`}
-        title={title}
-        titleAccessory={<RollingPeriodSelector activePeriod={periods.repeat} hrefForPeriod={dashboardPeriodHref} locale={locale} />}
-      />
-      <div className={styles.productRow}>
+      <DashboardProductCarousel locale={locale} heading={
+        <SectionHeading
+          actionHref={selectionFullHref(periods.repeat)}
+          actionLabel={partnerText(locale, "dashboard.openAll")}
+          count={hiddenDashboardProductCount(eligibleCount, products.length)}
+          id={`dashboard-${analyticsSurface}`}
+          title={title}
+          titleAccessory={<RollingPeriodSelector activePeriod={periods.repeat} hrefForPeriod={dashboardPeriodHref} locale={locale} />}
+        />
+      }>
         {products.slice(0, 5).map((item) => (
           <ProductCard
               analyticsEventName={
@@ -246,7 +234,7 @@ function RepeatPurchaseSection({
               key={item.product.id}
           />
         ))}
-      </div>
+      </DashboardProductCarousel>
     </section>
   );
 }
@@ -268,20 +256,23 @@ function SalesSection({
 }) {
   if (!analytics) return null;
   return (
-    <section aria-labelledby="dashboard-sales" className="flex min-w-0 flex-col" data-dashboard-section="sales">
+    <section aria-labelledby="dashboard-sales" className="min-w-0 border border-zinc-200 bg-white p-4" data-dashboard-section="sales">
       <SectionHeading
         actionHref="/cabinet/orders"
         actionLabel={partnerText(locale, "dashboard.openSales")}
         id="dashboard-sales"
         title={partnerText(locale, "dashboard.sales")}
       />
-      <div className="mt-3 flex-1 border border-zinc-200 bg-white p-3" data-analytics-card data-sales-panel>
+      <div className="mt-2" data-analytics-card data-sales-panel>
         {analytics.series.length ? (
           <>
             <div>
               <SalesTrendSummary locale={locale} series={analytics.series} />
             </div>
-            <SalesLineCharts analytics={analytics} locale={locale} />
+            <details className="mt-3 border-t border-zinc-200 pt-2">
+              <summary className="cursor-pointer text-sm font-semibold text-emerald-800">{partnerText(locale, "dashboard.salesDynamics")}</summary>
+              <SalesLineCharts analytics={analytics} locale={locale} />
+            </details>
           </>
         ) : (
           <div className="mt-3 border border-dashed border-zinc-300 bg-zinc-50 p-5 text-sm text-zinc-600" data-sales-empty>
@@ -301,9 +292,8 @@ function SalesLineCharts({
   locale: PartnerLocale;
 }) {
   return (
-    <div className="mt-3 border-t border-zinc-200 pt-3" data-dashboard-chart-type="line">
+    <div className="mt-2" data-dashboard-chart-type="line">
       <div className="flex flex-wrap items-center justify-between gap-2" data-analytics-chart-header>
-        <h3 className="text-sm font-semibold text-zinc-950">{partnerText(locale, "dashboard.salesDynamics")}</h3>
         <p className="text-xs text-zinc-600">{partnerText(locale, "dashboard.procurementSource")}</p>
       </div>
         <p className="mt-2 text-xs font-medium tabular-nums text-zinc-500" data-sales-context-period>
@@ -340,10 +330,10 @@ function SalesLineCharts({
                 />
               ))}
             </div>
-            <div aria-hidden="true" className="relative h-7 border-t border-zinc-200 bg-white" data-sales-axis>
+            <div aria-hidden="true" className="@container relative h-7 border-t border-zinc-200 bg-white" data-sales-axis>
               {series.points.filter((point) => point.showLabel).map((point) => (
                 <span
-                  className={`absolute top-1 whitespace-nowrap text-[10px] font-medium text-zinc-500 ${point.showLabelOnMobile ? "" : "hidden sm:block"} ${point.labelAlign === "start" ? "" : point.labelAlign === "end" ? "-translate-x-full" : "-translate-x-1/2"}`}
+                  className={`absolute top-1 whitespace-nowrap text-[10px] font-medium text-zinc-500 ${point.showLabelOnMobile ? "" : "hidden @lg:block"} ${point.labelAlign === "start" ? "" : point.labelAlign === "end" ? "-translate-x-full" : "-translate-x-1/2"}`}
                   data-sales-month={point.month}
                   key={point.month}
                   style={{ left: `${point.xPercent}%` }}

@@ -37,21 +37,7 @@
   margin-top: 8px;
 }
 
-.productRow {
-  position: relative;
-  grid-auto-flow: column;
-  grid-template-columns: none;
-  grid-auto-columns: 100%;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
-  scrollbar-color: #a1a1aa transparent;
-}
-
-.productRow > * {
-  scroll-snap-align: start;
-}
+.productRow > div > * { height: 100%; }
 
 .productRow [data-product-card-media] {
   width: 100%;
@@ -92,28 +78,12 @@
 
 .rail progress::-moz-progress-bar { background-color: currentColor; }
 
-@container (min-width: 29rem) {
-  .productRow { grid-auto-columns: calc((100% - 0.75rem) / 2); }
-}
-
 @container (min-width: 41rem) {
   .shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
-@container (min-width: 42rem) {
-  .productRow { grid-auto-columns: calc((100% - 1.5rem) / 3); }
-}
-
-@container (min-width: 57rem) {
-  .productRow { grid-auto-columns: calc((100% - 2.25rem) / 4); }
-}
-
-@container (min-width: 72rem) {
-  .productRow { grid-auto-columns: calc((100% - 3rem) / 5); }
-}
-
 @media (min-width: 1200px) {
-  .dashboard { grid-template-columns: minmax(0, 1fr) clamp(19rem, 24vw, 24rem); }
+  .dashboard { grid-template-columns: minmax(0, 1fr) var(--partner-rail-width); }
 }
 
 @media (max-width: 1199px) {
@@ -140,7 +110,7 @@
 }
 
 
-.workspace > section:not([data-dashboard-section="sales"]) {
+.workspace > section {
   padding: 12px 16px;
   background: white;
   border: 1px solid var(--partner-line);
@@ -161,7 +131,8 @@
 .opportunities [data-opportunity-price] { align-self: center; }
 .opportunities [data-opportunity-identity] { overflow-wrap: anywhere; }
 .opportunities [data-opportunity-zone="commercial"] > p { margin-top: 4px; }
-.workspace [data-analytics-card] { border-radius: var(--partner-card); }
+.rail [data-sales-metrics] { grid-template-columns: minmax(0, 1fr); }
+.rail [data-sales-period-label] { padding-inline: 2px; }
 .workspace h2 { font-size: clamp(18px, 1.3vw, 20px); }
 .workspace [data-dashboard-section="priority-work"]:not(:has(a)) { display: none; }
 .workspace .shortcuts > a {
@@ -200,6 +171,10 @@
   .workspace [data-dashboard-section="priority-work"] a { min-height: 56px; }
 }
 @media (max-width: 640px) {
-  .workspace > section:not([data-dashboard-section="sales"]) { padding: 12px; }
+  /* Share one row between the section link and paging controls. */
+  .carouselHeading:has([data-carousel-controls]) > div:first-child,
+  .carouselHeading:has([data-carousel-controls]) [data-dashboard-section-heading] { display: contents; }
+  .carouselHeading:has([data-carousel-controls]) [data-dashboard-section-heading] > div { flex-basis: 100%; }
+  .workspace > section { padding: 12px; }
   .workspace .shortcuts > a { padding: 12px; grid-template-rows: 28px auto 1fr; }
 }

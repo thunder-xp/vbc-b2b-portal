@@ -25,7 +25,7 @@ const LABELS: Record<
 
 export type MerchandisingBadgeVariant = MerchandisingLabelCode | "REPLENISHMENT";
 
-const BADGE_CLASS = "inline-flex h-6 max-w-full shrink-0 items-center whitespace-nowrap rounded-sm border px-2 text-center text-[11px] font-semibold leading-4 shadow-sm";
+const BADGE_CLASS = "inline-flex h-6 max-w-full shrink-0 items-center whitespace-nowrap rounded-sm border px-2 text-center text-xs font-semibold leading-4 normal-case shadow-sm";
 
 export function MerchandisingBadge({ icon, label, variant }: { icon?: ReactNode; label: string; variant: MerchandisingBadgeVariant }) {
   const className = variant === "REPLENISHMENT"

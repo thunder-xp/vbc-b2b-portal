@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ShoppingCart } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { recordBehaviorInteraction } from "../../behavior-analytics/components/BehaviorViewEvent";
 import type { BehaviorEventName } from "../../behavior-analytics/types";
@@ -18,13 +18,20 @@ export function AddToCartButton({ productId, showQuantityLabel = true, compact, 
   selectedQuantity?: number | null;
   onSuccess?: () => void;
 }) {
-  const copy = getCatalogCopy(usePartnerLocale());
+  const locale = usePartnerLocale();
+  const copy = getCatalogCopy(locale);
   const [inputQuantity, setQuantity] = useState(1);
   const quantity = selectedQuantity === undefined ? inputQuantity : selectedQuantity;
   const [feedback, setFeedback] = useState<{ cartId: string | null; message: string } | null>(null);
   const [pending, setPending] = useState(false);
   const { add, name, busy, active } = useCartWorkspace();
   const message = feedback?.cartId === (active?.id ?? null) ? feedback.message : null;
+  const confirmed = message === copy.addedToCart;
+  useEffect(() => {
+    if (feedback?.message !== copy.addedToCart) return;
+    const timer = window.setTimeout(() => setFeedback(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [feedback, copy.addedToCart]);
   const label = `${copy.addToCart} · ${name}`;
   return <div className={compact ? "relative shrink-0" : "min-w-0 max-w-full space-y-1.5"}>
     <div className="flex min-w-0 max-w-full flex-wrap gap-2">
@@ -32,7 +39,7 @@ export function AddToCartButton({ productId, showQuantityLabel = true, compact, 
       <input aria-label={copy.quantity} className="h-11 w-24 rounded-md border border-zinc-300 px-3 text-center text-sm" max={9999} min={1} onChange={(event) => setQuantity(normalizeQuantity(event.target.valueAsNumber))} type="number" value={inputQuantity} />
     </label>}
     <button aria-label={compact && active?.name ? label : copy.addToCart} title={label}
-      data-product-card-primary-action data-action-level="primary"
+      data-product-card-primary-action data-action-level="primary" data-cart-confirmed={confirmed || undefined}
       className={`mt-auto inline-flex h-11 min-h-11 min-w-0 max-w-full items-center justify-center gap-2 rounded-md bg-emerald-700 ${compact ? "w-11" : selectedQuantity !== undefined ? "w-full px-2" : "px-5"} text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-60`} disabled={pending || busy || active?.submitting || quantity === null} onClick={async () => {
       if (quantity === null) return;
       setFeedback(null);
@@ -51,11 +58,12 @@ export function AddToCartButton({ productId, showQuantityLabel = true, compact, 
         return result.data;
       }).finally(() => setPending(false));
     }} type="button">
-      {compact && message === copy.addedToCart ? <Check aria-hidden="true" className="size-5" /> : <ShoppingCart aria-hidden="true" className={compact ? "size-5" : "size-4"} />}
-      <span className={compact ? "sr-only" : "truncate"}>{pending ? copy.adding : copy.addToCart}</span>
+      {confirmed ? <Check aria-hidden="true" className="size-5" /> : <ShoppingCart aria-hidden="true" className={compact ? "size-5" : "size-4"} />}
+      <span className={compact ? "sr-only" : "truncate"}>{pending ? copy.adding : confirmed ? (locale === "ro" ? "Adăugat" : "Готово") : copy.addToCart}</span>
     </button>
     </div>
-    {message && <p aria-live="polite" className={compact ? message === copy.addedToCart ? "sr-only" : "absolute bottom-0 right-0 z-10 w-44 rounded bg-rose-50 p-1 text-xs text-rose-900" : message === copy.addedToCart ? "break-words text-xs font-medium text-emerald-700" : "text-xs font-medium text-rose-700"}>{!compact && message === copy.addedToCart ? `${message} · ${name}` : message}</p>}
+    <span aria-live="polite" className="sr-only">{confirmed ? `${message} · ${name}` : ""}</span>
+    {message && !confirmed && <p role="alert" className={compact ? "absolute bottom-0 right-0 z-10 w-44 rounded bg-rose-50 p-1 text-xs text-rose-900" : "text-xs font-medium text-rose-700"}>{message}</p>}
   </div>;
 }
 

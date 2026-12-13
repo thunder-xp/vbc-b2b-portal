@@ -35,7 +35,10 @@ describe("partner platform visual unification contract", () => {
     expect(layout).toMatch(/<main className=.*px-4 py-4 lg:px-6.*data-partner-content>/);
     expect(header.match(/<CatalogSearch\b/g)).toHaveLength(1);
     expect(header).toContain("px-4 py-2 lg:px-6");
-    expect(header).toContain("lg:max-w-xl");
+    expect(header).not.toContain("lg:max-w-xl");
+    for (const file of ["app/globals.css", "src/modules/partner-cabinet/components/OperationalDashboard.module.css"]) {
+      expect(read(file)).toContain("grid-template-columns: minmax(0, 1fr) var(--partner-rail-width)");
+    }
     expect(header).not.toContain("lg:justify-end");
     expect(header).not.toContain("lg:grid-cols-[minmax(18rem,36rem)_auto]");
     expect(breadcrumbs).toContain("col-span-2");
@@ -55,7 +58,8 @@ describe("partner platform visual unification contract", () => {
     expect(dashboard).toContain('data-dashboard-section="priority-work"');
     expect(dashboard).toContain("data-dashboard-workspace");
     expect(dashboard).toContain("data-dashboard-rail");
-    expect(layout).toContain("grid-template-columns: minmax(0, 1fr) clamp(");
+    expect(read("app/globals.css")).toContain("--partner-rail-width: clamp(19rem, 24vw, 24rem)");
+    expect(layout).toContain("grid-template-columns: minmax(0, 1fr) var(--partner-rail-width)");
     expect(layout).toContain(".workspace, .rail { display: contents; }");
     expect(layout).toContain('[data-opportunity-zone="commercial"]');
     expect(layout).toContain("grid-column: 1 / -1;");

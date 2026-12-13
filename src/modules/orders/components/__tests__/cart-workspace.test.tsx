@@ -54,7 +54,9 @@ describe("partner project carts", () => {
     fireEvent.change(selector, { target: { value: main.id } });
     expect(actions.selectProjectCartAction).not.toHaveBeenCalled();
     await act(async () => finish());
-    expect(screen.getByText("Добавлено в корзину · Магазин")).toBeVisible();
+    expect(screen.getByRole("button", { name: "В корзину · Магазин" })).toHaveAttribute("data-cart-confirmed", "true");
+    expect(screen.getByText("Добавлено в корзину · Магазин")).toHaveClass("sr-only");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Корзина: 6 шт." })).toBeVisible();
     fireEvent.change(selector, { target: { value: main.id } });
     await waitFor(() => expect(selector).toHaveValue(main.id));

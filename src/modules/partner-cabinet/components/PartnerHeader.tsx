@@ -24,7 +24,7 @@ export function PartnerHeader({ context, mobileNavigation }: { context: PartnerW
         <Link className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-md border border-emerald-700 bg-emerald-50 px-3 text-sm font-semibold text-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600" href="/cabinet/quick-order" prefetch={false}><Search aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{quickProductCopy.entry}</span></Link>
         <CartSelector />
       </div> : null}
-      <div className={`${quickProductAvailable ? "hidden lg:flex" : "flex"} order-3 col-span-2 min-w-0 lg:order-none lg:col-span-1 lg:max-w-xl`} data-partner-header-search>
+      <div className={`${quickProductAvailable ? "hidden lg:flex" : "flex"} order-3 col-span-2 min-w-0 lg:order-none lg:col-span-1`} data-partner-header-search>
         {catalogAvailable ? <CatalogSearch capabilities={context.productCard} workspace={{ label: t("shell.globalSearch"), placeholder: t("shell.globalSearchPlaceholder") }} /> : <form action="/cabinet/search" className="w-full" role="search">
         <label className="sr-only" htmlFor="partner-global-search">{t("shell.globalSearch")}</label>
         <div className="relative w-full">

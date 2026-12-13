@@ -90,7 +90,6 @@ export function CartWorkspaceProvider({ initial, children }: { initial: CartWork
     return run(async () => {
       const count = await operation(active?.id ?? null);
       if (count === false) return false;
-      setNotice({ text: `${copy.added} · ${active?.name ?? copy.main}`, failed: false });
       if (typeof count === "number") notifyAuthoritativeCartCount(count, active?.id ?? null);
       // First insert materialises the default cart. Campaign writes do not return a badge count.
       if (!active || typeof count !== "number") {

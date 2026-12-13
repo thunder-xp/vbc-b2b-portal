@@ -68,6 +68,7 @@ body {
 [data-partner-portal] {
   --font-app-sans: Inter, system-ui, sans-serif;
   --partner-card: 12px;
+  --partner-rail-width: clamp(19rem, 24vw, 24rem);
   --partner-control: 8px;
   --partner-green: #087443;
   --partner-line: #e4e8e7;
@@ -122,8 +123,24 @@ body {
   border-color: transparent;
 }
 
-[data-partner-portal] [data-partner-header-search] {
-  max-width: 46rem;
+@media (min-width: 1200px) {
+  [data-partner-main-shell]:has([data-dashboard-workspace]) [data-partner-header] {
+    grid-template-columns: minmax(0, 1fr) var(--partner-rail-width);
+    column-gap: 1rem;
+  }
+
+  [data-partner-main-shell]:has([data-dashboard-workspace]) [data-testid="partner-header-actions"] {
+    gap: 4px;
+  }
+
+  [data-partner-main-shell]:has([data-dashboard-workspace]) [data-partner-user-name] {
+    display: none;
+  }
+
+  [data-partner-main-shell]:has([data-dashboard-workspace]) [data-partner-header] select {
+    min-width: 0;
+    flex: 1;
+  }
 }
 
 [data-partner-page-header] p {
