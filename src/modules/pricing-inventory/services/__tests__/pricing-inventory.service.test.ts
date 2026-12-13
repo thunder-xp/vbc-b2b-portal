@@ -60,6 +60,18 @@ describe("DefaultPricingInventoryService", () => {
     expect(repo.exchangeRateReads).toBe(1);
   });
 
+  it("keeps empty cart review on the normal commercial path", async () => {
+    const repo = new FakePricingInventoryRepository([], [], [], 18);
+    const fresh = vi.spyOn(repo, "areDerivedPriceDomainsFresh");
+    const resolveCartPrices = vi.fn().mockResolvedValue([]);
+    const service = new DefaultPricingInventoryService(
+      Object.assign(repo, { resolveCartPrices }), new FakeCompanyAccessService(), new FakePermissionService(),
+    );
+    expect(await service.getCartCommercialViews("user-1", "cart-1", [])).toEqual([]);
+    expect(resolveCartPrices).toHaveBeenCalledOnce();
+    expect(fresh).toHaveBeenCalledOnce();
+  });
+
   it("keeps same-SKU STANDARD and CAMPAIGN prices separate with one resolver call", async () => {
     const repository = new FakePricingInventoryRepository([], [], [], 17.6191, 18.041);
     const resolveCartPrices = vi.fn().mockResolvedValue([

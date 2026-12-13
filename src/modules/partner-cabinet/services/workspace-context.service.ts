@@ -95,7 +95,14 @@ export class DefaultPartnerWorkspaceContextService
   }
 
   private async loadWorkspaceContext(userId: string): Promise<PartnerWorkspaceContext> {
-    const profile = await this.userProfileService.getCurrentProfile(userId);
+    // Both reads are scoped to the authenticated user. Check the profile first,
+    // preserving denial precedence even when a concurrent lookup fails.
+    const [profileRead, membershipsRead] = await Promise.allSettled([
+      this.userProfileService.getCurrentProfile(userId),
+      this.companyAccessService.getOwnMemberships(userId),
+    ]);
+    if (profileRead.status === "rejected") throw profileRead.reason;
+    const profile = profileRead.value;
 
     if (!profile) return emptyContext(userId, "", "", "missing_profile");
 
@@ -113,7 +120,8 @@ export class DefaultPartnerWorkspaceContextService
       return emptyContext(profile.id, displayName, profile.email, "suspended", profile.status);
     }
 
-    const memberships = await this.companyAccessService.getOwnMemberships(userId);
+    if (membershipsRead.status === "rejected") throw membershipsRead.reason;
+    const memberships = membershipsRead.value;
     const membership = memberships.find((item) => item.status === MembershipStatus.Active) ?? memberships[0];
 
     if (!membership) {
@@ -137,10 +145,14 @@ export class DefaultPartnerWorkspaceContextService
       };
     }
 
-    let activeContext;
-    try {
-      activeContext = await this.companyAccessService.getActiveCompanyContext(userId, membership.companyId);
-    } catch (error) {
+    // Only the verified active membership supplies the company. Both checks
+    // must succeed before any company data or price label can be returned.
+    const [companyRead, permissionsRead] = await Promise.allSettled([
+      this.companyAccessService.getActiveCompanyContext(userId, membership.companyId),
+      this.permissionService.getEffectivePermissionContext(userId, membership.companyId),
+    ]);
+    if (companyRead.status === "rejected") {
+      const error: unknown = companyRead.reason;
       if (error instanceof ForbiddenError || error instanceof InvalidStateError) {
         return {
           ...emptyContext(profile.id, displayName, profile.email, "suspended", profile.status),
@@ -154,11 +166,9 @@ export class DefaultPartnerWorkspaceContextService
       };
     }
 
-    const permissionContext =
-      await this.permissionService.getEffectivePermissionContext(
-        userId,
-        membership.companyId,
-      );
+    if (permissionsRead.status === "rejected") throw permissionsRead.reason;
+    const activeContext = companyRead.value;
+    const permissionContext = permissionsRead.value;
     const priceTypeReference = activeContext.company.external1cPriceTypeId ?? null;
     const canViewPartnerPrice =
       permissionContext.effectivePermissionCodes.includes(

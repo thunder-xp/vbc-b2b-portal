@@ -278,16 +278,16 @@ export class DefaultPricingInventoryService implements PricingInventoryService {
     const partnerIds = opportunityIds.length
       ? [...new Set([...normalizedProductIds, ...opportunityIds])]
       : normalizedProductIds;
-    const hasCards = normalizedProductIds.length > 0;
+    const pricesOnly = opportunityIds.length > 0 && normalizedProductIds.length === 0;
     const company = await this.resolveActiveCompany(userId);
     const companyId = company.id;
     const [visibility, canViewStock] = await Promise.all([
       this.getCommercialVisibilityForCompany(userId, companyId),
-      hasCards && this.permissionService.hasPermission(userId, companyId, STOCK_PERMISSION),
+      !pricesOnly && this.permissionService.hasPermission(userId, companyId, STOCK_PERMISSION),
     ]);
     const canViewPartnerPrice =
       authoritativePartnerPricing || visibility.canViewPartnerPrice;
-    const canViewRetailPrice = hasCards && visibility.canViewRetailPrice;
+    const canViewRetailPrice = !pricesOnly && visibility.canViewRetailPrice;
     const governedPriceTypeRef = externalPriceTypeRef ?? company.external1cPriceTypeId;
     // A single authenticated batch RPC selects source truth; existing FX projection stays shared.
     const needsEffectivePrices = cartContext && canViewPartnerPrice;
