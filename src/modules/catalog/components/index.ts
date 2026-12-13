@@ -13,7 +13,8 @@ export {
   RESTRICTED_PRODUCT_CARD_CAPABILITIES,
   type ProductCardWorkspaceContext,
 } from "./product-card.model";
-export { ProductDetail, type ProductDetailTab } from "./ProductDetail";
+export { ProductDetail } from "./ProductDetail";
+export type { ProductDetailTab } from "./product-detail-tab";
 export { CATALOG_PRODUCT_GRID_CLASS, ProductGrid } from "./ProductGrid";
 export { ProductImage } from "./ProductImage";
 export { ProductImageGallery } from "./ProductImageGallery";

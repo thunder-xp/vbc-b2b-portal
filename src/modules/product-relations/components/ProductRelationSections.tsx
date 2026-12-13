@@ -118,7 +118,7 @@ function RelationSection({
 }) {
   const surface = type === "analog" ? "product_analog" : "product_related";
   return (
-    <section aria-label={hideTitle ? title : undefined} aria-labelledby={hideTitle ? undefined : `${type}-products-heading`}>
+    <section className="@container" aria-label={hideTitle ? title : undefined} aria-labelledby={hideTitle ? undefined : `${type}-products-heading`}>
       {!hideTitle || description ? <div className="mb-4">
         {!hideTitle ? <h2 className="text-xl font-semibold text-zinc-950" id={`${type}-products-heading`}>{title}</h2> : null}
         {description ? <p className="mt-2 border-l-4 border-amber-500 bg-amber-50 p-3 text-sm text-amber-950">{description}</p> : null}
@@ -131,7 +131,7 @@ function RelationSection({
         route={`/cabinet/catalog/${sourceSlug}`}
         sourceSurface={surface}
       />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 @min-[28rem]:grid-cols-2 @min-[43rem]:grid-cols-3 @min-[58rem]:grid-cols-4 @min-[73rem]:grid-cols-5">
         {cards.map((card) => (
           <ProductCard
             analyticsEventName={type === "analog" ? "product_analog_opened" : "product_related_opened"}

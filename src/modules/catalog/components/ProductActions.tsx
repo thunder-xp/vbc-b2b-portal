@@ -5,7 +5,6 @@ import { ProductSpecificationAction } from "./ProductSpecificationAction";
 import { getCatalogCopy, type PartnerLocale } from "../../partner-locale";
 import type { CatalogProductDetailDto } from "../services";
 import { CatalogQuantityCartAction } from "./CatalogQuantityCartAction";
-import { CartDestination } from "../../orders/components/CartWorkspaceControls";
 
 export function ProductActions({
   canAddToOrder,
@@ -32,9 +31,8 @@ export function ProductActions({
   return (
     <div
       aria-label={copy.productActions}
-      className="mt-3 flex flex-wrap items-end gap-2"
+      className="mt-3 grid min-w-0 grid-cols-1 gap-2"
     >
-      {canAddToOrder && <CartDestination />}
       {canAddToOrder && commercialView?.partnerPrice ? <CatalogQuantityCartAction productId={product.id} sourceSurface="product_detail" /> : null}
       <div
         aria-label={copy.additionalActions}
