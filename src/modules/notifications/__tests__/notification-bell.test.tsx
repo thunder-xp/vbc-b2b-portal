@@ -2,12 +2,15 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { MarkAllNotificationsReadButton, NotificationBell } from "../components";
+import { NotificationCheckbox, NotificationSelection } from "../components/NotificationSelection";
 import { notificationCopy } from "../../partner-locale";
 
 const markRead = vi.fn();
 const markAllRead = vi.fn();
 const refresh = vi.fn();
+const updateSelection = vi.fn();
 vi.mock("../actions/notification.actions", () => ({
+  updateNotificationSelectionAction: (...args: unknown[]) => updateSelection(...args),
   markNotificationReadAction: (...args: unknown[]) => markRead(...args),
   markAllNotificationsReadAction: (...args: unknown[]) => markAllRead(...args),
 }));
@@ -86,6 +89,27 @@ describe("NotificationBell", () => {
       "lg:top-[calc(100%+0.5rem)]",
       "sm:max-w-[calc(100vw-1.5rem)]",
     );
+  });
+
+  it("hides only optional selections and immediately reflects the authoritative global unread count", async () => {
+    const optional = { ...summary.items[0], mandatory: false, id: "00000000-0000-4000-8000-000000000022", title: "Optional" };
+    updateSelection.mockResolvedValueOnce({
+      success: true,
+      data: { ids: [optional.id], unreadCount: 6, markedAt: "2026-07-30T11:00:00Z" },
+    });
+    const items = [...summary.items, optional];
+    render(<>
+      <NotificationBell initialSummary={{ items, unreadCount: 7 }} />
+      <NotificationSelection rows={items.map((item) => ({ id: item.id, read: false, dismissible: !item.mandatory }))}>
+        {items.map((item) => <NotificationCheckbox id={item.id} title={item.title} key={item.id} />)}
+      </NotificationSelection>
+    </>);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Выбрать страницу/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Скрыть выбранные/ }));
+    await waitFor(() => expect(updateSelection).toHaveBeenCalledWith([optional.id], "hide"));
+    fireEvent.click(await screen.findByRole("button", { name: /непрочитано 6/ }));
+    expect(screen.queryByText("Optional")).not.toBeInTheDocument();
+    expect(screen.getByText(summary.items[0].title)).toBeInTheDocument();
   });
 
   it("updates the badge and popover immediately after mark-all succeeds", async () => {

@@ -12,7 +12,7 @@ const capabilities = readFileSync(resolve("src/modules/partner-cabinet/services/
 const estimateWorkflow = readFileSync(resolve("src/modules/estimates/components/EstimateWorkflowPanel.tsx"), "utf8");
 const estimateCopy = readFileSync(resolve("src/modules/partner-locale/estimates-copy.ts"), "utf8");
 const conversionMigration = readFileSync(resolve("supabase/migrations/20260716190000_estimate_versions_workflow.sql"), "utf8");
-const versionIdempotencyMigration = readFileSync(resolve("supabase/migrations/20260903093000_estimate_cart_version_idempotency.sql"), "utf8");
+const versionIdempotencyMigration = readFileSync(resolve("supabase/migrations/20260903095309_estimate_cart_version_idempotency.sql"), "utf8");
 const lifecycleMigration = readFileSync(resolve("supabase/migrations/20260809007000_estimate_business_lifecycle.sql"), "utf8");
 
 describe("estimate sales workspace boundaries", () => {

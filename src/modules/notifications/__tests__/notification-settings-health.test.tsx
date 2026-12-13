@@ -1,10 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { NotificationPreferences } from "../components";
+import type { PartnerCommunicationPreference } from "../types";
+import { setNotificationPreferenceAction } from "../actions/notification.actions";
 
 vi.mock("../actions/notification.actions", () => ({
   setNotificationPreferenceAction: vi.fn(),
@@ -16,51 +18,43 @@ vi.mock("../../behavior-analytics/components", () => ({
   recordBehaviorInteraction: vi.fn(),
 }));
 
-const preferences = [
-  {
-    eventGroup: "orders" as const,
-    inAppEnabled: true,
-    emailEnabled: false,
-    deliveryMode: "immediate" as const,
-  },
-  {
-    eventGroup: "shipments" as const,
-    inAppEnabled: true,
-    emailEnabled: false,
-    deliveryMode: "immediate" as const,
-  },
-  {
-    eventGroup: "company_access" as const,
-    inAppEnabled: true,
-    emailEnabled: false,
-    deliveryMode: "immediate" as const,
-  },
-  {
-    eventGroup: "products" as const,
-    inAppEnabled: true,
-    emailEnabled: false,
-    deliveryMode: "immediate" as const,
-  },
+const base = {
+  inAppEnabled: true,
+  emailEnabled: false,
+  deliveryMode: "immediate" as const,
+  limitDaily: false,
+  disabledOpportunities: [],
+};
+const preferences: PartnerCommunicationPreference[] = [
+  { ...base, eventGroup: "orders", category: "transactional" },
+  { ...base, eventGroup: "shipments", category: "transactional" },
+  { ...base, eventGroup: "company_access", category: "system" },
+  { ...base, eventGroup: "products", category: "optional" },
+  { ...base, eventGroup: "commercial", category: "commercial", disabledOpportunities: ["related_product"] },
 ];
 
 describe("notification preferences and health", () => {
-  it("shows all groups with mandatory in-app and unavailable future delivery", () => {
+  it("only exposes choices for optional in-app communications and recommendation types", () => {
     render(<NotificationPreferences preferences={preferences} />);
-    expect(screen.getByText("Заказы")).toBeInTheDocument();
-    expect(screen.getByText("Отгрузки")).toBeInTheDocument();
+    expect(screen.getByText("Заказы · Отгрузки")).toBeInTheDocument();
     expect(screen.getByText("Доступ сотрудников")).toBeInTheDocument();
-    expect(screen.getByText("Товары и поступления")).toBeInTheDocument();
-    expect(screen.getAllByText("В приложении включено")).toHaveLength(3);
-    expect(screen.getByText("Необязательные уведомления")).toBeInTheDocument();
-    expect(screen.getAllByText("Отправка по email будет доступна позже.")).toHaveLength(4);
-    expect(screen.getAllByText("Ежедневная сводка будет доступна позже.")).toHaveLength(4);
+    expect(screen.getAllByText("В приложении включено")).toHaveLength(2);
+    expect(screen.queryByRole("checkbox", { name: /email|sms|Заказы|Доступ сотрудников/i })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Связанные товары" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Товары и поступления · В приложении/ })).toBeChecked();
+    expect(screen.queryByText("Ежедневная сводка")).toBeNull();
   });
 
-  it("keeps daily and off modes unavailable in this slice", () => {
+  it("saves only the chosen setting and restores server state on failure", async () => {
+    vi.mocked(setNotificationPreferenceAction).mockResolvedValueOnce({
+      success: false, errorCode: "ERROR", message: "Failed", data: null,
+    });
     render(<NotificationPreferences preferences={preferences} />);
-    expect(screen.getAllByRole("option", { name: "Ежедневная сводка" })[0]).toBeDisabled();
-    expect(screen.getAllByRole("option", { name: "Выключено" })[0]).toBeDisabled();
-    expect(screen.getAllByRole("option", { name: "Выключено" })[3]).toBeEnabled();
+    const limit = screen.getByRole("checkbox", { name: /Товары и поступления · Не чаще/ });
+    fireEvent.click(limit);
+    await waitFor(() => expect(setNotificationPreferenceAction).toHaveBeenCalledWith("products", "limit_daily", true));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(limit).not.toBeChecked();
   });
 
   it("guards admin health with the explicit integration permission", () => {

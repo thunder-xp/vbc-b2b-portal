@@ -48,6 +48,19 @@ describe("SupabaseWorkspaceDashboardRepository", () => {
     ).rejects.toBeInstanceOf(WorkspaceDashboardRepositoryError);
   });
 
+  it("accepts imported product and category GUIDs but still rejects malformed catalog keys", async () => {
+    const product = {
+      id: "a6f44ce2-6f55-e22d-4d37-1a37ed887304", categoryId: "4964163d-5fcf-c435-78c8-786c9d85ad02",
+      name: "Camera", slug: "camera", sku: "1", categoryName: null, imageUrl: null, labelCodes: [],
+    };
+    const repository = new SupabaseWorkspaceDashboardRepository();
+    const projection = (item: typeof product) => ({ data: { ...validProjection(), reorderProducts: [item] }, error: null });
+    mocks.rpc.mockResolvedValueOnce(projection(product))
+      .mockResolvedValueOnce(projection({ ...product, id: "invalid" }));
+    await expect(repository.getDashboard("company")).resolves.toMatchObject({ reorderProducts: [product] });
+    await expect(repository.getDashboard("company")).rejects.toBeInstanceOf(WorkspaceDashboardRepositoryError);
+  });
+
   it("uses one server-only login-generation selection RPC", async () => {
     mocks.rpc.mockResolvedValue({
       data: {

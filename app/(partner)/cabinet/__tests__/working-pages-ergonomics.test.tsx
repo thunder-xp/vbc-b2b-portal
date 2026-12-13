@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ offers: vi.fn(), opportunities: vi.fn(), context: vi.fn(), locale: vi.fn(), pathname: "/cabinet/offers" }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(), usePathname: () => mocks.pathname, useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/src/modules/partner-locale/server", () => ({ getPartnerLocale: mocks.locale }));
-vi.mock("@/src/modules/commercial-campaigns/actions", () => ({ listPartnerCampaignsAction: mocks.offers }));
-vi.mock("@/src/modules/commercial-campaigns/components", () => ({ CampaignCard: () => <article>Offer</article> }));
+vi.mock("@/src/modules/commercial-campaigns/actions/partner-offer-feed.actions", () => ({ listPartnerOfferFeedAction: mocks.offers }));
+vi.mock("@/src/modules/commercial-campaigns/components/OfferFeedEvidence", () => ({ OfferFeedEvidence: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/src/modules/commercial-opportunities/actions", () => ({ listCommercialOpportunitiesAction: mocks.opportunities }));
 vi.mock("@/src/modules/commercial-opportunities/components", () => ({ OpportunityCard: ({ opportunity }: { opportunity: { id: string } }) => <article data-opportunity-id={opportunity.id}>Opportunity</article> }));
 vi.mock("@/src/modules/partner-cabinet/actions", () => ({ getPartnerWorkspaceContextAction: mocks.context }));
@@ -19,7 +19,7 @@ describe("compact partner working pages", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.locale.mockResolvedValue("ru");
-    mocks.offers.mockResolvedValue({ success: true, data: { items: [], totalPages: 1 } });
+    mocks.offers.mockResolvedValue({ success: true, data: { items: [], categories: [], brands: [], totalCount: 0, totalPages: 1 } });
     mocks.opportunities.mockResolvedValue({ success: true, data: { items: [], totalCount: 0, page: 1, totalPages: 1 } });
     mocks.context.mockResolvedValue({ success: false });
   });
@@ -33,13 +33,13 @@ describe("compact partner working pages", () => {
     expect(container.querySelector('[data-compact-empty] p')).toBeNull();
     expect(container.textContent).not.toMatch(/Цены и наличие проверяются|Страница 1|Pagina 1/);
     expect(container.querySelector('header')).toBeNull();
-    expect(mocks.offers).toHaveBeenCalledExactlyOnceWith({ filter: "active", page: 1, pageSize: 20 });
+    expect(mocks.offers).toHaveBeenCalledExactlyOnceWith({ filter: "active", page: 1, pageSize: 20, mechanic: "all", search: "", categoryId: undefined, brandId: undefined, sort: "recommended" });
   });
   it("preserves actual multi-page offers navigation and touch targets", async () => {
-    mocks.offers.mockResolvedValue({ success: true, data: { items: [], totalPages: 3 } });
+    mocks.offers.mockResolvedValue({ success: true, data: { items: [], categories: [], brands: [], totalCount: 60, totalPages: 3 } });
     render(await OffersPage({ searchParams: Promise.resolve({ page: "2" }) }));
     expect(screen.getByRole("link", { name: "Назад" })).toHaveClass("min-h-11");
-    expect(screen.getByRole("link", { name: "Далее" })).toHaveAttribute("href", "/cabinet/offers?filter=active&page=3");
+    expect(screen.getByRole("link", { name: "Далее" })).toHaveAttribute("href", "/cabinet/offers?filter=active&mechanic=all&q=&sort=recommended&page=3");
   });
   it.each(["ru", "ro"])("keeps %s Opportunities filters, one title and unchanged request work", async (locale) => {
     mocks.locale.mockResolvedValue(locale);

@@ -38,7 +38,11 @@ export async function dismissCommercialOpportunityAction(opportunityId: string) 
 
 export async function getCommercialOpportunityDiagnosticsAction() {
   await requireAdminPermission("admin.opportunities.view");
-  const { data, error } = await (await createClient()).rpc("get_partner_commercial_opportunity_diagnostics");
+  const client = await createClient();
+  const [{ data, error }, engagement] = await Promise.all([
+    client.rpc("get_partner_commercial_opportunity_diagnostics"),
+    client.rpc("get_partner_opportunity_engagement"),
+  ]);
   if (error || typeof data !== "object" || data === null) throw new Error("Opportunity diagnostics are unavailable.");
-  return data as Record<string, unknown>;
+  return { ...data, engagement: engagement.error ? null : engagement.data } as Record<string, unknown>;
 }

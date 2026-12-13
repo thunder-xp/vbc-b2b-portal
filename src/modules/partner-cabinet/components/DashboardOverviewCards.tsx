@@ -58,7 +58,7 @@ export function DashboardOverviewCards({ locale, workspace }: { locale: PartnerL
       tone={attention ? "warning" : "success"}
     />
     <OverviewCard
-      action={opportunity ? { href: opportunity.href, label: partnerText(locale, opportunityActionKey(opportunity.action)), eventName: "dashboard_continue_work_clicked", metadataSafe: { opportunityType: opportunity.type }, sourceSurface: "dashboard_estimate_sales" } : proposalsHref ? { href: proposalsHref, label: partnerText(locale, "dashboard.allEstimates"), eventName: "dashboard_continue_work_clicked", sourceSurface: "dashboard_estimate_sales" } : null}
+      action={opportunity ? { href: opportunity.href, label: partnerText(locale, opportunityActionKey(opportunity.action)), eventName: "dashboard_continue_work_clicked", metadataSafe: { opportunityType: opportunity.type }, sourceSurface: opportunity.type === "resume_checkout" ? "dashboard_cart" : "dashboard_estimate" } : proposalsHref ? { href: proposalsHref, label: partnerText(locale, "dashboard.allEstimates"), eventName: "dashboard_continue_work_clicked", sourceSurface: "dashboard_estimate_sales" } : null}
       id="sales"
       locale={locale}
       primary={opportunity ? partnerText(locale, opportunityStateKey(opportunity)) : partnerText(locale, proposalsHref ? "dashboard.overviewNoOpportunities" : "dashboard.overviewUnavailable")}

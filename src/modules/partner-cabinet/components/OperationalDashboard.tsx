@@ -11,6 +11,8 @@ import { ProductCard } from "../../catalog/components/ProductCard";
 import type { WorkspaceHomeDto } from "../services";
 import { DashboardTrackedLink } from "./DashboardTrackedLink";
 import { DashboardOverviewCards } from "./DashboardOverviewCards";
+import { DashboardCartContinuation } from "./DashboardCartContinuation";
+import { OpportunityImpressions } from "../../commercial-opportunities/components/OpportunityImpressions";
 import { OpportunityCard } from "../../commercial-opportunities/components/OpportunityCard";
 import { SupportDashboardBlock } from "../../partner-support";
 import { formatPartnerDate, formatPartnerMoney, partnerText, type PartnerLocale } from "../../partner-locale";
@@ -123,11 +125,39 @@ export function discoveryProductVisibilityClass(index: number): string {
 }
 
 function OpportunitySection({ locale, opportunities = [], workspace }: { locale: PartnerLocale; opportunities?: WorkspaceHomeDto["opportunities"]; workspace: WorkspaceHomeDto }) {
-  if (!opportunities.length) return null;
-  return <section aria-labelledby="dashboard-opportunities" data-dashboard-section="purchase-opportunities">
-    <SectionHeading actionHref="/cabinet/opportunities" actionLabel={partnerText(locale, "dashboard.allOpportunities")} id="dashboard-opportunities" title={partnerText(locale, "dashboard.opportunities")} />
-    <div className="mt-3 grid gap-3 xl:grid-cols-2">{opportunities.slice(0, 4).map((opportunity) => <OpportunityCard canAddToOrder={workspace.capabilities.productCard.canAddToOrder} canAddToSpecification={workspace.capabilities.productCard.canAddToSpecification} canManagePurchasingLists={workspace.capabilities.productCard.canManagePurchasingLists} companyId={workspace.viewer?.companyId} key={opportunity.id} locale={locale} opportunity={opportunity} userId={workspace.viewer?.userId} />)}</div>
-  </section>;
+  const continuations = workspace.continuationItems?.filter((item) => item.kind !== "purchasing_list") ?? [];
+  if (!opportunities.length && !continuations.length) return null;
+  const linkClass = "flex min-w-0 items-center justify-between gap-2 rounded-md border border-zinc-200 bg-white px-4 py-3 text-sm font-semibold text-emerald-800 hover:border-emerald-400";
+  return (
+    <section aria-labelledby="dashboard-opportunities" data-dashboard-section="purchase-opportunities">
+      <SectionHeading actionHref="/cabinet/opportunities" actionLabel={partnerText(locale, "dashboard.allOpportunities")} id="dashboard-opportunities" title={partnerText(locale, "dashboard.opportunities")} />
+      <OpportunityImpressions opportunities={opportunities} route="/cabinet" />
+      {opportunities.length ? <div className="mt-3 grid gap-3 xl:grid-cols-2">
+        {opportunities.map((opportunity) => <OpportunityCard
+          canAddToOrder={workspace.capabilities.productCard.canAddToOrder}
+          canAddToSpecification={workspace.capabilities.productCard.canAddToSpecification}
+          canManagePurchasingLists={workspace.capabilities.productCard.canManagePurchasingLists}
+          companyId={workspace.viewer?.companyId}
+          key={opportunity.id}
+          locale={locale}
+          opportunity={opportunity}
+          route="/cabinet"
+          userId={workspace.viewer?.userId}
+        />)}
+      </div> : null}
+      {continuations.length ? <div className="mt-3 grid gap-3 md:grid-cols-2">
+        {continuations.map((item) => item.kind === "cart"
+          ? <DashboardCartContinuation className={linkClass} key={item.id} locale={locale} />
+          : <DashboardTrackedLink className={linkClass} key={item.id} href={item.href} eventName="dashboard_continue_work_clicked" sourceSurface="dashboard_estimate">
+            <span className="min-w-0">
+              <span className="block truncate text-xs text-zinc-600">{item.title || partnerText(locale, "dashboard.draft")}</span>
+              {partnerText(locale, "dashboard.prepareProposal")}
+            </span>
+            <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+          </DashboardTrackedLink>)}
+      </div> : null}
+    </section>
+  );
 }
 
 function OrdersSection({

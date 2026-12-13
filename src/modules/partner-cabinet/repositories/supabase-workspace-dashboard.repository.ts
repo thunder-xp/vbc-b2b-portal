@@ -11,13 +11,14 @@ import type {
   WorkspaceDashboardSelections,
 } from "./workspace-dashboard.repository";
 
+// Imported catalog keys are PostgreSQL GUIDs, including non-RFC values.
 const productCandidateSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   sku: z.string(),
   name: z.string(),
   slug: z.string(),
   imageUrl: z.string().nullable(),
-  categoryId: z.string().uuid().nullable(),
+  categoryId: z.guid().nullable(),
   categoryName: z.string().nullable(),
   labelCodes: z.array(z.enum(["TOP", "NEW", "HOT"])),
   sourceCodes: z.array(z.enum(["TOP", "NEW", "HOT", "ARRIVAL"])).optional(),

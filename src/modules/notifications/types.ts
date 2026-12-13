@@ -1,3 +1,4 @@
+import type { CommercialOpportunityType } from "../commercial-opportunities/types";
 import type { PartnerNotificationGroup } from "./domain/event-catalog";
 
 export type NotificationEventGroup = PartnerNotificationGroup;
@@ -6,6 +7,8 @@ export type NotificationSeverity = "critical" | "warning" | "information" | "suc
 export type PartnerNotification = {
   id: string;
   eventCode: string;
+  productId?: string | null;
+  productName?: string | null;
   eventGroup: NotificationEventGroup;
   severity: NotificationSeverity;
   mandatory: boolean;
@@ -37,25 +40,41 @@ export type NotificationCursor = {
   id: string;
 };
 
+export type NotificationSelectionOperation = "read" | "hide";
+export type NotificationSelectionResult = {
+  ids: string[];
+  unreadCount: number;
+  markedAt: string;
+};
+
 export type NotificationPage = {
+  unreadCount: number;
   items: PartnerNotification[];
   nextCursor: NotificationCursor | null;
 };
 
 export type NotificationListFilter = {
   eventGroup?: NotificationEventGroup;
-  unreadOnly?: boolean;
+  read?: boolean;
   cursor?: NotificationCursor;
   pageSize?: number;
 };
 
 export type NotificationDeliveryMode = "immediate" | "daily" | "off";
 
+export type NotificationChoice = "in_app" | "limit_daily" | CommercialOpportunityType;
+
 export type NotificationPreference = {
+  limitDaily: boolean;
+  disabledOpportunities: CommercialOpportunityType[];
   eventGroup: NotificationEventGroup;
   inAppEnabled: boolean;
   emailEnabled: boolean;
   deliveryMode: NotificationDeliveryMode;
+};
+
+export type PartnerCommunicationPreference = NotificationPreference & {
+  category: "commercial" | "optional" | "transactional" | "system";
 };
 
 export type NotificationHealth = {

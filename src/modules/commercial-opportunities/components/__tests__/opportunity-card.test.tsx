@@ -6,6 +6,8 @@ import type { CommercialOpportunity } from "../../types";
 import { PartnerLocaleProvider } from "../../../partner-locale";
 import { OpportunityCard } from "../OpportunityCard";
 import { opportunityPresentationVariant } from "../../presentation";
+import { recordBehaviorInteraction } from "../../../behavior-analytics/components/BehaviorViewEvent";
+import { dismissCommercialOpportunityAction } from "../../actions/commercial-opportunity.actions";
 
 const { addToCartActionMock, routerRefresh } = vi.hoisted(() => ({
   addToCartActionMock: vi.fn(),
@@ -13,7 +15,7 @@ const { addToCartActionMock, routerRefresh } = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: routerRefresh }) }));
-vi.mock("../../actions", () => ({ dismissCommercialOpportunityAction: vi.fn() }));
+vi.mock("../../actions/commercial-opportunity.actions", () => ({ dismissCommercialOpportunityAction: vi.fn() }));
 vi.mock("../../../orders/actions/cart.actions", () => ({ addToCartAction: addToCartActionMock }));
 vi.mock("../../../behavior-analytics/components/BehaviorViewEvent", () => ({ recordBehaviorInteraction: vi.fn() }));
 
@@ -41,9 +43,16 @@ const related: CommercialOpportunity = {
 };
 
 describe("OpportunityCard", () => {
+  it("does not infer a regular buying habit from a single purchase", () => {
+    render(<OpportunityCard opportunity={{ ...base, reasonMetadata: { purchaseCount: 1 } }} />);
+    expect(screen.getByText("Вы покупали этот товар")).toBeInTheDocument();
+    expect(screen.queryByText(/регулярно|Обычно/)).toBeNull();
+  });
+
   beforeEach(() => {
     addToCartActionMock.mockReset();
     routerRefresh.mockReset();
+    vi.mocked(recordBehaviorInteraction).mockClear();
   });
 
   it("explains relevance and keeps the canonical primary action", () => {
@@ -58,6 +67,51 @@ describe("OpportunityCard", () => {
     expect(dismiss).toHaveClass("size-11", "border-zinc-300", "bg-white");
     const tooltip = screen.getAllByRole("tooltip").find((item) => item.textContent === "Не показывать");
     expect(tooltip).toHaveClass("hidden", "group-hover/icon-action-tooltip:block", "group-focus-within/icon-action-tooltip:block");
+  });
+
+  it("counts a direct cart add only after server success and uses the selected quantity", async () => {
+    const user = userEvent.setup();
+    addToCartActionMock.mockResolvedValueOnce({ success: false }).mockResolvedValueOnce({ success: true, data: 4 });
+    render(<OpportunityCard opportunity={base} route="/cabinet" />);
+    const input = screen.getByRole("spinbutton");
+    const add = screen.getByRole("button", { name: "В корзину" });
+    await user.clear(input);
+    expect(add).toBeDisabled();
+    await user.type(input, "4");
+    await user.click(add);
+    expect(recordBehaviorInteraction).not.toHaveBeenCalled();
+    await user.click(add);
+    expect(addToCartActionMock).toHaveBeenLastCalledWith("product-1", 4, null);
+    expect(recordBehaviorInteraction).toHaveBeenCalledExactlyOnceWith({
+      eventName: "opportunity_added_to_cart", productId: "product-1", quantity: 4,
+      route: "/cabinet", sourceSurface: "opportunity_card",
+    });
+  });
+
+  it("keeps an active offer on its server-checked detail route and suppresses a regular-price cart shortcut", () => {
+    render(<OpportunityCard locale="ro" opportunity={{ ...base, offer: { id: "campaign", title: "Test", endsAt: "2099-12-10T00:00:00Z" } }} />);
+    expect(screen.getByRole("link", { name: /Condițiile ofertei/ })).toHaveAttribute("href", "/cabinet/offers/campaign");
+    expect(screen.queryByRole("button", { name: "В корзину" })).not.toBeInTheDocument();
+  });
+
+  it("hides and measures a dismissal only after confirmation", async () => {
+    const user = userEvent.setup();
+    vi.mocked(dismissCommercialOpportunityAction).mockResolvedValue({ success: true, errorCode: null, message: "OK", data: null });
+    render(<OpportunityCard opportunity={base} />);
+    await user.click(screen.getByRole("button", { name: /Не показывать/ }));
+    expect(dismissCommercialOpportunityAction).toHaveBeenCalledWith(base.id);
+    expect(recordBehaviorInteraction).toHaveBeenCalledWith(expect.objectContaining({ eventName: "opportunity_dismissed" }));
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(routerRefresh).toHaveBeenCalledOnce();
+  });
+
+  it("links a previous order straight to the repeat preview and an alternative to the governed tab", () => {
+    const { rerender } = render(<OpportunityCard opportunity={{
+      ...base, product: null, type: "previous_order_repeatable", reasonCode: "previous_order_repeatable", sourceId: "order",
+    }} />);
+    expect(screen.getByRole("link", { name: /Повторить закупку/ })).toHaveAttribute("href", "/cabinet/orders/order/reorder");
+    rerender(<OpportunityCard opportunity={{ ...base, type: "source_product_low_stock_with_available_analog", reasonCode: "available_analog" }} />);
+    expect(screen.getByRole("link", { name: "Открыть аналоги" })).toHaveAttribute("href", "/cabinet/catalog/camera?tab=analogs");
   });
 
   it("renders the product-backed Variant 2 card as three ordered horizontal zones", () => {

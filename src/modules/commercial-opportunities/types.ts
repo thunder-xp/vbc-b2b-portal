@@ -42,6 +42,9 @@ export type CommercialOpportunity = {
   fingerprint: string;
   firstDetectedAt: string;
   lastConfirmedAt: string;
+  expiresAt?: string;
+  allowOffers?: boolean;
+  offer?: { id: string; title: string; endsAt: string };
   sourceType: string;
   sourceId: string;
   product: OpportunityProduct | null;

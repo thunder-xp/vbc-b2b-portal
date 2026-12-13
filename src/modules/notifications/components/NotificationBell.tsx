@@ -9,7 +9,7 @@ import { recordBehaviorInteraction, scheduleBehaviorInteraction } from "../../be
 import { notificationCopy, presentPartnerNotification, usePartnerLocale } from "../../partner-locale";
 import type { NotificationSummary } from "../types";
 import { NotificationSeverityLabel } from "./NotificationSeverityLabel";
-import { NOTIFICATIONS_MARKED_ALL_READ_EVENT } from "./notification-client-events";
+import { NOTIFICATIONS_MARKED_ALL_READ_EVENT, NOTIFICATION_SELECTION_CHANGED_EVENT, type NotificationChange } from "./notification-client-events";
 import { NotificationBellTrigger } from "./NotificationBellTrigger";
 
 export function NotificationBell({ initialSummary }: { initialSummary: NotificationSummary }) {
@@ -23,14 +23,29 @@ export function NotificationBell({ initialSummary }: { initialSummary: Notificat
 
   useEffect(() => {
     const onMarkedAllRead = (event: Event) => {
-      const markedAt = (event as CustomEvent<{ markedAt: string }>).detail.markedAt;
+      const { markedAt, unreadCount } = (event as CustomEvent<{ markedAt: string; unreadCount: number }>).detail;
       setSummary((current) => ({
-        unreadCount: 0,
-        items: current.items.map((item) => ({ ...item, readAt: item.readAt ?? markedAt })),
+        unreadCount,
+        items: current.items.map((item) => Date.parse(item.occurredAt) > Date.parse(markedAt)
+          ? item : { ...item, readAt: item.readAt ?? markedAt }),
+      }));
+    };
+    const onSelectionChanged = (event: Event) => {
+      const { ids, operation, markedAt, unreadCount } = (event as CustomEvent<NotificationChange>).detail;
+      const changed = new Set(ids);
+      setSummary((current) => ({
+        unreadCount,
+        items: operation === "hide"
+          ? current.items.filter((item) => !changed.has(item.id))
+          : current.items.map((item) => changed.has(item.id) ? { ...item, readAt: markedAt } : item),
       }));
     };
     window.addEventListener(NOTIFICATIONS_MARKED_ALL_READ_EVENT, onMarkedAllRead);
-    return () => window.removeEventListener(NOTIFICATIONS_MARKED_ALL_READ_EVENT, onMarkedAllRead);
+    window.addEventListener(NOTIFICATION_SELECTION_CHANGED_EVENT, onSelectionChanged);
+    return () => {
+      window.removeEventListener(NOTIFICATIONS_MARKED_ALL_READ_EVENT, onMarkedAllRead);
+      window.removeEventListener(NOTIFICATION_SELECTION_CHANGED_EVENT, onSelectionChanged);
+    };
   }, []);
 
   useEffect(() => {
