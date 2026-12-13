@@ -15,6 +15,26 @@ describe("ContractBalanceSyncService", () => {
     expect((repository.publishFinanceSnapshot as ReturnType<typeof vi.fn>).mock.calls[0]?.[0].rows.map((row: { signedBalance: number }) => row.signedBalance)).toEqual([100, -25]);
   });
 
+  it("publishes the credit snapshot separately from nonzero balances in the same operation", async () => {
+    const repository = repo();
+    repository.publishFinanceSnapshot = vi.fn().mockResolvedValue({ balances: 0, obligations: 0, exclusions: 0 });
+    const provider = providerWithBalances([]);
+    const synchronizedAt = new Date().toISOString();
+    const creditSnapshot = {
+      source: "Catalog_ДоговорыКонтрагентов", complete: false, synchronizedAt,
+      contracts: [{ contractRef: crypto.randomUUID(), currency: "EUR", signedBalance: 0, status: "active",
+        scope: "unknown", limit: null, used: null, available: null, poolRef: null }],
+    };
+    provider.fetchContractBalances = vi.fn().mockResolvedValue({ items: [], creditSnapshot, nextCursor: null });
+    await new ContractBalanceSyncService(repository, provider).synchronize({
+      companyId: "company", counterpartyRef: crypto.randomUUID(), organizationRef: crypto.randomUUID(),
+      synchronizedAt, trigger: "scheduled", actorUserId: null,
+    });
+    expect(repository.publishFinanceSnapshot).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ rows: [], creditSnapshot, synchronizedAt }),
+    );
+  });
+
   it("does not publish or erase the previous snapshot when the provider fails", async () => {
     const repository = repo();
     const provider = providerWithBalances([]);
@@ -34,7 +54,10 @@ function diagnostics(rawBalanceCount: number) {
 
 function providerWithBalances(items: ReturnType<typeof item>[]): FinanceProvider {
   return {
-    fetchContractBalances: vi.fn().mockResolvedValue({ items, nextCursor: null, diagnostics: diagnostics(items.length) }),
+    fetchContractBalances: vi.fn().mockResolvedValue({
+      items, nextCursor: null, diagnostics: diagnostics(items.length),
+      creditSnapshot: { source: "Catalog_ДоговорыКонтрагентов", complete: false, synchronizedAt: new Date().toISOString(), contracts: [] },
+    }),
     fetchPaymentObligations: vi.fn().mockResolvedValue({
       items: [], nextCursor: null,
       diagnostics: { ordersReceived: 0, paymentCalendarOrders: 0, emptyCalendarOrders: 0, bankPaymentsReceived: 0, cashPaymentsReceived: 0, balanceRowsReceived: 0, oneCCallCount: 4 },

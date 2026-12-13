@@ -5,6 +5,7 @@ import type {
   IntegrationSyncWindowDTO,
   InvoiceDTO,
   ContractBalanceDTO,
+  ContractCreditSnapshotDTO,
   PaymentObligationSourceDTO,
 } from "../dto";
 
@@ -35,6 +36,7 @@ export type ContractBalanceFetchDiagnosticsDTO = {
 
 export type ContractBalanceFetchResultDTO = IntegrationPageResultDTO<ContractBalanceDTO> & {
   diagnostics?: ContractBalanceFetchDiagnosticsDTO;
+  creditSnapshot: ContractCreditSnapshotDTO;
 };
 
 export type PaymentObligationFetchRequestDTO = ContractBalanceFetchRequestDTO & {

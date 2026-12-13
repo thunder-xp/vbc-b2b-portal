@@ -1,4 +1,4 @@
-import type { ContractBalanceDTO } from "../../integration/dto";
+import type { ContractBalanceDTO, ContractCreditSnapshotDTO } from "../../integration/dto";
 import type {
   FinanceSyncCompany,
   FinanceSyncState,
@@ -22,6 +22,7 @@ export type PublishContractBalanceSnapshotInput = {
 };
 
 export type PublishFinanceSnapshotInput = PublishContractBalanceSnapshotInput & {
+  creditSnapshot: ContractCreditSnapshotDTO;
   obligations: PublishPaymentObligation[];
   exclusions: PaymentObligationExclusion[];
   durationMs: number;

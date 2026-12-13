@@ -37,6 +37,7 @@ export {
 } from "./commission-source";
 export type {
   ContractBalanceDTO,
+  ContractCreditSnapshotDTO,
   FinanceSnapshotDTO,
   InvoiceDTO,
   PaymentAllocationDTO,

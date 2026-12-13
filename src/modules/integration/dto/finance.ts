@@ -36,6 +36,25 @@ export type ContractBalanceDTO = {
   synchronizedAt: string;
 };
 
+/** Exact company snapshot. Null credit values mean unavailable, never zero. */
+export type ContractCreditSnapshotDTO = {
+  source: string;
+  synchronizedAt: string;
+  complete: boolean;
+  contracts: Array<{
+    contractRef: string;
+    currency: string;
+    signedBalance: number;
+    status: "active" | "inactive" | "deleted";
+    scope: "independent" | "shared" | "none" | "unknown";
+    poolRef: string | null;
+    limitCurrency?: string;
+    limit: number | null;
+    used: number | null;
+    available: number | null;
+  }>;
+};
+
 export type PaymentCalendarRowDTO = {
   lineNumber: number;
   dueDate: string;

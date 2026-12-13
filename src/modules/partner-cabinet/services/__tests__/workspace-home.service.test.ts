@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PricingInventoryService } from "../../../pricing-inventory";
 import type { NotificationRepository } from "../../../notifications";
 import type { DocumentRepository } from "../../../documents/repositories";
-import { financeBusinessDate } from "../../../finance/services/finance.service";
+import { buildPaymentCalendar, financeBusinessDate } from "../../../finance/services/finance.service";
 import type { CommercialFreshnessReadModel } from "../../repositories/commercial-freshness.repository";
 import type {
   WorkspaceDashboardProjection,
@@ -13,6 +13,10 @@ import type {
 import type { PartnerWorkspaceContextService } from "../workspace-context.service";
 import { resolveWorkspaceCapabilities } from "../workspace-capability.service";
 import { buildFinanceGuidance, buildQuickActions, DefaultWorkspaceHomeService, getPaymentCalendarWindow, mixDashboardDiscoveryCandidates } from "../workspace-home.service";
+
+function guidanceFor(obligations: Parameters<typeof buildPaymentCalendar>[0]) {
+  return buildFinanceGuidance(obligations, buildPaymentCalendar(obligations, 0, "2026-09-07T09:00:00Z", Date.now()));
+}
 
 describe("DefaultWorkspaceHomeService", () => {
   it("keeps in-window unpaid obligations primary and never lets paid crowd them out", () => {
@@ -36,7 +40,7 @@ describe("DefaultWorkspaceHomeService", () => {
         { ...unpaid[0], id: "recent-paid", paymentStatus: "SETTLED", remainingAmount: "0", paidAmount: "50", settlementLastPaymentAt: "2026-06-01T00:00:00Z", orderNumber: "PAID" },
         { ...unpaid[0], id: "old-paid", paymentStatus: "SETTLED", remainingAmount: "0", paidAmount: "50", settlementLastPaymentAt: "2025-12-31T00:00:00Z", orderNumber: "OLD" },
       ];
-      const result = buildFinanceGuidance(rows as never, "2026-09-07T09:00:00Z");
+      const result = guidanceFor(rows as never);
       expect(result.paymentGraph).toHaveLength(24);
       expect(result.paymentGraph.map((item) => item.id)).toContain("unpaid-0");
       expect(result.paymentGraph.map((item) => item.id)).toContain("unpaid-1");
@@ -59,7 +63,7 @@ describe("DefaultWorkspaceHomeService", () => {
         { ...base, id: "recent-paid", paymentStatus: "SETTLED", remainingAmount: "0", paidAmount: "50", dueDate: "2026-01-01", settlementLastPaymentAt: "2026-09-01T00:00:00Z" },
         { ...base, id: "old-paid", paymentStatus: "SETTLED", remainingAmount: "0", paidAmount: "50", dueDate: "2025-12-31", settlementLastPaymentAt: "2025-12-31T00:00:00Z" },
       ];
-      const result = buildFinanceGuidance(rows as never, "2026-09-07T09:00:00Z");
+      const result = guidanceFor(rows as never);
       expect(result.paymentGraph.map((item) => item.id)).toEqual(["future", "recent-paid"]);
     } finally {
       vi.useRealTimers();
@@ -116,7 +120,7 @@ describe("DefaultWorkspaceHomeService", () => {
         { ...paymentObligation("paid-inside", "2026-01-01", "0"), paymentStatus: "SETTLED" as const, paidAmount: "50", settlementLastPaymentAt: "2026-08-01T10:00:00Z" },
         { ...paymentObligation("paid-outside", "2026-01-01", "0"), paymentStatus: "SETTLED" as const, paidAmount: "50", settlementLastPaymentAt: "2026-06-08T10:00:00Z" },
       ];
-      const result = buildFinanceGuidance(rows, "2026-09-07T09:00:00Z");
+      const result = guidanceFor(rows);
 
       expect(result.calendar).toMatchObject({
         startDate: "2026-06-09",
@@ -144,11 +148,11 @@ describe("DefaultWorkspaceHomeService", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-09-07T10:00:00Z"));
     try {
-      const result = buildFinanceGuidance([
+      const result = guidanceFor([
         { ...paymentObligation("small", "2026-09-08", "1"), currency: "USD" },
         { ...paymentObligation("half", "2026-09-09", "25000"), currency: "MDL" },
         { ...paymentObligation("maximum", "2026-09-10", "50000"), currency: "EUR" },
-      ], "2026-09-07T09:00:00Z");
+      ]);
 
       expect(result.calendar.amountScaleMaximum).toBe(50000);
       expect(result.paymentGraph.map(({ id, relativeHeight }) => ({ id, relativeHeight }))).toEqual([
@@ -735,6 +739,37 @@ describe("DefaultWorkspaceHomeService", () => {
     expect(workspace.salesAnalytics).toBeNull();
   });
 
+  it("does not query or serialize finance without finance.view_company even with an aggregate", async () => {
+    const getOverviewData = vi.fn();
+    const workspace = await new DefaultWorkspaceHomeService(
+      fakeContextService({ capabilities: resolveWorkspaceCapabilities(new Set(["catalog.view"])) }),
+      fakeFreshness(),
+      fakeDashboardRepository({ financeSummary: {
+        totals: [{ currency: "MDL", receivable: 40, advance: 0 }], contractCount: 1,
+        lastSuccessfulAt: new Date().toISOString(), stale: false,
+      } }),
+      fakePricingInventoryService(),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      { getOverviewData } as never,
+    ).getWorkspaceHome("partner-1");
+
+    expect(getOverviewData).not.toHaveBeenCalled();
+    expect(workspace).toMatchObject({ financeControl: null, financeSummary: null, financeGuidance: null });
+  });
+
+  it("marks an unavailable finance read without guessing zero balances or blocking the rest of the workspace", async () => {
+    const getOverviewData = vi.fn().mockRejectedValue(new Error("finance unavailable"));
+    const workspace = await new DefaultWorkspaceHomeService(
+      fakeContextService(), fakeFreshness(), fakeDashboardRepository(), fakePricingInventoryService(),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      { getOverviewData } as never,
+    ).getWorkspaceHome("partner-1");
+
+    expect(getOverviewData).toHaveBeenCalledWith("company-1");
+    expect(workspace.financeControl).toMatchObject({ stale: true, incomplete: true, creditConfirmed: false, currencies: [] });
+    expect(workspace.financeGuidance).toBeNull();
+  });
+
   it("derives the dynamic 120-day payment graph from the already loaded local Finance obligations", async () => {
     const today = financeBusinessDate(new Date());
     const previousYear = `${Number(today.slice(0, 4)) - 1}-12-31`;
@@ -771,6 +806,7 @@ describe("DefaultWorkspaceHomeService", () => {
     ).getWorkspaceHome("partner-1");
 
     expect(financeRepository.getOverviewData).toHaveBeenCalledOnce();
+    expect(workspace.financeControl?.currencies).toMatchObject([{ currency: "MDL", overdue: 100, nextPaymentAmount: 100, limit: null }]);
     expect(workspace.financeGuidance?.paymentGraph.map((item) => item.timing)).toEqual(["overdue", "today", "upcoming", "upcoming", "paid"]);
     expect(workspace.financeGuidance?.paymentGraph.find((item) => item.id === "settled")).toMatchObject({ amount: 300, orderNumber: "settled", timing: "paid" });
     expect(workspace.financeGuidance?.paymentGraph.map((item) => item.id)).not.toContain("settled-old");
@@ -785,6 +821,44 @@ describe("DefaultWorkspaceHomeService", () => {
       axisLabels: expect.any(Array),
     });
     expect(workspace.financeGuidance?.paymentGraph.every((item) => item.positionPercent >= 2.5 && item.positionPercent <= 97.5)).toBe(true);
+  });
+
+  it.each([
+    ["succeeded", 0, 0, true],
+    ["failed", 0, 0, false],
+    ["succeeded", 4, 0, false],
+    ["succeeded", 0, 1, false],
+  ] as const)("reuses Finance totals for %s, age %i hours, %i excluded obligations", async (status, age, unavailableCount, reliable) => {
+    const lastSuccessAt = new Date(Date.now() - age * 3_600_000).toISOString();
+    const next = addTestDays(financeBusinessDate(new Date()), 2);
+    const getOverviewData = vi.fn().mockResolvedValue({
+      balances: [{ currencyCode: "MDL", signedBalance: "15.555" }],
+      obligations: [paymentObligation("a", next, "0.1"), paymentObligation("b", next, "0.2")],
+      unavailableCount, syncState: { status, lastSuccessAt },
+    });
+    const workspace = await new DefaultWorkspaceHomeService(
+      fakeContextService(), fakeFreshness(), fakeDashboardRepository({ financeSummary: {
+        totals: [{ currency: "USD", receivable: 999, advance: 999 }], contractCount: 1,
+        lastSuccessfulAt: "2026-01-01T00:00:00Z", stale: false,
+      } }), fakePricingInventoryService(),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      { getOverviewData } as never,
+    ).getWorkspaceHome("partner-1");
+    expect(getOverviewData).toHaveBeenCalledOnce();
+    expect(workspace.financeControl).toMatchObject({
+      synchronizedAt: lastSuccessAt, currencies: [{ currency: "MDL", debt: 15.56, overdue: reliable ? 0 : null }],
+    });
+    const summary = workspace.financeSummary;
+    if (status === "failed" || age > 3) expect(summary).toBeNull();
+    else expect(summary).toMatchObject({ totals: [{ currency: "MDL", receivable: 15.56, advance: 0 }], contractCount: 1 });
+    const guidance = workspace.financeGuidance!;
+    expect(guidance.periods).toHaveLength(4);
+    for (const period of [guidance, ...guidance.periods]) {
+      expect(period).toMatchObject({
+        fresh: reliable, state: reliable ? "due_soon" : "unavailable", nextDueDate: next,
+        totals: [{ currency: "MDL", overdue: reliable ? 0 : null, outstanding: 0.3 }],
+      });
+    }
   });
 
   it("returns a truthful empty Finance graph without adding another read", async () => {

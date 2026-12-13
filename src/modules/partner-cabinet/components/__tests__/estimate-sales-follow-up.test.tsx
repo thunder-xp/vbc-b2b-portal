@@ -46,7 +46,7 @@ function workspace(items: Opportunity[]): WorkspaceHomeDto {
     shipmentSummary: { overdue: 0, today: 0, nextThreeDays: 0, later: 0, items: [] },
     quickActions: [], continuationItems: [], reorderProducts: [], reorderProductTotalCount: 0,
     discoveryProducts: [], specialOfferProducts: [], opportunities: [], recentDocuments: [],
-    financeSummary: null, financeGuidance: null, salesAnalytics: null, companySummary: null,
+    financeControl: null, financeSummary: null, financeGuidance: null, salesAnalytics: null, companySummary: null,
     commercialConfigurationMissing: false, purchasingDynamics: null, commercialFreshness: [],
   };
 }

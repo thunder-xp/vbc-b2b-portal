@@ -1,3 +1,143 @@
+.dashboard {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.workspace,
+.rail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+
+.workspace {
+  container-type: inline-size;
+  gap: 1.25rem;
+}
+
+.shortcuts,
+.productRow,
+.opportunities {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+}
+
+.shortcuts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.productRow,
+.opportunities {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 0.65rem;
+}
+
+.productRow {
+  position: relative;
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  grid-auto-columns: min(83%, 16.5rem);
+  overflow-x: auto;
+  padding-bottom: 0.375rem;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: #a1a1aa transparent;
+}
+
+.productRow > * {
+  scroll-snap-align: start;
+}
+
+.productRow [data-product-card-media] {
+  width: 100%;
+  height: 8rem;
+}
+
+/* The opportunity card sits beside the company rail even on large screens. */
+.opportunities [data-opportunity-layout="horizontal-v2"] {
+  grid-template-columns: 5rem minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+}
+
+.opportunities [data-opportunity-zone="image"] {
+  width: 5rem;
+  height: 5rem;
+}
+
+.opportunities [data-opportunity-zone="commercial"] {
+  grid-column: 1 / -1;
+  border-left: 0;
+  border-top-width: 1px;
+  padding: 0.625rem 0 0;
+}
+
+.opportunities [data-opportunity-zone="commercial"] > :first-child {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.rail progress {
+  appearance: none;
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.rail progress::-webkit-progress-bar { background-color: #e4e4e7; }
+
+.rail progress::-webkit-progress-value { background-color: currentColor; }
+
+.rail progress::-moz-progress-bar { background-color: currentColor; }
+
+@container (min-width: 29rem) {
+  .productRow { grid-auto-columns: calc((100% - 0.75rem) / 2); }
+}
+
+@container (min-width: 35rem) {
+  .shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@container (min-width: 42rem) {
+  .productRow { grid-auto-columns: calc((100% - 1.5rem) / 3); }
+  .opportunities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (min-width: 57rem) {
+  .productRow { grid-auto-columns: calc((100% - 2.25rem) / 4); }
+}
+
+@container (min-width: 72rem) {
+  .productRow { grid-auto-columns: calc((100% - 3rem) / 5); }
+}
+
+@media (min-width: 1200px) {
+  .dashboard { grid-template-columns: minmax(0, 1fr) clamp(20rem, 25vw, 25rem); }
+}
+
+@media (max-width: 1199px) {
+  .workspace, .rail { display: contents; }
+  .dashboard { container-type: inline-size; gap: 1rem; }
+  .shortcuts { order: -4; }
+  .dashboard [data-dashboard-section="priority-work"] { order: -3; }
+  .dashboard [data-dashboard-overview] { order: -2; }
+  .dashboard [data-dashboard-section="finance"] { order: -1; }
+}
+
+@media (max-width: 1023px) {
+  /* Keep the existing Search 2.0 field alongside the mobile quick order controls. */
+  [data-partner-main-shell]:has(.dashboard) [data-partner-header-search] {
+    display: flex;
+    grid-row-start: 2;
+  }
+  [data-partner-main-shell]:has(.dashboard) [data-partner-breadcrumb-header] {
+    grid-row-start: auto;
+    order: 4;
+  }
+}
+
 .dashboard :is([class~="border"], [class~="border-x"], [class~="rounded"], [class~="rounded-sm"], [class~="rounded-md"], button, input:not([type="radio"]), select):not([class~="rounded-full"]):not([data-partner-radius="semantic"]) {
   /* Override the shell's square geometry only inside the dashboard. */
   border-radius: 6px !important;
@@ -5,18 +145,4 @@
 
 .dashboard [class~="rounded-full"] {
   border-radius: 9999px !important;
-}
-
-@media (min-width: 1280px) {
-  .dashboard [data-analytics-context] {
-    min-height: 44px;
-  }
-
-  .dashboard [data-analytics-summary] {
-    min-height: 204px;
-  }
-
-  .dashboard [data-analytics-chart-header] {
-    min-height: 32px;
-  }
 }
