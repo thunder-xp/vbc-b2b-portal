@@ -54,6 +54,10 @@
   height: 3.5rem;
 }
 
+.opportunities [data-opportunity-zone="image"] img[src*="product-placeholder"] {
+  padding: 8px;
+}
+
 .opportunities [data-opportunity-zone="commercial"] {
   grid-column: 1 / -1;
   padding-left: 0;
