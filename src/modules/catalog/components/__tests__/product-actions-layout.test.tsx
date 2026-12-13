@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ProductActions } from "../ProductActions";
 
 vi.mock("../CatalogQuantityCartAction", () => ({
-  CatalogQuantityCartAction: () => <button type="button">В набор</button>,
+  CatalogQuantityCartAction: () => <button type="button">В корзину</button>,
 }));
 vi.mock("../../../purchasing-lists/components/FavoriteProductButton", () => ({
   FavoriteProductButton: ({ compact }: { compact?: boolean }) => <button data-compact={compact} type="button">Избранное</button>,
@@ -18,11 +18,11 @@ vi.mock("../ProductComparisonAction", () => ({
 
 describe("ProductActions layout", () => {
   it("keeps the primary action and compact secondary actions in one wrapping row", () => {
-    render(<ProductActions canAddToOrder canManagePurchasingLists categoryId="category-1" companyId="company-1" product={{ id: "product-1", sku: "400540", name: "Camera", slug: "camera", imageUrl: null } as never} userId="user-1" />);
+    render(<ProductActions commercialView={{partnerPrice:{amount:100}} as never} canAddToOrder canManagePurchasingLists categoryId="category-1" companyId="company-1" product={{ id: "product-1", sku: "400540", name: "Camera", slug: "camera", imageUrl: null } as never} userId="user-1" />);
 
     expect(screen.getByLabelText("Действия с товаром")).toHaveClass("flex", "flex-wrap", "items-end");
     expect(screen.getByLabelText("Дополнительные действия")).toHaveClass("min-h-11", "items-center");
-    expect(screen.getByRole("button", { name: "В набор" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "В корзину" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Избранное" })).toHaveAttribute("data-compact", "true");
     expect(screen.getByRole("button", { name: "В смету" })).toHaveAttribute("data-compact", "true");
     expect(screen.getByRole("button", { name: "В сравнение" })).toHaveAttribute("data-compact", "true");

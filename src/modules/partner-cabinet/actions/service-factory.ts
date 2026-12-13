@@ -9,6 +9,7 @@ import { SupabaseWorkspaceDashboardRepository } from "../repositories/supabase-w
 import { createPricingInventoryService } from "../../pricing-inventory/actions/service-factory";
 import { SupabaseCommercialOpportunityRepository } from "../../commercial-opportunities";
 import { DefaultCatalogService } from "../../catalog/services";
+import { SupabasePartnerOrderHistoryRepository } from "../../orders/repositories/supabase/order-history.supabase-repository";
 import { SupabaseCatalogRepository } from "../../catalog/repositories/supabase";
 import { SupabasePartnerSupportRepository } from "../../partner-support";
 import { createPartnerWorkspaceContextService } from "./workspace-context.factory";
@@ -20,8 +21,9 @@ import { SupabaseCommercialCampaignRepository } from "../../commercial-campaigns
 export { createPartnerWorkspaceContextService } from "./workspace-context.factory";
 
 export function createWorkspaceHomeService(): DefaultWorkspaceHomeService {
+  const catalog = new SupabaseCatalogRepository();
   const catalogService = new DefaultCatalogService(
-    new SupabaseCatalogRepository(),
+    catalog,
     createCompanyAccessService(),
   );
   return new DefaultWorkspaceHomeService(
@@ -39,5 +41,7 @@ export function createWorkspaceHomeService(): DefaultWorkspaceHomeService {
     new PartnerSalesWorkspaceService(new SupabaseEstimateSalesOpportunityRepository()),
     new SupabaseFinanceRepository(),
     new SupabaseWarehouseArrivalRepository(),
+    catalog,
+    new SupabasePartnerOrderHistoryRepository(),
   );
 }

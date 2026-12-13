@@ -51,7 +51,7 @@ export function CatalogSearch({
           exactAvailableQuantity: capabilities.showExactQuantity ? commercialView.stock.exactAvailableQuantity : null,
           expectedArrival: capabilities.showExpectedArrival ? commercialView.stock.expectedArrival : null,
         }} />}
-        {capabilities.canAddToOrder && <AddToCartButton compact fromSearch productId={id} />}
+        {capabilities.canAddToOrder && commercialView?.partnerPrice && <AddToCartButton compact fromSearch productId={id} />}
       </div>}
       details={(product) => <CatalogSearchDetails compact locale={locale} product={product} />}
       id={workspace ? "partner-global-search" : undefined}
@@ -65,6 +65,6 @@ export function CatalogSearch({
       }}
       placeholder={workspace?.placeholder ?? copy.searchPlaceholder}
     />
-    {!workspace && <button className="h-11 shrink-0 rounded-md bg-zinc-950 px-4 text-sm font-medium text-white" type="submit">{copy.searchButton}</button>}
+    {!workspace && <button className="h-11 shrink-0 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-4 text-sm font-medium text-white" type="submit">{copy.searchButton}</button>}
   </form>;
 }

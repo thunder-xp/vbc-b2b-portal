@@ -29,13 +29,14 @@ describe("ProductCard workspace context", () => {
   it("shows authorized quick cart, brand and bounded search details only inside search", () => {
     const capabilities = resolveWorkspaceCapabilities(new Set(["catalog.view"])).productCard;
     const result = { ...product, brand: { id: "brand", slug: "brand", description: null, logoUrl: null, name: "Dahua" } };
-    const { rerender } = render(<ProductCard capabilities={{ ...capabilities, canAddToOrder: true }} product={result} searchResult />);
+    const { rerender } = render(<ProductCard capabilities={{ ...capabilities, canAddToOrder: true }} commercialView={commercialView} product={result} searchResult />);
     expect(screen.getByText("Professional camera")).toBeInTheDocument();
     expect(screen.getByText(/SKU NV-100 · Dahua/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "В корзину" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
     rerender(<ProductCard capabilities={capabilities} commercialView={commercialView} product={result} searchResult />);
-    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "В корзину" })).not.toBeInTheDocument();
     expect(screen.queryByText("$45.81")).not.toBeInTheDocument();
   });
 

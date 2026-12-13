@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowRight, CalendarClock, EyeOff } from "lucide-react";
+import { ArrowRight, CalendarClock, Ellipsis, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import {
   formatPartnerDate,
   formatPartnerMoney,
@@ -14,7 +14,6 @@ import {
 import { recordBehaviorInteraction } from "../../behavior-analytics/components/BehaviorViewEvent";
 import { CatalogCardImage } from "../../catalog/components/CatalogCardImage";
 import { CatalogQuantityCartAction } from "../../catalog/components/CatalogQuantityCartAction";
-import type { LiveCommerceSelectionProduct } from "../../catalog/services/live-commerce-selection";
 import { ProductSpecificationAction } from "../../catalog/components/ProductSpecificationAction";
 import { ProductComparisonAction } from "../../catalog/components/ProductComparisonAction";
 import { FavoriteProductButton } from "../../purchasing-lists/components/FavoriteProductButton";
@@ -240,7 +239,7 @@ function ProductOpportunityCard({
         <p className="mt-1 min-w-0 text-[10px] font-medium leading-[1.35] text-zinc-500" data-opportunity-identity>
           <span className="whitespace-nowrap">SKU {product.sku}</span>
           <span aria-hidden="true"> · </span>
-          <Link className="text-[13px] font-semibold text-zinc-950 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 [overflow-wrap:anywhere]" href={href} onClick={openProduct} prefetch={false}>
+          <Link className="text-sm font-semibold text-zinc-950 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 [overflow-wrap:anywhere]" href={href} onClick={openProduct} prefetch={false}>
             {title}
           </Link>
         </p>
@@ -248,12 +247,9 @@ function ProductOpportunityCard({
           {primaryReason(opportunity, locale)}
         </div>
         <Validity locale={locale} opportunity={opportunity} />
-        {offer && <Link className="mt-2 block rounded-md bg-emerald-50 px-2 py-2 text-xs font-semibold text-emerald-900 hover:underline [overflow-wrap:anywhere]"
-          href={`/cabinet/offers/${offer.id}`} prefetch={false}
-          onClick={() => recordBehaviorInteraction({ eventName: "dashboard_offer_opened", metadataSafe, productId: product.id, route, sourceSurface: "opportunity_card" })}>
-          {locale === "ro" ? "Condițiile ofertei" : "Условия спецпредложения"} · {offer.title}
-          <span className="mt-1 block font-normal">{locale === "ro" ? "Până la" : "До"} {dateValue(offer.endsAt, locale)}</span>
-        </Link>}
+        {offer && <p className="mt-2 rounded-md bg-emerald-50 px-2 py-1 text-xs text-emerald-900 [overflow-wrap:anywhere]">
+          {offer.title} · {locale === "ro" ? "Până la" : "До"} {dateValue(offer.endsAt, locale)}
+        </p>}
         {opportunity.secondaryReasons.length ? (
           <div className="mt-2 flex flex-wrap gap-1.5" data-opportunity-tags>
             {opportunity.secondaryReasons.map((reason) => (
@@ -270,43 +266,62 @@ function ProductOpportunityCard({
           <div data-opportunity-price>{priceLabel(product, locale, partnerPriceOnly)}</div>
           <div className="tabular-nums" data-opportunity-availability>{availabilityLabel(product, locale)}</div>
         </div>
-        {analog || !canAddToOrder || !canAddProduct(opportunity) ? (
-          <Link className={`${compactActionClassName.primary} mt-2`} href={analog ? `${href}?tab=analogs` : href} onClick={openProduct} prefetch={false}>
-            {analog ? locale === "ro" ? "Deschide analogii" : "Открыть аналоги" : locale === "ro" ? "Deschide produsul" : "Открыть товар"}
+        {analog || offer || !canAddToOrder || !product.partnerPrice || !canAddProduct(opportunity) ? (
+          <Link className={`${compactActionClassName.primary} mt-2`} href={analog ? `${href}?tab=analogs` : offer ? `/cabinet/offers/${offer.id}` : href} onClick={offer && !analog ? () => recordBehaviorInteraction({ eventName: "dashboard_offer_opened", metadataSafe, productId: product.id, route, sourceSurface: "opportunity_card" }) : openProduct} prefetch={false}>
+            {analog ? locale === "ro" ? "Deschide analogii" : "Открыть аналоги" : offer ? locale === "ro" ? "Condițiile ofertei" : "Условия предложения" : locale === "ro" ? "Deschide produsul" : "Открыть товар"}
           </Link>
         ) : (
           <div className="mt-3" data-opportunity-primary-action>
             <CatalogQuantityCartAction
-              cartRoute={!offer && product.partnerPrice && (product.availableQuantity ?? 0) > 0 ? route : undefined}
+              cartRoute={route}
               initialQuantity={suggestedQuantity(opportunity)}
               productId={product.id}
-              selectionProduct={opportunitySelectionProduct(opportunity, locale)}
               sourceSurface="opportunity_card"
               successEventName="opportunity_added_to_cart"
             />
           </div>
         )}
         {alreadyInCart ? <p className="mt-2 text-[11px] font-semibold text-emerald-800">{locale === "ro" ? "Deja în coș" : "Уже в корзине"}</p> : null}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5" data-opportunity-actions>
-          {canManagePurchasingLists ? <FavoriteProductButton compact initialSaved={false} productId={product.id} /> : null}
-          {canAddToSpecification ? <ProductSpecificationAction compact productId={product.id} /> : null}
-          {companyId && userId ? <ProductComparisonAction categoryId={null} companyId={companyId} compact productId={product.id} userId={userId} /> : null}
-          <IconActionTooltip align="end" label={locale === "ro" ? "Nu afișa" : "Не показывать"}>
-            <button
-              aria-label={`${locale === "ro" ? "Nu afișa" : "Не показывать"}: ${title}`}
-              className={compactActionClassName.icon}
-              data-action-level="icon"
-              disabled={pending}
-              onClick={dismiss}
-              type="button"
-            >
-              <EyeOff aria-hidden="true" className="size-4" />
-            </button>
-          </IconActionTooltip>
-        </div>
+        <OpportunityTools compact={route === "/cabinet"} label={locale === "ro" ? "Mai multe acțiuni" : "Ещё действия"}>
+          <div className="flex flex-wrap items-center gap-1.5" data-opportunity-actions>
+            {canManagePurchasingLists ? <FavoriteProductButton compact initialSaved={false} productId={product.id} /> : null}
+            {canAddToSpecification ? <ProductSpecificationAction compact productId={product.id} /> : null}
+            {companyId && userId ? <ProductComparisonAction categoryId={null} companyId={companyId} compact productId={product.id} userId={userId} /> : null}
+            <IconActionTooltip align="end" label={locale === "ro" ? "Nu afișa" : "Не показывать"}>
+              <button
+                aria-label={`${locale === "ro" ? "Nu afișa" : "Не показывать"}: ${title}`}
+                className={compactActionClassName.icon}
+                data-action-level="icon"
+                disabled={pending}
+                onClick={dismiss}
+                type="button"
+              >
+                <EyeOff aria-hidden="true" className="size-4" />
+              </button>
+            </IconActionTooltip>
+          </div>
+        </OpportunityTools>
         {message ? <p aria-live="polite" className="mt-2 text-[11px] font-medium text-emerald-700">{message}</p> : null}
       </div>
     </article>
+  );
+}
+
+function OpportunityTools({ compact, label, children }: { compact: boolean; label: string; children: ReactNode }) {
+  if (!compact) return <div className="mt-2">{children}</div>;
+  return (
+    <details className="absolute right-0 top-0" onKeyDown={(event) => {
+      if (event.key !== "Escape") return;
+      event.currentTarget.open = false;
+      event.currentTarget.querySelector("summary")?.focus();
+    }} onBlur={(event) => {
+      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+    }}>
+      <summary aria-label={label} title={label} className="flex size-11 cursor-pointer list-none items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-100 focus-visible:ring-2 focus-visible:ring-emerald-700 [&::-webkit-details-marker]:hidden">
+        <Ellipsis aria-hidden className="size-5" />
+      </summary>
+      <div className="absolute right-1 top-10 z-20 w-52 rounded-xl border border-zinc-200 bg-white p-1 shadow-sm">{children}</div>
+    </details>
   );
 }
 
@@ -549,30 +564,6 @@ function canAddProduct(opportunity: CommercialOpportunity): boolean {
     product.partnerPrice
       && (product.availableQuantity ?? 0) > 0
   );
-}
-function opportunitySelectionProduct(opportunity: CommercialOpportunity, locale: PartnerLocale): LiveCommerceSelectionProduct {
-  const product = opportunity.product!;
-  const price = product.partnerPrice;
-  const available = product.availableQuantity;
-  return {
-    id: product.id,
-    sku: product.sku,
-    name: product.name,
-    slug: product.slug,
-    imageUrl: product.reference?.thumbnail ?? product.imageUrl,
-    partnerPrice: price ? {
-      amount: price.amount,
-      currencyCode: price.currency,
-      formattedAmount: formatPartnerMoney(price.amount, price.currency, locale),
-      lastUpdatedAt: null,
-    } : null,
-    stock: {
-      status: typeof available === "number" && available > 5 ? "in_stock" : typeof available === "number" && available > 0 ? "low_stock" : product.expectedArrivalDate ? "expected" : "out_of_stock",
-      label: typeof available === "number" && available > 0 ? String(available) : product.expectedArrivalDate ? "expected" : "unavailable",
-      exactAvailableQuantity: available,
-      lastUpdatedAt: null,
-    },
-  };
 }
 function textValue(value: unknown): string {
   return typeof value === "string" && value.trim() ? value.trim() : "—";

@@ -43,8 +43,8 @@ describe("product card ergonomics contracts", () => {
 
   it("keeps the cart row narrow-safe without broad catalog invalidation", () => {
     expect(cartAction).toContain("grid-cols-[4.5rem_minmax(0,1fr)]");
-    expect(cartAction).toContain('className="whitespace-nowrap"');
-    expect(cartAction).toContain("getQuickSelectionLabel(locale)");
+    expect(cartAction).toContain("<AddToCartButton");
+    expect(source("src/modules/orders/components/AddToCartButton.tsx")).toContain('compact ? "sr-only" : "truncate"');
     expect(cartAction).not.toContain("router.refresh");
     expect(cartAction).not.toContain("fetch(");
     expect(cartAction).not.toContain("min-h-4");

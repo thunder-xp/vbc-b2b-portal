@@ -54,7 +54,7 @@ export function UserMenu({ context }: { context: PartnerWorkspaceShellContext })
         >
           {context.companyLogoUrl ? null : initial}
         </span>
-        <span className="hidden max-w-36 truncate text-sm font-medium lg:block">{displayName}</span>
+        <span data-partner-user-name className="hidden max-w-36 truncate text-sm font-medium lg:block">{displayName}</span>
         <ChevronDown aria-hidden="true" className="size-4" />
       </button>
 

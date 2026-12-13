@@ -228,7 +228,7 @@ describe("Partner workspace shell", () => {
     expect(screen.getByText("NOVOTECH")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Развернуть главное меню" })).toBeInTheDocument();
     const purchases = screen.getByRole("button", { name: "Покупки: Специальные предложения" });
-    expect(purchases).toHaveClass("text-emerald-200");
+    expect(purchases).toHaveClass("text-emerald-800");
     expect(purchases).toHaveAttribute("aria-expanded", "true");
     await user.click(purchases);
     expect(purchases).toHaveAttribute("aria-expanded", "false");
@@ -247,7 +247,7 @@ describe("Partner workspace shell", () => {
     expect(showcase).toHaveAttribute("title", "Витрина");
     expect(showcase).toHaveClass("justify-center", "px-2");
     expect(showcase).toHaveClass("before:w-4", "before:left-0", "before:h-px");
-    expect(showcase.parentElement).toHaveClass("before:w-px", "before:left-0", "before:bg-white/20");
+    expect(showcase.parentElement).toHaveClass("before:w-px", "before:left-0", "before:bg-transparent");
     expect(showcase.querySelector("span.sr-only")).toBeInTheDocument();
     expect(showcase.closest("#products-navigation")).toBeInTheDocument();
     await user.click(purchases);
@@ -291,7 +291,7 @@ describe("Partner workspace shell", () => {
     expect(topLevelItems.length).toBeGreaterThan(1);
     for (const item of topLevelItems) {
       expect(item).toHaveClass("min-h-10", "w-full", "justify-center", "gap-0", "px-2", "py-2");
-      expect(item.querySelector("[data-sidebar-icon-slot]")).toHaveClass("inline-flex", "size-4", "shrink-0", "items-center", "justify-center");
+      expect(item.querySelector("[data-sidebar-icon-slot]")).toHaveClass("inline-flex", "size-[18px]", "shrink-0", "items-center", "justify-center");
     }
 
     const dashboard = document.querySelector<HTMLElement>('[data-sidebar-top-level="true"][href="/cabinet"]');
@@ -492,7 +492,7 @@ describe("Partner workspace shell", () => {
     expect(selected).toHaveLength(1);
     expect(selected[0]).toHaveTextContent(label);
     expect(screen.getByRole("link", { name: label })).toHaveAttribute("href", href);
-    expect(screen.getByRole("link", { name: label })).toHaveClass("bg-emerald-500/15");
+    expect(screen.getByRole("link", { name: label })).toHaveClass("bg-emerald-50");
   });
 
   it("automatically expands the commercial group for an active child route", () => {
@@ -510,28 +510,26 @@ describe("Partner workspace shell", () => {
 
     for (const heading of document.querySelectorAll<HTMLElement>("[data-sidebar-section] h2")) {
       expect(heading).toHaveClass(
-        "text-[10px]",
+        "text-xs",
         "font-medium",
-        "uppercase",
-        "tracking-[0.16em]",
       );
     }
 
     expect(document.querySelector('[data-sidebar-top-level="true"][href="/cabinet"]')).toHaveClass(
-      "min-h-9",
-      "text-xs",
+      "min-h-10",
+      "text-sm",
       "font-semibold",
     );
     expect(document.querySelector('button[data-sidebar-top-level="true"][aria-controls="products-navigation"]')).toHaveClass(
-      "min-h-9",
-      "text-xs",
-      "font-semibold",
+      "min-h-10",
+      "text-sm",
+      "font-medium",
     );
 
     const activeChild = document.querySelector('#products-navigation a[aria-current="page"]');
     const inactiveChild = document.querySelector('#products-navigation a[href="/cabinet/catalog?view=all"]');
-    expect(activeChild).toHaveClass("min-h-8", "text-[11px]", "font-semibold");
-    expect(inactiveChild).toHaveClass("min-h-8", "text-[11px]", "font-medium");
+    expect(activeChild).toHaveClass("min-h-9", "text-[13px]", "font-semibold");
+    expect(inactiveChild).toHaveClass("min-h-9", "text-[13px]", "font-medium");
     expect(inactiveChild).not.toHaveClass("font-semibold");
   });
 
@@ -684,10 +682,10 @@ describe("Partner workspace shell", () => {
     const selected = document.querySelectorAll('#collections-navigation a[aria-current="page"]');
     expect(selected).toHaveLength(1);
     expect(selected[0]).toHaveTextContent(label);
-    expect(selected[0]).toHaveClass("bg-emerald-500/15");
+    expect(selected[0]).toHaveClass("bg-emerald-50");
     for (const other of ["Избранное", "Мои комплекты", "Сравнение"].filter((name) => name !== label)) {
       expect(screen.getByRole("link", { name: other })).not.toHaveAttribute("aria-current");
-      expect(screen.getByRole("link", { name: other })).not.toHaveClass("bg-emerald-500/15");
+      expect(screen.getByRole("link", { name: other })).not.toHaveClass("bg-emerald-50");
     }
     expect(screen.getByRole("button", { name: "Подборки" })).toHaveAttribute("aria-expanded", "true");
     for (const [name, icon] of [["Избранное", "star"], ["Мои комплекты", "layers"], ["Сравнение", "columns-3"]]) {
@@ -698,7 +696,7 @@ describe("Partner workspace shell", () => {
       expect(document.getElementById("collections-navigation")).toContainElement(link);
     }
     const star = screen.getByRole("link", { name: "Избранное" }).querySelector("svg");
-    expect(star).toHaveClass("lucide-star", "size-4", "shrink-0");
+    expect(star).toHaveClass("lucide-star", "size-[18px]", "shrink-0");
     expect(star).toHaveAttribute("fill", "none");
     expect(star).toHaveAttribute("stroke-width", "2");
   });
@@ -739,7 +737,7 @@ describe("Partner workspace shell", () => {
     pathname = route;
     render(<PartnerSidebar navigation={navigation} />);
     expect(screen.getByRole("button", { name: "Покупки" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: "Покупки" })).toHaveClass("text-emerald-200");
+    expect(screen.getByRole("button", { name: "Покупки" })).toHaveClass("text-emerald-800");
     expect(screen.getAllByRole("link", { name: label })).toHaveLength(1);
     expect(screen.getByRole("link", { name: label })).toHaveAttribute("aria-current", "page");
   });

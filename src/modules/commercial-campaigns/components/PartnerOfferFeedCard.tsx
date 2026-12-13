@@ -44,7 +44,7 @@ export function PartnerOfferFeedCard({
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <MerchandisingBadge
           variant="SPECIAL_OFFER"
-          label={ro ? "OFERTĂ SPECIALĂ" : "СПЕЦПРЕДЛОЖЕНИЕ"}
+          label={ro ? "Ofertă specială" : "Спецпредложение"}
         />
         <CampaignCountdown
           remainingSeconds={offer.remainingSeconds}

@@ -98,6 +98,7 @@ async function renderCatalogPage({ searchParams }: CatalogPageProps) {
   const searchStarted = performance.now();
 
   return <div className="min-w-0 space-y-3 sm:space-y-6">
+    <h1>{copy.equipmentCatalog}</h1>
     <CatalogToolbarFrame>
       <CategoryMegaMenu categories={categories} context={categoryContext} collection={routeState.collection} merchandisingLabel={routeState.merchandisingLabel} period={routeState.period} sort={routeState.sort} />
       <div className="order-first col-span-2 min-w-0 sm:order-none sm:col-span-1" data-partner-search>

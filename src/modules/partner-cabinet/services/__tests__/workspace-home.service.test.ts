@@ -409,7 +409,7 @@ describe("DefaultWorkspaceHomeService", () => {
     expect(workspace.attentionItems.map((item) => item.id)).toEqual(["warning-1"]);
   });
 
-  it("uses the login-scoped snapshot, five unique products, and one batched image projection", async () => {
+  it("uses the login-scoped snapshot, all unique products, and one batched image projection", async () => {
     const candidates = Array.from({ length: 6 }, (_, index) => dashboardProduct(index + 1));
     const dashboardRepository = fakeDashboardRepository();
     dashboardRepository.getProductSelections = vi.fn().mockResolvedValue({
@@ -460,10 +460,10 @@ describe("DefaultWorkspaceHomeService", () => {
       "2026-08-01T10:00:00Z",
       { repeat: 365, popular: 365, new: 365, hot: 365 },
     );
-    expect(workspace.reorderProducts).toHaveLength(5);
-    expect(workspace.discoveryProducts).toHaveLength(6);
+    expect(workspace.reorderProducts).toHaveLength(6);
+    expect(workspace.discoveryProducts).toHaveLength(7);
     expect(workspace.reorderProductTotalCount).toBe(6);
-    expect(new Set(workspace.discoveryProducts.map((item) => item.product.id)).size).toBe(6);
+    expect(new Set(workspace.discoveryProducts.map((item) => item.product.id)).size).toBe(7);
     expect(workspace.discoveryProducts.map((item) => item.primaryDiscoverySignal)).toEqual([
       "HOT",
       "NEW",
@@ -471,9 +471,10 @@ describe("DefaultWorkspaceHomeService", () => {
       "ARRIVAL",
       "NEW",
       "TOP",
+      "TOP",
     ]);
     expect(workspace.discoveryProducts.find((item) => item.primaryDiscoverySignal === "ARRIVAL")?.product.merchandisingLabels).toEqual([]);
-    expect(new Set(workspace.reorderProducts.map((item) => item.product.id)).size).toBe(5);
+    expect(new Set(workspace.reorderProducts.map((item) => item.product.id)).size).toBe(6);
     expect(productReferences.getProductReferencesByIds).toHaveBeenCalledOnce();
     expect(workspace.reorderProducts.every((item) =>
       item.product.imageUrl === `/products/${item.product.id}.jpg`)).toBe(true);
@@ -533,12 +534,12 @@ describe("DefaultWorkspaceHomeService", () => {
     expect(ids(next)).not.toEqual(ids(first));
     expect(opportunityIds(next)).not.toEqual(opportunityIds(first));
     expect(specialOfferIds(next)).not.toEqual(specialOfferIds(first));
-    expect(first.reorderProducts).toHaveLength(5);
-    expect(first.opportunities).toHaveLength(4);
-    expect(first.discoveryProducts).toHaveLength(6);
-    expect(first.specialOfferProducts).toHaveLength(5);
+    expect(first.reorderProducts).toHaveLength(10);
+    expect(first.opportunities).toHaveLength(10);
+    expect(first.discoveryProducts).toHaveLength(10);
+    expect(first.specialOfferProducts).toHaveLength(10);
     expect(first.specialOfferProducts.every((item) => item.product.merchandisingLabels?.includes("SPECIAL_OFFER"))).toBe(true);
-    expect(new Set(first.discoveryProducts.map((item) => item.product.id)).size).toBe(6);
+    expect(new Set(first.discoveryProducts.map((item) => item.product.id)).size).toBe(10);
     expect(opportunityRepository.list).toHaveBeenCalledWith({
       companyId: "company-1",
       filter: "all",
@@ -547,7 +548,7 @@ describe("DefaultWorkspaceHomeService", () => {
     });
   });
 
-  it("preserves commercial priority before session rotation in the Dashboard cap", async () => {
+  it("preserves commercial priority before session rotation across dashboard pages", async () => {
     const opportunityRepository = {
       list: vi.fn().mockResolvedValue({
         totalCount: 6,
@@ -572,10 +573,10 @@ describe("DefaultWorkspaceHomeService", () => {
       opportunityRepository as never,
     ).getWorkspaceHome("partner-1", "login-a");
 
-    expect(workspace.opportunities.map((item) => item.priority)).toEqual([20, 55, 55, 55]);
+    expect(workspace.opportunities.map((item) => item.priority)).toEqual([20, 55, 55, 55, 80, 80]);
   });
 
-  it("prioritizes watched arrivals and keeps the dashboard bounded with two live continuations", async () => {
+  it("prioritizes watched arrivals without losing products to two live continuations", async () => {
     const continuationItems: WorkspaceDashboardProjection["continuationItems"] = [
       { id: "draft", kind: "estimate", name: "Site", positionCount: 2, totalUnits: 0, updatedAt: "2026-12-13" },
       { id: "mine", kind: "cart", name: null, positionCount: 1, totalUnits: 2, updatedAt: "2026-12-13" },
@@ -591,7 +592,7 @@ describe("DefaultWorkspaceHomeService", () => {
       ] }), dismiss: vi.fn() },
     ).getWorkspaceHome("partner-1");
     const result = await read(["orders.manage", "estimates.view", "estimates.manage"]);
-    expect(result.opportunities).toHaveLength(3);
+    expect(result.opportunities).toHaveLength(5);
     expect(result.opportunities[0].product?.id).toBe("watched");
     expect(result.continuationItems.map((item) => item.href)).toEqual(["/cabinet/estimates/draft", "/cabinet/cart"]);
     const viewer = await read(["estimates.view"]);
@@ -624,9 +625,30 @@ describe("DefaultWorkspaceHomeService", () => {
       opportunityRepository as never,
     ).getWorkspaceHome("partner-1", "login-a");
 
-    expect(workspace.opportunities).toHaveLength(4);
+    expect(workspace.opportunities).toHaveLength(5);
     expect(workspace.opportunities.every((item) => Boolean(item.product))).toBe(true);
-    expect(workspace.opportunities.map((item) => item.priority)).toEqual([10, 30, 40, 50]);
+    expect(workspace.opportunities.map((item) => item.priority)).toEqual([10, 30, 40, 50, 60]);
+  });
+
+  it("continues a large active campaign within the same source page in bounded batches", async () => {
+    const items = Array.from({ length: 19 }, (_, index) => campaignProduct(dashboardProduct(index + 1)));
+    const campaigns = { listPartner: vi.fn().mockResolvedValue({
+      totalCount: 1, items: [{ ...campaign("promo", "product_offer", 1), products: items }],
+    }) };
+    const pricing = fakePricingInventoryService();
+    const service = new DefaultWorkspaceHomeService(
+      fakeContextService(), fakeFreshness(), fakeDashboardRepository(), pricing, undefined, undefined, campaigns as never,
+    );
+    const first = await service.getWorkspaceHome("partner-1", "login-a");
+    const cursor = first.cursors?.offers;
+    expect(cursor).toEqual({ row: "offers", offset: 0, within: 12 });
+    if (!cursor) throw Error("Missing offer continuation");
+    const more = await service.getDashboardPage("partner-1", "login-a", cursor);
+    expect(more.next).toBeNull();
+    expect(more.specialOfferProducts).toHaveLength(7);
+    expect(new Set([...first.specialOfferProducts, ...more.specialOfferProducts].map((p) => p.product.id)).size).toBe(19);
+    expect(campaigns.listPartner).toHaveBeenLastCalledWith({ companyId: "company-1", filter: "active", limit: 12, offset: 0 });
+    expect(pricing.getProductCommercialViews).toHaveBeenCalledTimes(2);
   });
 
   it("uses only active governed campaign products for Dashboard special offers", async () => {
@@ -657,7 +679,7 @@ describe("DefaultWorkspaceHomeService", () => {
     expect(workspace.discoveryProducts).toEqual([]);
   });
 
-  it("builds a bounded balanced mixed teaser with each available signal and no duplicate product", () => {
+  it("builds a balanced mixed selection with each available signal and no duplicate product", () => {
     const shared = dashboardProduct(1);
     const mixed = mixDashboardDiscoveryCandidates({
       hot: [shared, dashboardProduct(2), dashboardProduct(3)],
@@ -666,8 +688,8 @@ describe("DefaultWorkspaceHomeService", () => {
       arrival: [{ ...dashboardProduct(8), sourceCodes: ["ARRIVAL"] }],
     });
 
-    expect(mixed).toHaveLength(6);
-    expect(new Set(mixed.map((item) => item.candidate.id)).size).toBe(6);
+    expect(mixed).toHaveLength(8);
+    expect(new Set(mixed.map((item) => item.candidate.id)).size).toBe(8);
     expect(new Set(mixed.map((item) => item.signal))).toEqual(new Set(["HOT", "NEW", "TOP", "ARRIVAL"]));
     expect(mixDashboardDiscoveryCandidates({
       hot: [shared, dashboardProduct(2), dashboardProduct(3)],

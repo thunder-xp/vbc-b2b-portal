@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { discoveryProductVisibilityClass, hiddenDashboardProductCount } from "../OperationalDashboard";
+import { hiddenDashboardProductCount } from "../OperationalDashboard";
 
 describe("dashboard commerce and history UX", () => {
   it("computes hidden eligible cards and suppresses a zero badge", () => {
@@ -24,7 +24,7 @@ describe("dashboard commerce and history UX", () => {
   it("keeps one compact discovery teaser and routes it to the storefront", () => {
     const dashboard = readFileSync(resolve(process.cwd(), "src/modules/partner-cabinet/components/OperationalDashboard.tsx"), "utf8");
     expect(dashboard).toContain('actionHref="/cabinet/catalog" actionLabel={partnerText(locale, "dashboard.openShowcase")}');
-    expect(dashboard).toContain('data-dashboard-section="discovery"');
+    expect(dashboard).toContain('section="discovery"');
     expect(dashboard).not.toContain('analyticsSurface="dashboard_popular"');
     expect(dashboard).not.toContain('analyticsSurface="dashboard_new"');
     expect(dashboard).not.toContain('analyticsSurface="dashboard_hot"');
@@ -33,14 +33,11 @@ describe("dashboard commerce and history UX", () => {
     expect(dashboard).not.toContain("CampaignCard");
   });
 
-  it("keeps the mixed teaser bounded at responsive preview capacities", () => {
-    expect(Array.from({ length: 6 }, (_, index) => discoveryProductVisibilityClass(index))).toEqual([
-      "min-w-0",
-      "hidden min-w-0 sm:block",
-      "hidden min-w-0 lg:block",
-      "hidden min-w-0 xl:block",
-      "hidden min-w-0 2xl:block",
-      "hidden min-w-0 2xl:block",
-    ]);
+  it("keeps all four product rows reachable through shared paging", () => {
+    const dashboard = readFileSync(resolve(process.cwd(), "src/modules/partner-cabinet/components/OperationalDashboard.tsx"), "utf8");
+    expect(dashboard.match(/<DashboardRow row=/g)).toHaveLength(4);
+    expect(dashboard.match(/<DashboardProductCarousel/g)).toHaveLength(1);
+    expect(dashboard).not.toContain("VisibilityClass");
+    expect(dashboard).toMatch(/<FinanceControlCenter[^]*?<SalesSection[^]*?<DashboardFulfilment/);
   });
 });

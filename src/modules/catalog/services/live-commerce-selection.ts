@@ -4,6 +4,7 @@ export const LIVE_COMMERCE_SELECTION_STORAGE_KEY = "novotech:live-commerce-selec
 export const LIVE_COMMERCE_SELECTION_ADD_EVENT = "novotech:live-selection-add";
 export const LIVE_COMMERCE_SELECTION_ADD_BATCH_EVENT = "novotech:live-selection-add-batch";
 export const LIVE_COMMERCE_SELECTION_MAX_PRODUCTS = 50;
+export const LIVE_COMMERCE_SELECTION_MAX_QUANTITY = 9999;
 
 export type LiveCommerceSelectionProduct = {
   id: string;
@@ -82,18 +83,24 @@ export function mergeLiveCommerceSelectionBatch(
   );
 }
 
+export function selectionAddition(items: readonly LiveCommerceSelectionItem[], productId: string, requested: number) {
+  const existing = items.find((item) => item.id === productId);
+  const remaining = existing ? LIVE_COMMERCE_SELECTION_MAX_QUANTITY - existing.quantity
+    : items.length < LIVE_COMMERCE_SELECTION_MAX_PRODUCTS ? LIVE_COMMERCE_SELECTION_MAX_QUANTITY : 0;
+  return { existing, quantity: Math.min(normalizeSelectionQuantity(requested), remaining) };
+}
+
 export function mergeLiveCommerceSelection(
   current: LiveCommerceSelectionItem[],
   detail: LiveCommerceSelectionAddDetail,
 ): LiveCommerceSelectionItem[] {
-  const quantity = normalizeSelectionQuantity(detail.quantity);
-  const existing = current.find((item) => item.id === detail.product.id);
+  const { existing, quantity } = selectionAddition(current, detail.product.id, detail.quantity);
   if (existing) {
     return current.map((item) => item.id === detail.product.id
-      ? { ...detail.product, quantity: Math.min(9999, item.quantity + quantity) }
+      ? { ...detail.product, quantity: item.quantity + quantity }
       : item);
   }
-  if (current.length >= LIVE_COMMERCE_SELECTION_MAX_PRODUCTS) return current;
+  if (!quantity) return current;
   return [...current, { ...detail.product, quantity }];
 }
 
@@ -119,7 +126,7 @@ export function normalizeStoredLiveCommerceSelection(value: unknown): LiveCommer
 }
 
 export function normalizeSelectionQuantity(quantity: number): number {
-  return Math.min(9999, Math.max(1, Math.trunc(quantity) || 1));
+  return Math.min(LIVE_COMMERCE_SELECTION_MAX_QUANTITY, Math.max(1, Math.trunc(quantity) || 1));
 }
 
 function validText(value: unknown): value is string {

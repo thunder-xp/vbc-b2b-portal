@@ -11,8 +11,8 @@ describe("partner sidebar label readability", () => {
     const desktop = source("src/modules/partner-cabinet/components/PartnerDesktopSidebar.tsx");
     const mobile = source("src/modules/partner-cabinet/components/PartnerMobileNavigation.tsx");
 
-    expect(desktop).toContain("lg:w-72");
-    expect(layout).toContain("lg:pl-72");
+    expect(desktop).toContain("lg:w-64");
+    expect(layout).toContain("lg:pl-64");
     expect(mobile).toContain("w-72 max-w-[85vw]");
   });
 
@@ -21,7 +21,7 @@ describe("partner sidebar label readability", () => {
     const capabilities = source("src/modules/partner-cabinet/services/workspace-capability.service.ts");
 
     expect(sidebar).not.toContain("flex-1 truncate");
-    expect(sidebar.match(/flex-1 whitespace-nowrap/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+    expect(sidebar.match(/flex-1 \[overflow-wrap:anywhere\]/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
     expect(capabilities).toContain("Возможности для закупки");
     expect(capabilities).toContain("Специальные предложения");
     expect(sidebar).toContain('label={t("nav.group.support")}');

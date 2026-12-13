@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeLiveCommerceSelection, mergeLiveCommerceSelectionBatch, normalizeStoredLiveCommerceSelection, type LiveCommerceSelectionProduct } from "../live-commerce-selection";
+import { mergeLiveCommerceSelection, mergeLiveCommerceSelectionBatch, normalizeStoredLiveCommerceSelection, selectionAddition, type LiveCommerceSelectionProduct } from "../live-commerce-selection";
 
 const product: LiveCommerceSelectionProduct = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -17,6 +17,16 @@ describe("live commerce working selection", () => {
     const once = mergeLiveCommerceSelection([], { product, quantity: 2 });
     expect(mergeLiveCommerceSelection(once, { product, quantity: 3 })).toEqual([{ ...product, quantity: 5 }]);
     expect(mergeLiveCommerceSelection([{ ...product, quantity: 9998 }], { product, quantity: 4 })[0]?.quantity).toBe(9999);
+  });
+
+  it("reports the actual increment at each limit, including a repeat SKU in a full selection", () => {
+    const full = Array.from({ length: 50 }, (_, index) => ({ ...product, id: String(index), quantity: 9998 }));
+    expect(selectionAddition(full, "new-id", 3).quantity).toBe(0);
+    expect(selectionAddition(full, "5", 3).quantity).toBe(1);
+    const next = mergeLiveCommerceSelection(full, { product: full[5], quantity: 3 });
+    expect(next).toHaveLength(50);
+    expect(next[5].quantity).toBe(9999);
+    expect(selectionAddition(next, "5", 1).quantity).toBe(0);
   });
 
   it("restores only bounded valid session data without trusting unknown fields", () => {

@@ -45,8 +45,8 @@ type SidebarNavigationItem = Omit<WorkspaceNavigationItem, "key"> & { key: Partn
 const COLLAPSED_TOP_LEVEL_CLASS = "min-h-10 w-full justify-center gap-0 px-2 py-2";
 
 function SidebarIconSlot({ active = false, icon: Icon }: { active?: boolean; icon: typeof Gauge }) {
-  return <span className={`inline-flex size-4 shrink-0 items-center justify-center ${active ? "text-emerald-300" : ""}`} data-sidebar-icon-slot>
-    <Icon aria-hidden="true" className="size-4 shrink-0" />
+  return <span className={`inline-flex size-[18px] shrink-0 items-center justify-center ${active ? "text-emerald-700" : ""}`} data-sidebar-icon-slot>
+    <Icon aria-hidden="true" className="size-[18px] shrink-0" />
   </span>;
 }
 
@@ -66,11 +66,11 @@ function SidebarSection({
   return (
     <section
       aria-labelledby={titleId}
-      className={`border border-white/10 px-1 py-2 ${collapsed ? "border-x-0" : ""}`}
+      className="px-1 py-1"
       data-sidebar-section={id}
     >
       <h2
-        className={collapsed ? "sr-only" : "px-2 pb-1.5 text-[10px] font-medium uppercase tracking-[0.16em] text-zinc-500"}
+        className={collapsed ? "sr-only" : "px-3 pb-1 text-xs font-medium text-zinc-500"}
         id={titleId}
       >
         {title}
@@ -106,12 +106,12 @@ function NavigationItem({
   const spacing = sidebarCollapsed
     ? `${COLLAPSED_TOP_LEVEL_CLASS} ${submenu ? "relative before:absolute before:left-0 before:top-1/2 before:h-px before:w-4 before:-translate-y-px" : ""}`
     : submenu
-    ? "relative min-h-8 gap-2.5 py-1.5 pl-3 pr-2 text-[11px] before:absolute before:-left-2 before:top-1/2 before:h-px before:w-2 before:-translate-y-px"
-    : "min-h-9 gap-2.5 px-2.5 py-1.5 text-xs";
+    ? "relative min-h-9 gap-2 py-2 pl-3 pr-2 text-[13px] before:absolute before:-left-2 before:top-1/2 before:h-px before:w-2 before:-translate-y-px"
+    : "min-h-10 gap-3 px-3 py-2 text-sm";
   const connectorColor = submenu
     ? active
-      ? "before:bg-emerald-400/60"
-      : "before:bg-white/20"
+      ? "before:bg-transparent"
+      : "before:bg-transparent"
     : "";
   const fontWeight = submenu
     ? active
@@ -141,12 +141,12 @@ function NavigationItem({
     return (
       <span
         aria-label={sidebarCollapsed ? item.label : undefined}
-        className={`flex items-center rounded-md font-normal text-zinc-500 ${spacing} ${connectorColor}`}
+        className={`flex items-center rounded-lg font-normal text-zinc-500 ${spacing} ${connectorColor}`}
         data-sidebar-submenu-item={submenu ? "true" : undefined}
         data-sidebar-top-level={submenu ? undefined : "true"}
       >
         <SidebarIconSlot icon={Icon} />
-        <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 whitespace-nowrap"}>{item.label}</span>
+        <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 [overflow-wrap:anywhere]"}>{item.label}</span>
         {sidebarCollapsed ? null : <span className="shrink-0 text-[10px] font-semibold uppercase">{t("common.comingSoon")}</span>}
       </span>
     );
@@ -156,10 +156,10 @@ function NavigationItem({
     <Link
       aria-current={active ? "page" : undefined}
       aria-label={sidebarCollapsed ? item.label : undefined}
-      className={`flex items-center rounded-md ${fontWeight} outline-none transition-colors focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 ${spacing} ${connectorColor} ${
+      className={`flex items-center rounded-lg ${fontWeight} outline-none transition-colors focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white ${spacing} ${connectorColor} ${
         active
-          ? "bg-emerald-500/15 text-emerald-200"
-          : "text-zinc-300 hover:bg-white/10 hover:text-white"
+          ? "bg-emerald-50 text-emerald-800 shadow-[inset_3px_0_0_#138451]"
+          : "text-slate-800 hover:bg-zinc-100 hover:text-emerald-800"
       }`}
       href={item.href!}
       data-sidebar-submenu-item={submenu ? "true" : undefined}
@@ -173,7 +173,7 @@ function NavigationItem({
       title={sidebarCollapsed ? item.label : undefined}
     >
       <SidebarIconSlot active={active} icon={Icon} />
-      <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 whitespace-nowrap"}>{item.label}</span>
+      <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 [overflow-wrap:anywhere]"}>{item.label}</span>
       {sidebarCollapsed ? null : <NavigationPendingIndicator />}
     </Link>
   );
@@ -222,8 +222,8 @@ function ExpandableNavigationGroup({
         aria-controls={id}
         aria-expanded={visualExpanded}
         aria-label={sidebarCollapsed ? accessibleLabel : undefined}
-        className={`flex w-full items-center rounded-md text-left text-xs font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 ${sidebarCollapsed ? COLLAPSED_TOP_LEVEL_CLASS : "min-h-9 gap-2.5 px-2.5 py-1.5"} ${
-          routeActive ? "text-emerald-200" : "text-zinc-300 hover:bg-white/10 hover:text-white"
+        className={`flex w-full items-center rounded-lg text-left text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white ${sidebarCollapsed ? COLLAPSED_TOP_LEVEL_CLASS : "min-h-10 gap-3 px-3 py-2"} ${
+          routeActive ? "text-emerald-800" : "text-slate-800 hover:bg-zinc-100 hover:text-emerald-800"
         }`}
         onClick={onToggle}
         data-sidebar-top-level="true"
@@ -231,7 +231,7 @@ function ExpandableNavigationGroup({
         title={sidebarCollapsed ? accessibleLabel : undefined}
       >
         <SidebarIconSlot active={routeActive} icon={Icon} />
-        <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 whitespace-nowrap"}>{label}</span>
+        <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 [overflow-wrap:anywhere]"}>{label}</span>
         {sidebarCollapsed ? null : <Chevron aria-hidden="true" className="size-4 shrink-0" />}
       </button>
       <div
@@ -242,7 +242,7 @@ function ExpandableNavigationGroup({
         id={id}
       >
         <div className="overflow-hidden">
-          <div className={sidebarCollapsed ? "relative space-y-0 before:absolute before:left-0 before:top-0 before:bottom-5 before:w-px before:bg-white/20" : "ml-[18px] space-y-0.5 border-l border-white/15 py-1 pl-2"}>
+          <div className={sidebarCollapsed ? "relative space-y-0 before:absolute before:left-0 before:top-0 before:bottom-5 before:w-px before:bg-transparent" : "ml-3 space-y-0.5 py-1 pl-1"}>
             {children}
             {items.map((item) => (
               <NavigationItem
@@ -382,19 +382,19 @@ export function PartnerSidebar({
 
   return (
     <aside
-      className="flex h-full min-h-0 flex-col overflow-hidden border-r border-zinc-200 bg-zinc-950 text-white"
+      className="flex h-full min-h-0 flex-col overflow-hidden border-r border-zinc-200 bg-white text-slate-900"
     >
-      <div className={`shrink-0 border-b border-white/10 ${collapsed ? "px-2 py-3 text-center" : "px-4 py-4"}`}>
+      <div className={`shrink-0 border-b border-zinc-100 ${collapsed ? "px-2 py-3 text-center" : "px-5 py-2"}`}>
         <div className={`flex ${collapsed ? "flex-col items-center gap-2" : "items-start justify-between gap-3"}`}>
           <div className="min-w-0">
-            <p className={`${collapsed ? "text-[10px] tracking-[0.08em]" : "text-xs"} font-semibold uppercase text-emerald-300`}>NOVOTECH</p>
+            <p className={`${collapsed ? "text-[10px] tracking-[0.08em]" : "text-[22px] tracking-tight"} font-bold uppercase text-emerald-700`}>NOVOTECH</p>
             {collapsed ? null : <>
-              <p className="mt-1 text-base font-semibold">{t("shell.partnerCabinet")}</p>
+              <p className="mt-0.5 text-xs font-medium text-zinc-600">{t("shell.partnerCabinet")}</p>
             </>}
           </div>
           {onDismiss ? <button
             aria-label={t("shell.closeNavigation")}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-zinc-300 hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-400"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-800 hover:bg-zinc-100 hover:text-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-400"
             onClick={onDismiss}
             type="button"
           >
@@ -402,7 +402,7 @@ export function PartnerSidebar({
           </button> : null}
           {onCollapsedChange ? <button
             aria-label={t(collapsed ? "shell.expandNavigation" : "shell.collapseNavigation")}
-            className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-zinc-300 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-400"
+            className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-600 outline-none hover:bg-zinc-100 hover:text-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-400"
             data-sidebar-collapse-toggle
             onClick={() => onCollapsedChange(!collapsed)}
             title={t(collapsed ? "shell.expandNavigation" : "shell.collapseNavigation")}
@@ -413,7 +413,7 @@ export function PartnerSidebar({
         </div>
       </div>
 
-      <nav aria-label={t("shell.workspaceNavigation")} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain py-2.5 max-lg:[&_a]:min-h-11 max-lg:[&_button]:min-h-11 ${collapsed ? "px-1.5" : "px-2"}`}>
+      <nav aria-label={t("shell.workspaceNavigation")} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain py-2 max-lg:[&_a]:min-h-11 max-lg:[&_button]:min-h-11 ${collapsed ? "px-1.5" : "px-2"}`}>
         <div className="space-y-2">
           {hasBusinessSection && <SidebarSection collapsed={collapsed} id="business" title={t("nav.section.business")}>
             {dashboardNavigation.map((item) => (

@@ -22,7 +22,7 @@ describe("compact catalog search path", () => {
   it("gates existing commercial controls with product card capabilities", () => {
     expect(component).toContain("capabilities.showPrice && <ProductPricingBlock");
     expect(component).toContain("capabilities.showStock && <ProductAvailabilityBlock");
-    expect(component).toContain("capabilities.canAddToOrder && <AddToCartButton");
+    expect(component).toContain("capabilities.canAddToOrder && commercialView?.partnerPrice && <AddToCartButton");
     expect(component).not.toContain("fetch(");
   });
 

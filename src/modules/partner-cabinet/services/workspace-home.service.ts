@@ -1,3 +1,5 @@
+import type { CatalogRepository, CatalogPartnerPageRecord } from "../../catalog/repositories/catalog.repository";
+import type { PartnerOrderHistoryRepository } from "../../orders/repositories/order-history.repository";
 import type { CatalogProductCardDto } from "../../catalog/services";
 import { measurePerformanceStage } from "@/src/lib/performance/request-diagnostics";
 import type { ProductReferenceService } from "../../catalog/services";
@@ -106,6 +108,14 @@ export type WorkspaceProductDto = {
 
 export type DashboardDiscoverySignal = "HOT" | "NEW" | "TOP" | "ARRIVAL";
 
+const batchSize = 12;
+
+export type DashboardCursor =
+  | { row: "repeat"; offset: number; period: EffectiveRollingPeriod }
+  | { row: "discovery"; offset: number; signals: DashboardDiscoverySignal[] }
+  | { row: "offers"; offset: number; within: number }
+  | { row: "opportunities"; offset: number };
+
 export type DashboardAnalyticsPeriod = 30 | 60 | 90 | 180;
 
 export type FinanceGuidancePeriodDto = {
@@ -172,6 +182,8 @@ export type WorkspaceHomeDto = {
   };
   quickActions: WorkspaceQuickActionDto[];
   continuationItems: WorkspaceContinuationDto[];
+  sourceCounts?: Partial<Record<DashboardCursor["row"], number>>;
+  cursors?: Partial<Record<DashboardCursor["row"], DashboardCursor | null>>;
   reorderProducts: WorkspaceProductDto[];
   reorderProductTotalCount: number;
   discoveryProducts: WorkspaceProductDto[];
@@ -280,6 +292,8 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
     private readonly salesWorkspaceService?: PartnerSalesWorkspaceService,
     private readonly financeRepository?: FinanceRepository,
     _warehouseArrivalRepository?: WarehouseArrivalRepository,
+    private readonly catalogPages?: Pick<CatalogRepository, "listPartnerPage">,
+    private readonly purchasePages?: Pick<PartnerOrderHistoryRepository, "listPreviouslyPurchasedProducts">,
   ) {
     void _warehouseArrivalRepository;
   }
@@ -300,7 +314,7 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
     );
   }
 
-  async getWorkspaceHome(userId: string, loginGeneration = "legacy-session", periods: WorkspaceSelectionPeriods = { repeat: 365 }): Promise<WorkspaceHomeDto> {
+  private async activeContext(userId: string) {
     const context = await this.workspaceContextService.getWorkspaceContext(userId);
     if (
       (context.accessState !== "active"
@@ -309,82 +323,14 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
     ) {
       throw new InvalidStateError("Partner workspace access is not active.");
     }
-    const companyId = context.companyId;
+    return { ...context, companyId: context.companyId };
+  }
 
-    const canViewFinance = context.capabilities.navigation.some((item) => item.key === "finance" && item.availability === "available");
-    const canViewSales = context.capabilities.navigation.some((item) => item.key === "orders" && item.availability === "available");
-    const [freshness, dashboard, selections, campaignPage, opportunityPage, supportTickets, estimateSalesOpportunities, financeData] = await Promise.all([
-      timedDashboardRead("commercial_freshness", () => this.commercialFreshnessReadModel.getFreshness()),
-      timedDashboardRead("dashboard_aggregate", () => this.dashboardRepository.getDashboard(companyId)),
-      timedDashboardRead("product_selections", () => this.dashboardRepository.getProductSelections?.(userId, companyId, loginGeneration, {
-        repeat: periods.repeat,
-        popular: 365,
-        new: 365,
-        hot: 365,
-      }) ?? Promise.resolve(null)),
-      timedDashboardRead("special_offers", () => this.campaignRepository?.listPartner({ companyId, filter: "active", limit: 12, offset: 0 })
-        ?? Promise.resolve({ items: [], totalCount: 0 })),
-      timedDashboardRead("opportunities", () => this.opportunityRepository?.list({ companyId, filter: "all", limit: 12, offset: 0 })
-        ?? Promise.resolve({ items: [], totalCount: 0 })),
-      timedDashboardRead("support_tickets", () => this.supportRepository?.dashboard(companyId) ?? Promise.resolve([])),
-      timedDashboardRead("estimate_sales_opportunities", () => this.salesWorkspaceService?.listEstimateOpportunities(companyId, userId, {
-        canView: context.capabilities.canViewEstimates,
-        canSend: context.capabilities.canSendProposal,
-        canConvert: context.capabilities.canConvertEstimates,
-        canManageOrders: context.capabilities.productCard.canAddToOrder,
-      }, 6) ?? Promise.resolve([])),
-      timedDashboardRead("finance_guidance", () => canViewFinance && this.financeRepository
-        ? this.financeRepository.getOverviewData(companyId).catch(() => {
-          console.warn({ event: "dashboard_finance_unavailable" });
-          return null;
-        })
-        : Promise.resolve(null)),
-    ]);
-    const now = Date.now();
-    const finance = canViewFinance ? buildWorkspaceFinance(financeData, now) : null;
-    const financeControl = finance?.control ?? null;
-    const reorderCandidates = sessionOrder(
-      selections?.previousProducts ?? dashboard.reorderProducts,
-      loginGeneration,
-      "previous-purchases",
-    );
-    const merchandisingCandidates = selections?.merchandisingProducts ?? dashboard.merchandisingProducts;
-    const popularCandidates = selections?.popularProducts ?? [];
-    const newCandidates = selections?.newProducts ?? [];
-    const hotCandidates = selections?.hotProducts ?? [];
-    const specialOfferCandidates = sessionOrder(
-      campaignProductCandidates(campaignPage.items),
-      loginGeneration,
-      "special-offers",
-    ).slice(0, 5);
-    const arrivalCandidates = selections?.arrivalProducts
-      ?? merchandisingCandidates.filter((candidate) => candidate.sourceCodes?.includes("ARRIVAL"));
-    const discoveryCandidates = mixDashboardDiscoveryCandidates({
-      arrival: arrivalCandidates,
-      hot: hotCandidates,
-      new: newCandidates,
-      popular: popularCandidates,
-    });
-    const featuredEstimate = estimateSalesOpportunities[0];
-    const continuationItems = dashboard.continuationItems.filter((item) => {
-      if (item.kind === "estimate") {
-        return context.capabilities.canViewEstimates && context.capabilities.canCreateCommercialProposal
-          && item.id !== featuredEstimate?.estimateId;
-      }
-      if (item.kind === "cart") {
-        return context.capabilities.productCard.canAddToOrder && item.positionCount > 0
-          && featuredEstimate?.type !== "resume_checkout";
-      }
-      return true;
-    }).map(toContinuation);
-    const continuationCount = continuationItems.filter((item) => item.kind !== "purchasing_list").length;
-    const opportunityLimit = Math.min(4, 5 - continuationCount - Number(Boolean(featuredEstimate)));
-    const opportunityCandidates = sessionOrder(
-      withRelevantOffers(opportunityPage.items, campaignPage.items).filter((item) => item.product),
-      loginGeneration,
-      "opportunities",
-    ).sort((left, right) => opportunityGroup(left) - opportunityGroup(right)
-      || left.priority - right.priority).slice(0, opportunityLimit);
+  private async hydrateProducts(
+    userId: string,
+    { repeat: reorderCandidates, discovery: discoveryCandidates, offers: specialOfferCandidates }: ProductPools,
+    opportunityCandidates: CommercialOpportunity[],
+  ) {
     const candidates = uniqueCandidates([
       ...reorderCandidates,
       ...discoveryCandidates.map((item) => item.candidate),
@@ -418,10 +364,6 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       fallbackImages: opportunities.filter((item) => item.product && !item.product.reference?.thumbnail).length,
       templateOpportunities: opportunities.filter((item) => item.template && !item.product).length,
     });
-    const freshnessByDomain = new Map(
-      freshness.map((item) => [item.domain, item.updatedAt]),
-    );
-    const attentionItems = dashboard.attentionItems.map(toAttentionItem);
     const reorderProducts = reorderCandidates.flatMap((candidate) => {
       const commercialView = commercialByProduct.get(candidate.id);
       return isCurrentlySellable(commercialView)
@@ -433,7 +375,7 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
             typicalQuantity: candidate.typicalQuantity,
           }]
         : [];
-    }).slice(0, 5);
+    });
     const discoveryProducts = discoveryCandidates.map(({ candidate, signal }) => ({
       product: toProduct(
         candidate,
@@ -455,8 +397,157 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
         : [];
     });
 
+    return { reorderProducts, discoveryProducts, specialOfferProducts, opportunities };
+  }
+
+  async getDashboardPage(userId: string, loginGeneration: string, cursor: DashboardCursor) {
+    const context = await this.activeContext(userId);
+    const { companyId, capabilities } = context;
+    const viewer = { companyId, userId };
+    const { offset } = cursor;
+    const candidates: ProductPools = { repeat: [], discovery: [], offers: [] };
+    let opportunities: CommercialOpportunity[] = [];
+    let next: DashboardCursor | null = null;
+
+    switch (cursor.row) {
+      case "repeat": {
+        if (!this.purchasePages?.listPreviouslyPurchasedProducts) throw new InvalidStateError("Unavailable history");
+        const page = await this.purchasePages.listPreviouslyPurchasedProducts({
+          companyId, period: cursor.period, categoryIds: [], search: null, offset, limit: batchSize,
+        });
+        candidates.repeat = sessionOrder(page.items.map(({ product, purchaseCount, lastPurchasedAt }) => ({
+          ...catalogCandidate(product), purchaseCount, lastPurchasedAt,
+        })), loginGeneration, "previous-purchases");
+        if (page.items.length && offset + page.items.length < page.totalCount) {
+          next = { ...cursor, offset: offset + page.items.length };
+        }
+        break;
+      }
+      case "discovery": {
+        const pages = await Promise.all(cursor.signals.map(async (signal) => {
+          if (!this.catalogPages?.listPartnerPage) throw new InvalidStateError("Unavailable catalog");
+          const page = await this.catalogPages.listPartnerPage({
+            companyId, availability: "all", attributeFilters: {}, sort: "default", period: 365,
+            ...(signal === "ARRIVAL" ? { collection: "replenishment" as const } : { merchandisingLabel: signal }),
+            limit: batchSize, offset,
+          });
+          return { signal, items: page.items.map(catalogCandidate), more: page.items.length > 0 && offset + page.items.length < page.totalCount };
+        }));
+        const pool = (signal: DashboardDiscoverySignal) => pages.find((page) => page.signal === signal)?.items ?? [];
+        candidates.discovery = mixDashboardDiscoveryCandidates({
+          hot: pool("HOT"), new: pool("NEW"), popular: pool("TOP"), arrival: pool("ARRIVAL"),
+        });
+        const signals = pages.filter((page) => page.more).map((page) => page.signal);
+        if (signals.length) next = { ...cursor, offset: offset + batchSize, signals };
+        break;
+      }
+      case "offers": {
+        if (!this.campaignRepository) throw new InvalidStateError("Unavailable offers");
+        const page = await this.campaignRepository.listPartner({ companyId, filter: "active", limit: batchSize, offset });
+        const offers = offerBatch(page, loginGeneration, offset, cursor.within);
+        candidates.offers = offers.candidates;
+        next = offers.next;
+        break;
+      }
+      case "opportunities": {
+        if (!this.opportunityRepository || !this.campaignRepository) throw new InvalidStateError("Unavailable opportunities");
+        const [page, offers] = await Promise.all([
+          this.opportunityRepository.list({ companyId, filter: "all", limit: batchSize, offset }),
+          this.campaignRepository.listPartner({ companyId, filter: "active", limit: batchSize, offset: 0 }),
+        ]);
+        opportunities = rankOpportunities(page.items, offers.items, loginGeneration);
+        next = nextOpportunities(page, offset);
+        break;
+      }
+    }
+    return { viewer, capabilities, next, ...await this.hydrateProducts(userId, candidates, opportunities) };
+  }
+
+  async getWorkspaceHome(userId: string, loginGeneration = "legacy-session", periods: WorkspaceSelectionPeriods = { repeat: 365 }): Promise<WorkspaceHomeDto> {
+    const context = await this.activeContext(userId);
+    const companyId = context.companyId;
+
+    const canViewFinance = context.capabilities.navigation.some((item) => item.key === "finance" && item.availability === "available");
+    const canViewSales = context.capabilities.navigation.some((item) => item.key === "orders" && item.availability === "available");
+    const [freshness, dashboard, selections, campaignPage, opportunityPage, supportTickets, estimateSalesOpportunities, financeData] = await Promise.all([
+      timedDashboardRead("commercial_freshness", () => this.commercialFreshnessReadModel.getFreshness()),
+      timedDashboardRead("dashboard_aggregate", () => this.dashboardRepository.getDashboard(companyId)),
+      timedDashboardRead("product_selections", () => this.dashboardRepository.getProductSelections?.(userId, companyId, loginGeneration, {
+        repeat: periods.repeat,
+        popular: 365,
+        new: 365,
+        hot: 365,
+      }) ?? Promise.resolve(null)),
+      timedDashboardRead("special_offers", () => this.campaignRepository?.listPartner({ companyId, filter: "active", limit: batchSize, offset: 0 })
+        ?? Promise.resolve({ items: [], totalCount: 0 })),
+      timedDashboardRead("opportunities", () => this.opportunityRepository?.list({ companyId, filter: "all", limit: batchSize, offset: 0 })
+        ?? Promise.resolve({ items: [], totalCount: 0 })),
+      timedDashboardRead("support_tickets", () => this.supportRepository?.dashboard(companyId) ?? Promise.resolve([])),
+      timedDashboardRead("estimate_sales_opportunities", () => this.salesWorkspaceService?.listEstimateOpportunities(companyId, userId, {
+        canView: context.capabilities.canViewEstimates,
+        canSend: context.capabilities.canSendProposal,
+        canConvert: context.capabilities.canConvertEstimates,
+        canManageOrders: context.capabilities.productCard.canAddToOrder,
+      }, 6) ?? Promise.resolve([])),
+      timedDashboardRead("finance_guidance", () => canViewFinance && this.financeRepository
+        ? this.financeRepository.getOverviewData(companyId).catch(() => {
+          console.warn({ event: "dashboard_finance_unavailable" });
+          return null;
+        })
+        : Promise.resolve(null)),
+    ]);
+    const now = Date.now();
+    const finance = canViewFinance ? buildWorkspaceFinance(financeData, now) : null;
+    const financeControl = finance?.control ?? null;
+    const reorderCandidates = sessionOrder(
+      selections?.previousProducts ?? dashboard.reorderProducts,
+      loginGeneration,
+      "previous-purchases",
+    );
+    const merchandisingCandidates = selections?.merchandisingProducts ?? dashboard.merchandisingProducts;
+    const popularCandidates = selections?.popularProducts ?? [];
+    const newCandidates = selections?.newProducts ?? [];
+    const hotCandidates = selections?.hotProducts ?? [];
+    const offers = offerBatch(campaignPage, loginGeneration, 0, 0);
+    const specialOfferCandidates = offers.candidates;
+    const arrivalCandidates = selections?.arrivalProducts
+      ?? merchandisingCandidates.filter((candidate) => candidate.sourceCodes?.includes("ARRIVAL"));
+    const discoveryCandidates = mixDashboardDiscoveryCandidates({
+      arrival: arrivalCandidates,
+      hot: hotCandidates,
+      new: newCandidates,
+      popular: popularCandidates,
+    });
+    const featuredEstimate = estimateSalesOpportunities[0];
+    const continuationItems = dashboard.continuationItems.filter((item) => {
+      if (item.kind === "estimate") {
+        return context.capabilities.canViewEstimates && context.capabilities.canCreateCommercialProposal
+          && item.id !== featuredEstimate?.estimateId;
+      }
+      if (item.kind === "cart") {
+        return context.capabilities.productCard.canAddToOrder && item.positionCount > 0
+          && featuredEstimate?.type !== "resume_checkout";
+      }
+      return true;
+    }).map(toContinuation);
+    const opportunityCandidates = rankOpportunities(opportunityPage.items, campaignPage.items, loginGeneration);
+    const discoveryPools: [DashboardDiscoverySignal, number, number][] = [
+      ["HOT", selections?.hotCandidateCount ?? 0, hotCandidates.length],
+      ["NEW", selections?.newCandidateCount ?? 0, newCandidates.length],
+      ["TOP", selections?.popularCandidateCount ?? 0, popularCandidates.length],
+      ["ARRIVAL", selections?.arrivalCandidateCount ?? 0, arrivalCandidates.length],
+    ];
+    const remainingSignals = discoveryPools.flatMap(([signal, count, shown]) => count > shown ? [signal] : []);
+    const activePools = discoveryPools.filter(([, count]) => count > 0);
+    const { reorderProducts, discoveryProducts, specialOfferProducts, opportunities } = await this.hydrateProducts(
+      userId, { repeat: reorderCandidates, discovery: discoveryCandidates, offers: specialOfferCandidates }, opportunityCandidates,
+    );
+    const freshnessByDomain = new Map(
+      freshness.map((item) => [item.domain, item.updatedAt]),
+    );
+    const attentionItems = dashboard.attentionItems.map(toAttentionItem);
     logDashboardShortage("previous_purchases", reorderProducts.length, 5);
-    logDashboardShortage("opportunities", opportunities.length, opportunityLimit);
+    logDashboardShortage("opportunities", opportunities.length, 5);
     logDashboardShortage("discovery", discoveryProducts.length, 6);
     logDashboardShortage("special_offers", specialOfferProducts.length, 5);
 
@@ -508,6 +599,21 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       ),
       continuationItems,
       reorderProducts,
+      sourceCounts: {
+        repeat: selections?.previousCandidateCount,
+        offers: offers.total,
+        opportunities: opportunityPage.totalCount - opportunityPage.items.length + opportunities.length,
+        discovery: activePools.length === 1 ? activePools[0][1] : undefined,
+      },
+      cursors: {
+        // Session snapshots sample the ranked pools. Resume at zero and merge by product ID,
+        // otherwise a rotated sample would skip products near the start of the source.
+        repeat: (selections?.previousCandidateCount ?? 0) > reorderCandidates.length
+          ? { row: "repeat", period: periods.repeat, offset: 0 } : null,
+        discovery: remainingSignals.length ? { row: "discovery", signals: remainingSignals, offset: 0 } : null,
+        offers: offers.next,
+        opportunities: nextOpportunities(opportunityPage, 0),
+      },
       reorderProductTotalCount: selections?.previousCandidateCount ?? reorderProducts.length,
       discoveryProducts,
       specialOfferProducts,
@@ -1040,6 +1146,48 @@ function toProduct(
   };
 }
 
+type ProductPools = {
+  repeat: WorkspaceDashboardProductCandidate[];
+  discovery: ReturnType<typeof mixDashboardDiscoveryCandidates>;
+  offers: WorkspaceDashboardProductCandidate[];
+};
+type CampaignPage = Awaited<ReturnType<CommercialCampaignRepository["listPartner"]>>;
+
+function catalogCandidate(product: CatalogPartnerPageRecord): WorkspaceDashboardProductCandidate {
+  const { id, name, sku, slug, imageUrl, category } = product;
+  return { id, name, sku, slug, imageUrl, labelCodes: [], categoryId: category?.id ?? null, categoryName: category?.name ?? null };
+}
+
+function offerBatch(page: CampaignPage, login: string, offset: number, within: number) {
+  const products = sessionOrder(campaignProductCandidates(page.items), login, "special-offers");
+  // One campaign may contain more products than a single enrichment batch.
+  const candidates = products.slice(within, within + batchSize);
+  const after = offset + page.items.length;
+  let next: DashboardCursor | null = null;
+  if (within + candidates.length < products.length) {
+    next = { row: "offers", offset, within: within + candidates.length };
+  } else if (page.items.length && after < page.totalCount) {
+    next = { row: "offers", offset: after, within: 0 };
+  }
+  return { candidates, next, total: after >= page.totalCount ? products.length : undefined };
+}
+
+function rankOpportunities(items: CommercialOpportunity[], campaigns: CampaignPage["items"], login: string) {
+  const ranked = sessionOrder(withRelevantOffers(items, campaigns).filter((item) => item.product), login, "opportunities")
+    .sort((left, right) => opportunityGroup(left) - opportunityGroup(right) || left.priority - right.priority);
+  const seen = new Set<string>();
+  return ranked.filter(({ product }) => {
+    if (!product || seen.has(product.id)) return false;
+    seen.add(product.id);
+    return true;
+  });
+}
+
+function nextOpportunities(page: { items: CommercialOpportunity[]; totalCount: number }, offset: number): DashboardCursor | null {
+  const after = offset + page.items.length;
+  return page.items.length && after < page.totalCount ? { row: "opportunities", offset: after } : null;
+}
+
 function campaignProductCandidates(
   campaigns: Awaited<ReturnType<CommercialCampaignRepository["listPartner"]>>["items"],
 ): WorkspaceDashboardProductCandidate[] {
@@ -1063,7 +1211,6 @@ export function mixDashboardDiscoveryCandidates(
     popular: WorkspaceDashboardProductCandidate[];
     arrival: WorkspaceDashboardProductCandidate[];
   },
-  limit = 6,
 ): Array<{ candidate: WorkspaceDashboardProductCandidate; signal: DashboardDiscoverySignal }> {
   const pools: Array<{
     signal: DashboardDiscoverySignal;
@@ -1091,18 +1238,11 @@ export function mixDashboardDiscoveryCandidates(
     return false;
   };
 
-  for (const pool of pools) {
-    if (selected.length >= limit) break;
-    takeNext(pool);
-  }
-  while (selected.length < limit) {
-    let added = false;
-    for (const pool of pools) {
-      if (selected.length >= limit) break;
-      added = takeNext(pool) || added;
-    }
-    if (!added) break;
-  }
+  let added: boolean;
+  do {
+    added = false;
+    for (const pool of pools) added = takeNext(pool) || added;
+  } while (added);
   return selected;
 }
 

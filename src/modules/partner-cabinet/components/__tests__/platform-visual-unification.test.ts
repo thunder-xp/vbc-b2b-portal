@@ -10,9 +10,10 @@ describe("partner platform visual unification contract", () => {
     expect(read("src/modules/partner-cabinet/components/UserMenu.tsx")).toContain('variant="menu"');
   });
 
-  it("uses one partner-scoped square rule with explicit semantic exceptions", () => {
+  it("uses partner-scoped card and control tokens with explicit semantic exceptions", () => {
     const css = read("app/globals.css");
-    expect(css).toContain('[data-partner-portal] :where([class*="rounded"])');
+    expect(css).toContain("--partner-card: 12px");
+    expect(css).toContain("--partner-control: 8px");
     expect(css).toContain('[data-partner-radius="semantic"]');
     expect(read("src/modules/partner-cabinet/components/PartnerLayout.tsx")).toContain("data-partner-portal");
   });
@@ -29,12 +30,15 @@ describe("partner platform visual unification contract", () => {
     const header = read("src/modules/partner-cabinet/components/PartnerHeader.tsx");
     const breadcrumbs = read("src/modules/partner-cabinet/components/PartnerPageBreadcrumbs.tsx");
 
-    expect(layout).toContain("lg:pl-72");
+    expect(layout).toContain("lg:pl-64");
     expect(layout).toContain("group-data-[sidebar-collapsed=true]/partner-shell:pl-20");
-    expect(layout).toMatch(/<main className=.*px-4 py-4 lg:px-8.*data-partner-content>/);
+    expect(layout).toMatch(/<main className=.*px-4 py-4 lg:px-6.*data-partner-content>/);
     expect(header.match(/<CatalogSearch\b/g)).toHaveLength(1);
-    expect(header).toContain("px-4 py-2 lg:px-8");
-    expect(header).toContain("lg:max-w-xl");
+    expect(header).toContain("px-4 py-2 lg:px-6");
+    expect(header).not.toContain("lg:max-w-xl");
+    for (const file of ["app/globals.css", "src/modules/partner-cabinet/components/OperationalDashboard.module.css"]) {
+      expect(read(file)).toContain("grid-template-columns: var(--partner-workspace-columns)");
+    }
     expect(header).not.toContain("lg:justify-end");
     expect(header).not.toContain("lg:grid-cols-[minmax(18rem,36rem)_auto]");
     expect(breadcrumbs).toContain("col-span-2");
@@ -54,7 +58,8 @@ describe("partner platform visual unification contract", () => {
     expect(dashboard).toContain('data-dashboard-section="priority-work"');
     expect(dashboard).toContain("data-dashboard-workspace");
     expect(dashboard).toContain("data-dashboard-rail");
-    expect(layout).toContain("grid-template-columns: minmax(0, 1fr) clamp(");
+    expect(read("app/globals.css")).toContain("--partner-rail-width: clamp(19rem, 24vw, 24rem)");
+    expect(layout).toContain("grid-template-columns: var(--partner-workspace-columns)");
     expect(layout).toContain(".workspace, .rail { display: contents; }");
     expect(layout).toContain('[data-opportunity-zone="commercial"]');
     expect(layout).toContain("grid-column: 1 / -1;");

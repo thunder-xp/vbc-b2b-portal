@@ -4,7 +4,6 @@ import { ProductComparisonAction } from "./ProductComparisonAction";
 import { ProductSpecificationAction } from "./ProductSpecificationAction";
 import { getCatalogCopy, type PartnerLocale } from "../../partner-locale";
 import type { CatalogProductDetailDto } from "../services";
-import { toLiveCommerceSelectionProduct } from "../services/live-commerce-selection";
 import { CatalogQuantityCartAction } from "./CatalogQuantityCartAction";
 import { CartDestination } from "../../orders/components/CartWorkspaceControls";
 
@@ -36,7 +35,7 @@ export function ProductActions({
       className="mt-3 flex flex-wrap items-end gap-2"
     >
       {canAddToOrder && <CartDestination />}
-      {canAddToOrder ? <CatalogQuantityCartAction productId={product.id} selectionProduct={toLiveCommerceSelectionProduct({ ...product, commercialView })} sourceSurface="product_detail" /> : null}
+      {canAddToOrder && commercialView?.partnerPrice ? <CatalogQuantityCartAction productId={product.id} sourceSurface="product_detail" /> : null}
       <div
         aria-label={copy.additionalActions}
         className="flex min-h-11 flex-wrap items-center gap-2"

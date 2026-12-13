@@ -44,7 +44,7 @@ export function DashboardOverviewCards({ locale, workspace }: { locale: PartnerL
   });
 
   return (
-    <div className="min-w-0 rounded-xl border border-zinc-200 bg-white p-4" data-dashboard-overview>
+    <div className="min-w-0 rounded-xl border border-zinc-200 bg-white p-4" data-dashboard-overview data-has-attention={attention.length > 0}>
       <section aria-labelledby="dashboard-overview-attention" data-dashboard-overview-card="attention" data-overview-tone={warning ? "warning" : attention.length ? "info" : "success"}>
         <h2 className="flex items-center gap-2 text-base font-semibold text-zinc-950" id="dashboard-overview-attention">
           <Icon aria-hidden="true" className={`size-5 shrink-0 ${warning ? "text-amber-700" : "text-emerald-700"}`} />

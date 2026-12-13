@@ -2,7 +2,10 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/link", () => ({ default: ({ children, href, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
+vi.mock("next/link", () => ({
+  default: ({ children, prefetch, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) =>
+    <a {...props} data-prefetch={prefetch}>{children}</a>,
+}));
 vi.mock("../ProductThumbnail", () => ({ ProductThumbnail: ({ alt }: { alt: string }) => <span aria-label={alt} role="img" /> }));
 
 import { MobileQuickProductCommerce } from "../MobileQuickProductCommerce";
@@ -157,6 +160,33 @@ describe("mobile quick product commerce", () => {
     expect(screen.queryByText("DH-C4K-P")).not.toBeInTheDocument();
   });
 
+  it("retries a failed read without retyping the SKU or confusing failure with no results", async () => {
+    vi.useRealTimers();
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+    const user = userEvent.setup();
+    render(<MobileQuickProductCommerce canSelectProducts locale="ru" />);
+    await user.type(screen.getByRole("searchbox"), "400540");
+    expect(await screen.findByText("Не удалось загрузить товары")).toBeInTheDocument();
+    expect(screen.queryByText("Товар не найден")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Повторить" }));
+    expect(await screen.findByTestId("quick-search-card")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("400540");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(Array(2).fill("/api/catalog/quick-search?q=400540"));
+  });
+
+  it("keeps purchasing permission separate from selection access", async () => {
+    vi.useRealTimers();
+    const user = userEvent.setup();
+    const { rerender } = render(<MobileQuickProductCommerce canSelectProducts locale="ru" />);
+    await user.type(screen.getByRole("searchbox"), "400540");
+    await screen.findByText("$50.60");
+    expect(screen.queryByRole("button", { name: "В корзину" })).toBeNull();
+    rerender(<MobileQuickProductCommerce canSelectProducts canAddToOrder locale="ru" />);
+    expect(screen.getByRole("button", { name: "В корзину" })).toBeEnabled();
+    expect(screen.queryByText("В набор")).toBeNull();
+  });
+
   it("adds the visible quantity to the shared selection and keeps search ready", async () => {
     vi.useRealTimers();
     const user = userEvent.setup();
@@ -167,7 +197,7 @@ describe("mobile quick product commerce", () => {
     await user.type(input, "400540");
     await screen.findByText("$50.60");
     await user.click(screen.getByRole("button", { name: "Увеличить количество" }));
-    await user.click(screen.getByRole("button", { name: "В набор" }));
+    await user.click(screen.getByRole("button", { name: "В подборку" }));
 
     expect(added).toHaveBeenCalledOnce();
     expect((added.mock.calls[0]?.[0] as CustomEvent).detail).toMatchObject({ product: { id: "product-1", sku: "400540" }, quantity: 2 });
@@ -177,7 +207,7 @@ describe("mobile quick product commerce", () => {
     expect(screen.queryByRole("link", { name: "Открыть каталог и категории" })).not.toBeInTheDocument();
 
     fireEvent.paste(input, { clipboardData: { getData: () => "400540" } });
-    expect(screen.getByRole("button", { name: "В набор" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "В подборку" })).toBeEnabled();
     expect(fetch).toHaveBeenCalledOnce();
     window.removeEventListener("novotech:live-selection-add", added);
   });
@@ -186,10 +216,11 @@ describe("mobile quick product commerce", () => {
     vi.useRealTimers();
     vi.stubGlobal("fetch", vi.fn(() => fetchResponse([{ ...pricedProduct, commercialView: { ...pricedProduct.commercialView, partnerPrice: null, partnerPriceMdl: null } }])));
     const user = userEvent.setup();
-    render(<MobileQuickProductCommerce canSelectProducts locale="ro" />);
+    render(<MobileQuickProductCommerce canAddToOrder canSelectProducts locale="ro" />);
     await user.type(screen.getByRole("searchbox", { name: "Caută produs după cod sau model" }), "400540");
     expect(await screen.findByText("Preț indisponibil")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "În selecție" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "În coș" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Adaugă la selecție" })).not.toBeInTheDocument();
   });
 
   it("shows RETAIL MDL alone when MSRP USD is missing", async () => {
@@ -207,7 +238,7 @@ describe("mobile quick product commerce", () => {
     expect(pricing).toHaveTextContent(/1\s332 MDL/);
     expect(pricing).not.toHaveTextContent("$75.00");
     expect(screen.getByText("В наличии: 492 шт.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "В набор" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "В подборку" })).toBeEnabled();
   });
 
   it("shows MSRP USD separately while preserving the truthful missing-RETAIL state in Romanian", async () => {
@@ -217,7 +248,7 @@ describe("mobile quick product commerce", () => {
       commercialView: { ...pricedProduct.commercialView, retailPriceMdl: null },
     }])));
     const user = userEvent.setup();
-    render(<MobileQuickProductCommerce canSelectProducts locale="ro" />);
+    render(<MobileQuickProductCommerce canAddToOrder canSelectProducts locale="ro" />);
     await user.type(screen.getByRole("searchbox"), "400540");
 
     const pricing = await screen.findByTestId("quick-search-pricing");
@@ -242,7 +273,7 @@ describe("mobile quick product commerce", () => {
     await user.type(screen.getByRole("searchbox"), "400540");
 
     expect(await screen.findByText("Розничная цена не указана")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "В набор" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "В подборку" })).toBeEnabled();
     expect(screen.getByRole("spinbutton", { name: "Количество" })).toHaveValue(1);
   });
 
