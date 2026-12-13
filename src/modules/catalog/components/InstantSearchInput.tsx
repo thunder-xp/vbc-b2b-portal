@@ -16,6 +16,7 @@ type Props<T extends InstantProduct> = {
   id?: string;
   initialSearch?: string;
   categories?: Category[];
+  presentation?:boolean;
   commercial?: (product: T) => ReactNode;
   commercialHeader?: ReactNode;
   details?: (product: T) => ReactNode;
@@ -42,7 +43,7 @@ function suggestionCategories(products: InstantProduct[], categories: Category[]
 // Both wrappers keep their original GET form. Suggestions enhance it without
 // intercepting Enter, including exact queries shorter than the typeahead limit.
 export function InstantSearchInput<T extends InstantProduct>({
-  categories = [], commercial, commercialHeader, details, id, initialSearch, label, locale, mode, onSelect, placeholder,
+  categories = [], presentation, commercial, commercialHeader, details, id, initialSearch, label, locale, mode, onSelect, placeholder,
 }: Props<T>) {
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -156,6 +157,7 @@ export function InstantSearchInput<T extends InstantProduct>({
       next.delete("categorySet");
       next.set("category", categoryId);
     }
+    if (presentation) { next.set("view","catalog"); return `/showroom?${next}`; }
     return `${action}?${next}`;
   }
   const matches = result?.success ? suggestionCategories(products, categories, result.categoryHints ?? [], query) : [];
@@ -190,7 +192,7 @@ export function InstantSearchInput<T extends InstantProduct>({
           {commercialHeader}
         </div>
         {products.map((product) => <div className="flex min-w-0 flex-col gap-1 border-b border-zinc-100 p-2 hover:bg-zinc-50 focus-within:bg-zinc-50 @lg:flex-row @lg:items-center @lg:gap-3" key={product.id}>
-          <Link className="flex min-w-0 flex-1 items-center gap-2 rounded focus-visible:ring-2" href={retail ? `/products/${product.slug}?lang=${locale}` : `/cabinet/catalog/${product.slug}`} onClick={() => selected(product.id)} prefetch={false}>
+          <Link className="flex min-w-0 flex-1 items-center gap-2 rounded focus-visible:ring-2" href={presentation ? `/showroom?view=product&slug=${encodeURIComponent(product.slug)}` : retail ? `/products/${product.slug}?lang=${locale}` : `/cabinet/catalog/${product.slug}`} onClick={() => selected(product.id)} prefetch={false}>
             <div className="relative size-12 shrink-0 overflow-hidden rounded bg-zinc-50"><ProductThumbnail alt="" className="object-contain p-1" sizes="48px" src={product.imageUrl} variant="xs" /></div>
             <div className="min-w-0 flex-1">
               <p className="line-clamp-2 text-sm font-semibold leading-4 [overflow-wrap:anywhere]" title={product.name}>{product.name}</p>

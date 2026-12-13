@@ -21,7 +21,7 @@ export function DashboardProductCarousel({ items, next, heading, action, locale,
   sourceCount?: number;
   action: ReactNode;
   locale: PartnerLocale;
-  loadPageAction: (cursor: DashboardCursor) => Promise<Page>;
+  loadPageAction?: (cursor: DashboardCursor) => Promise<Page>;
 }) {
   const row = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -70,7 +70,7 @@ export function DashboardProductCarousel({ items, next, heading, action, locale,
       try {
         // The rotated first batch and different discovery signals can overlap.
         // Advance by raw source positions, but count only unique eligible cards.
-        while (nextPage && seen.size < target + capacity && requests++ < 3) {
+        while (loadPageAction && nextPage && seen.size < target + capacity && requests++ < 3) {
           const result: Page = await loadPageAction(nextPage);
           for (const item of result.items) {
             if (seen.has(item.id)) continue;

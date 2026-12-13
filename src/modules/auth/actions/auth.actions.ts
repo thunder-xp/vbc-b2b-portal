@@ -3,6 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 
+import { cookies as displayCookies } from "next/headers";
+import { presentationCookie } from "../../customer-presentation/modes";
 import { createClient } from "@/src/lib/supabase/server";
 import { createCompanyUserManagementService, createUserProfileService } from "@/src/modules/access-control/actions/service-factory";
 import {
@@ -209,5 +211,6 @@ function safeAuthErrorStatus(error: unknown): number | null {
 export async function signOutAction(): Promise<void> {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  (await displayCookies()).delete(presentationCookie);
   redirect("/");
 }

@@ -6,6 +6,10 @@ import {
 } from "../../pricing-inventory";
 import { getCatalogCopy, type PartnerLocale } from "../../partner-locale";
 
+export function CustomerPrice({price,locale}:{price:string|null;locale:PartnerLocale}) {
+  return <strong data-customer-price className="text-base font-semibold tabular-nums text-emerald-800">{price ?? getCatalogCopy(locale).pricePending}</strong>;
+}
+
 export function ProductPricingBlock({ commercialView, locale = "ru", showPartnerPrice: showPartnerPriceProp, showRetailPrice = true, variant = "card" }: { commercialView?: ProductCommercialViewDto; freshness?: FreshnessView | null; locale?: PartnerLocale; showPartnerPrice?: boolean; showRetailPrice?: boolean; variant?: "card" | "detail" | "list" }) {
   const copy = getCatalogCopy(locale);
   const prices = projectRetailPricePresentation(commercialView);
