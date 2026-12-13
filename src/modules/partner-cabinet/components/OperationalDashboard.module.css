@@ -1,5 +1,6 @@
 .dashboard {
   display: grid;
+  min-width: 0;
   align-items: start;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
@@ -19,8 +20,7 @@
 }
 
 .shortcuts,
-.productRow,
-.opportunities {
+.productRow {
   display: grid;
   min-width: 0;
   gap: 0.75rem;
@@ -31,8 +31,7 @@
   gap: 0.75rem;
 }
 
-.productRow,
-.opportunities {
+.productRow {
   grid-template-columns: minmax(0, 1fr);
   margin-top: 8px;
 }
@@ -57,6 +56,7 @@
 
 .opportunities [data-opportunity-zone="commercial"] {
   grid-column: 1 / -1;
+  padding-left: 0;
   border-left: 0;
   border-top-width: 1px;
   padding: 8px 0 0;
@@ -82,11 +82,11 @@
   .shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
-@media (min-width: 1200px) {
-  .dashboard { grid-template-columns: minmax(0, 1fr) var(--partner-rail-width); }
+@media (min-width: 1024px) {
+  .dashboard { grid-template-columns: var(--partner-workspace-columns); column-gap: var(--partner-workspace-gap); }
 }
 
-@media (max-width: 1199px) {
+@media (max-width: 1023px) {
   .workspace, .rail { display: contents; }
   .workspace { container-type: normal; }
   .dashboard { container-type: inline-size; gap: 1rem; }
@@ -111,6 +111,7 @@
 
 
 .workspace > section {
+  min-width: 0;
   padding: 12px 16px;
   background: white;
   border: 1px solid var(--partner-line);
@@ -130,6 +131,7 @@
 .opportunities [data-opportunity-primary-action] { margin-top: 8px; }
 .opportunities [data-opportunity-price] { align-self: center; }
 .opportunities [data-opportunity-identity] { overflow-wrap: anywhere; }
+.opportunities [data-opportunity-zone] { min-width: 0; overflow-wrap: anywhere; }
 .opportunities [data-opportunity-zone="commercial"] > p { margin-top: 4px; }
 .rail [data-sales-metrics] { grid-template-columns: minmax(0, 1fr); }
 .rail [data-sales-period-label] { padding-inline: 2px; }
@@ -160,21 +162,11 @@
 }
 .rail [data-dashboard-section="finance"] :is(dt,dd) { font-size: 13px; }
 .rail [data-dashboard-section="finance"] dd { font-weight: 600; }
-@container (min-width: 32rem) {
-  .opportunities:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container (min-width: 47rem) {
-  .opportunities:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@media (min-width: 1200px) {
+@media (min-width: 1024px) {
   .rail { margin-top: 56px; }
   .workspace [data-dashboard-section="priority-work"] a { min-height: 56px; }
 }
 @media (max-width: 640px) {
-  /* Share one row between the section link and paging controls. */
-  .carouselHeading:has([data-carousel-controls]) > div:first-child,
-  .carouselHeading:has([data-carousel-controls]) [data-dashboard-section-heading] { display: contents; }
-  .carouselHeading:has([data-carousel-controls]) [data-dashboard-section-heading] > div { flex-basis: 100%; }
   .workspace > section { padding: 12px; }
   .workspace .shortcuts > a { padding: 12px; grid-template-rows: 28px auto 1fr; }
 }

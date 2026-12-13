@@ -24,7 +24,7 @@ describe("dashboard commerce and history UX", () => {
   it("keeps one compact discovery teaser and routes it to the storefront", () => {
     const dashboard = readFileSync(resolve(process.cwd(), "src/modules/partner-cabinet/components/OperationalDashboard.tsx"), "utf8");
     expect(dashboard).toContain('actionHref="/cabinet/catalog" actionLabel={partnerText(locale, "dashboard.openShowcase")}');
-    expect(dashboard).toContain('data-dashboard-section="discovery"');
+    expect(dashboard).toContain('section="discovery"');
     expect(dashboard).not.toContain('analyticsSurface="dashboard_popular"');
     expect(dashboard).not.toContain('analyticsSurface="dashboard_new"');
     expect(dashboard).not.toContain('analyticsSurface="dashboard_hot"');
@@ -33,9 +33,10 @@ describe("dashboard commerce and history UX", () => {
     expect(dashboard).not.toContain("CampaignCard");
   });
 
-  it("keeps all three product rows reachable through shared paging", () => {
+  it("keeps all four product rows reachable through shared paging", () => {
     const dashboard = readFileSync(resolve(process.cwd(), "src/modules/partner-cabinet/components/OperationalDashboard.tsx"), "utf8");
-    expect(dashboard.match(/<DashboardProductCarousel /g)).toHaveLength(3);
+    expect(dashboard.match(/<DashboardRow row=/g)).toHaveLength(4);
+    expect(dashboard.match(/<DashboardProductCarousel/g)).toHaveLength(1);
     expect(dashboard).not.toContain("VisibilityClass");
     expect(dashboard).toMatch(/<FinanceControlCenter[^]*?<SalesSection[^]*?<DashboardFulfilment/);
   });

@@ -9,7 +9,7 @@ import type { CommercialOpportunity } from "../types";
  * The batch RPC deduplicates on navigationId + route + eventName, so distinct
  * cards need distinct navigation IDs even in the same request. */
 export function OpportunityImpressions({ opportunities, route }: {
-  opportunities: CommercialOpportunity[];
+  opportunities: Array<Pick<CommercialOpportunity, "id" | "type"> & { product?: { id: string } | null }>;
   route: string;
 }) {
   const seen = useRef(new Set<string>());

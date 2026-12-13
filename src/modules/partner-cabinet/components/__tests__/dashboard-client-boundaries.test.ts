@@ -29,12 +29,12 @@ describe("partner dashboard client boundaries", () => {
   });
 
   it("keeps authoritative reorder selection without exposing purchase metadata on cards", () => {
-    const dashboard = read("src/modules/partner-cabinet/components/OperationalDashboard.tsx");
+    const dashboard = read("src/modules/partner-cabinet/components/DashboardRowCards.tsx");
     const service = read("src/modules/partner-cabinet/services/workspace-home.service.ts");
 
-    expect(dashboard).toContain('analyticsSurface="dashboard_reorder"');
+    expect(dashboard).toContain('repeat ? "dashboard_reorder"');
     expect(dashboard).not.toContain("purchaseContext(");
-    expect(dashboard).not.toContain("contextLine={analyticsSurface === \"dashboard_reorder\"");
+    expect(dashboard).not.toContain("contextLine=");
     expect(service).toContain("candidate.lastPurchasedAt");
     expect(service).toContain("candidate.typicalQuantity");
   });

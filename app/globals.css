@@ -69,6 +69,8 @@ body {
   --font-app-sans: Inter, system-ui, sans-serif;
   --partner-card: 12px;
   --partner-rail-width: clamp(19rem, 24vw, 24rem);
+  --partner-workspace-columns: minmax(0, 1fr) var(--partner-rail-width);
+  --partner-workspace-gap: 1rem;
   --partner-control: 8px;
   --partner-green: #087443;
   --partner-line: #e4e8e7;
@@ -123,10 +125,10 @@ body {
   border-color: transparent;
 }
 
-@media (min-width: 1200px) {
+@media (min-width: 1024px) {
   [data-partner-main-shell]:has([data-dashboard-workspace]) [data-partner-header] {
-    grid-template-columns: minmax(0, 1fr) var(--partner-rail-width);
-    column-gap: 1rem;
+    grid-template-columns: var(--partner-workspace-columns);
+    column-gap: var(--partner-workspace-gap);
   }
 
   [data-partner-main-shell]:has([data-dashboard-workspace]) [data-testid="partner-header-actions"] {

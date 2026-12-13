@@ -6,6 +6,25 @@ import { DashboardProductCarousel } from "../DashboardProductCarousel";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("dashboard product pages", () => {
+  it("loads overlapping ranked batches only at the boundary, without repeats or skips", async () => {
+    const item = (id: string) => ({ id, content: <a href={"/" + id}>{id}</a> });
+    const load = vi.fn()
+      .mockResolvedValueOnce({ items: [item("a")], next: { row: "opportunities", offset: 12 } })
+      .mockResolvedValueOnce({ items: [item("b"), item("a"), item("c")], next: null });
+    render(<DashboardProductCarousel action={null} heading="Produse" locale="ro"
+      items={[item("a")]} next={{ row: "opportunities", offset: 0 }} loadPageAction={load} />);
+    expect(load).not.toHaveBeenCalled();
+    const next = screen.getByRole("button", { name: "Pagina următoare de produse" });
+    fireEvent.click(next);
+    expect(await screen.findByText("b")).toBeVisible();
+    fireEvent.click(next);
+    expect(screen.getByText("c")).toBeVisible();
+    expect(next).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Pagina anterioară de produse" }));
+    expect(screen.getByText("b")).toBeVisible();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it.each([1, 2, 3, 4, 5])("advances by %i whole cards and preserves the active item on resize", (count) => {
     let resize!: () => void;
     vi.stubGlobal("ResizeObserver", class {
@@ -14,9 +33,8 @@ describe("dashboard product pages", () => {
       disconnect() {}
     });
     const { container } = render(
-      <DashboardProductCarousel heading="Товары" locale="ru">
-        {Array.from({ length: 11 }, (_, index) => <a href={"/" + index} key={index}>{index}</a>)}
-      </DashboardProductCarousel>,
+      <DashboardProductCarousel action={null} heading="Товары" locale="ru" next={null} loadPageAction={vi.fn()}
+        items={Array.from({ length: 11 }, (_, index) => ({ id: String(index), content: <a href={"/" + index}>{index}</a> }))} />,
     );
     const row = container.querySelector("[data-product-carousel]")!;
     const size = (columns: number) => {

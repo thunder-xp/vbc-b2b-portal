@@ -1,13 +1,13 @@
 import { ArrowRight, ChevronRight, FileText, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { ProductCard } from "../../catalog/components/ProductCard";
+import { getDashboardRowAction } from "../actions/dashboard-row.action";
+import type { DashboardCursor } from "../services/workspace-home.service";
+import { dashboardRowCards } from "./DashboardRowCards";
 import type { WorkspaceHomeDto } from "../services";
 import { DashboardTrackedLink } from "./DashboardTrackedLink";
 import { DashboardOverviewCards } from "./DashboardOverviewCards";
 import { DashboardCartContinuation } from "./DashboardCartContinuation";
-import { OpportunityImpressions } from "../../commercial-opportunities/components/OpportunityImpressions";
-import { OpportunityCard } from "../../commercial-opportunities/components/OpportunityCard";
 import { SupportDashboardBlock } from "../../partner-support";
 import { formatPartnerDate, formatPartnerMoney, partnerText, type PartnerLocale } from "../../partner-locale";
 import { SalesTrendSummary } from "./SalesTrendSummary";
@@ -63,18 +63,16 @@ export function OperationalDashboard({
           </nav>
         ) : null}
         <ContinueWork locale={locale} workspace={workspace} />
-        <OpportunitySection locale={locale} opportunities={workspace.opportunities} workspace={workspace} />
-        <RepeatPurchaseSection
-          analyticsSurface="dashboard_reorder"
-          eligibleCount={workspace.reorderProductTotalCount}
-          locale={locale}
-          periods={periods}
-          products={workspace.reorderProducts}
-          title={partnerText(locale, "dashboard.previouslyPurchased")}
-          workspace={workspace}
-        />
-        <DiscoverySection locale={locale} products={workspace.discoveryProducts} workspace={workspace} />
-        <SpecialOffersSection locale={locale} products={workspace.specialOfferProducts} workspace={workspace} />
+        <DashboardRow row="opportunities" section="purchase-opportunities" workspace={workspace} locale={locale}
+          title={partnerText(locale, "dashboard.opportunities")} actionHref="/cabinet/opportunities" actionLabel={partnerText(locale, "dashboard.allOpportunities")} />
+        <DashboardRow row="repeat" section="repeat-purchase" workspace={workspace} locale={locale} period={periods.repeat}
+          title={partnerText(locale, "dashboard.previouslyPurchased")} actionHref={selectionFullHref(periods.repeat)}
+          actionLabel={partnerText(locale, "dashboard.openAll")}
+          accessory={<RollingPeriodSelector activePeriod={periods.repeat} hrefForPeriod={dashboardPeriodHref} locale={locale} />} />
+        <DashboardRow row="discovery" section="discovery" workspace={workspace} locale={locale}
+          title={partnerText(locale, "dashboard.forYou")} actionHref="/cabinet/catalog" actionLabel={partnerText(locale, "dashboard.openShowcase")} />
+        <DashboardRow row="offers" section="special-offers" workspace={workspace} locale={locale}
+          title={partnerText(locale, "dashboard.specialOffers")} actionHref="/cabinet/offers" actionLabel={partnerText(locale, "dashboard.allSpecialOffers")} />
       </div>
       <aside aria-label={locale === "ro" ? "Situația companiei" : "Сводка компании"} className={styles.rail} data-dashboard-rail>
         <DashboardOverviewCards locale={locale} workspace={workspace} />
@@ -89,51 +87,38 @@ export function OperationalDashboard({
   );
 }
 
-function DiscoverySection({ locale, products = [], workspace }: {
+function DashboardRow({ row, section, title, actionHref, actionLabel, locale, workspace, accessory, period }: {
+  row: DashboardCursor["row"];
+  section: string;
+  title: string;
+  actionHref: string;
+  actionLabel: string;
   locale: PartnerLocale;
-  products?: WorkspaceHomeDto["discoveryProducts"];
   workspace: WorkspaceHomeDto;
+  accessory?: ReactNode;
+  period?: RollingPeriodState;
 }) {
-  if (!products.length) return null;
+  const items = dashboardRowCards(row, workspace, locale);
+  const next = workspace.cursors?.[row] ?? null;
+  if (!items.length && !next) return null;
+  const id = row === "repeat" ? "dashboard-dashboard_reorder" : row === "opportunities" ? "dashboard-opportunities" : `dashboard-${section}`;
   return (
-    <section aria-labelledby="dashboard-discovery" data-dashboard-section="discovery">
-      <DashboardProductCarousel locale={locale} heading={
-        <SectionHeading actionHref="/cabinet/catalog" actionLabel={partnerText(locale, "dashboard.openShowcase")} id="dashboard-discovery" title={partnerText(locale, "dashboard.forYou")} />
-      }>
-        {products.slice(0, 6).map((item, index) => <div className="h-full min-w-0" data-dashboard-discovery-product={index + 1} key={item.product.id}><ProductCard analyticsEventName="dashboard_novotech_offer_opened" analyticsSurface="dashboard_discovery" capabilities={workspace.capabilities.productCard} commercialView={item.commercialView} contextBadge={item.primaryDiscoverySignal === "ARRIVAL" ? partnerText(locale, "dashboard.arrival") : undefined} locale={locale} product={item.product} /></div>)}
-      </DashboardProductCarousel>
-    </section>
-  );
-}
-
-function SpecialOffersSection({ locale, products = [], workspace }: {
-  locale: PartnerLocale;
-  products?: WorkspaceHomeDto["specialOfferProducts"];
-  workspace: WorkspaceHomeDto;
-}) {
-  if (!products.length) return null;
-  return (
-    <section aria-labelledby="dashboard-special-offers" data-dashboard-section="special-offers">
-      <DashboardProductCarousel locale={locale} heading={
-        <SectionHeading actionHref="/cabinet/offers" actionLabel={partnerText(locale, "dashboard.allSpecialOffers")} id="dashboard-special-offers" title={partnerText(locale, "dashboard.specialOffers")} />
-      }>
-        {products.slice(0, 5).map((item, index) => (
-          <div className="h-full min-w-0" data-dashboard-special-offer={index + 1} key={item.product.id}>
-            <ProductCard
-              analyticsEventName="dashboard_novotech_offer_opened"
-              analyticsSurface="dashboard_offers"
-              capabilities={workspace.capabilities.productCard}
-              commercialView={item.commercialView}
-              companyId={workspace.viewer?.companyId}
-              contextBadge={partnerText(locale, "dashboard.specialOfferBadge")}
-              contextBadgeVariant="SPECIAL_OFFER"
-              locale={locale}
-              product={item.product}
-              userId={workspace.viewer?.userId}
-            />
-          </div>
-        ))}
-      </DashboardProductCarousel>
+    <section aria-labelledby={id} className={row === "opportunities" ? styles.opportunities : undefined} data-dashboard-section={section}>
+      <DashboardProductCarousel
+        key={`${workspace.viewer?.companyId}:${period}:${items.map((item) => item.id).join(",")}`}
+        locale={locale}
+        items={items}
+        next={next}
+        sourceCount={workspace.sourceCounts?.[row]}
+        loadPageAction={getDashboardRowAction}
+        heading={<><h2 className="text-lg font-semibold text-zinc-950" id={id}>{title}</h2>{accessory}</>}
+        action={
+          <DashboardTrackedLink className={compactActionClassName.textLink} dataActionLevel="text-link"
+            eventName={sectionEvent(id)} href={actionHref} sourceSurface={id}>
+            {actionLabel}<ArrowRight aria-hidden="true" className="size-4" />
+          </DashboardTrackedLink>
+        }
+      />
     </section>
   );
 }
@@ -157,84 +142,6 @@ function ContinueWork({ locale, workspace }: { locale: PartnerLocale; workspace:
             <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
           </DashboardTrackedLink>)}
       </div>
-    </section>
-  );
-}
-
-function OpportunitySection({ locale, opportunities = [], workspace }: { locale: PartnerLocale; opportunities?: WorkspaceHomeDto["opportunities"]; workspace: WorkspaceHomeDto }) {
-  if (!opportunities.length) return null;
-  return (
-    <section aria-labelledby="dashboard-opportunities" data-dashboard-section="purchase-opportunities">
-      <SectionHeading actionHref="/cabinet/opportunities" actionLabel={partnerText(locale, "dashboard.allOpportunities")} id="dashboard-opportunities" title={partnerText(locale, "dashboard.opportunities")} />
-      <OpportunityImpressions opportunities={opportunities} route="/cabinet" />
-      <div className={styles.opportunities}>
-        {opportunities.map((opportunity) => <OpportunityCard
-          canAddToOrder={workspace.capabilities.productCard.canAddToOrder}
-          canAddToSpecification={workspace.capabilities.productCard.canAddToSpecification}
-          canManagePurchasingLists={workspace.capabilities.productCard.canManagePurchasingLists}
-          companyId={workspace.viewer?.companyId}
-          key={opportunity.id}
-          locale={locale}
-          opportunity={opportunity}
-          route="/cabinet"
-          userId={workspace.viewer?.userId}
-        />)}
-      </div>
-    </section>
-  );
-}
-
-function RepeatPurchaseSection({
-  analyticsSurface,
-  eligibleCount,
-  locale,
-  periods,
-  products,
-  title,
-  workspace,
-}: {
-  analyticsSurface: string;
-  eligibleCount: number;
-  locale: PartnerLocale;
-  periods: { repeat: RollingPeriodState };
-  products: WorkspaceHomeDto["reorderProducts"];
-  title: string;
-  workspace: WorkspaceHomeDto;
-}) {
-  if (!products.length) return null;
-  return (
-    <section aria-labelledby={`dashboard-${analyticsSurface}`} data-dashboard-section="repeat-purchase">
-      <DashboardProductCarousel locale={locale} heading={
-        <SectionHeading
-          actionHref={selectionFullHref(periods.repeat)}
-          actionLabel={partnerText(locale, "dashboard.openAll")}
-          count={hiddenDashboardProductCount(eligibleCount, products.length)}
-          id={`dashboard-${analyticsSurface}`}
-          title={title}
-          titleAccessory={<RollingPeriodSelector activePeriod={periods.repeat} hrefForPeriod={dashboardPeriodHref} locale={locale} />}
-        />
-      }>
-        {products.slice(0, 5).map((item) => (
-          <ProductCard
-              analyticsEventName={
-                analyticsSurface === "dashboard_offers"
-                  ? "dashboard_novotech_offer_opened"
-                  : "dashboard_previous_purchase_opened"
-              }
-              analyticsSurface={analyticsSurface}
-              cartSuccessEventName={
-                analyticsSurface === "dashboard_reorder"
-                  ? "dashboard_reorder_product_added"
-                  : undefined
-              }
-              capabilities={workspace.capabilities.productCard}
-              commercialView={item.commercialView}
-              locale={locale}
-              product={item.product}
-              key={item.product.id}
-          />
-        ))}
-      </DashboardProductCarousel>
     </section>
   );
 }
