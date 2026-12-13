@@ -22,8 +22,8 @@ export type ContractBalanceView = PartnerContractBalance & {
 
 export type ContractBalanceCurrencySummary = {
   currencyCode: string;
-  receivableTotal: string;
-  advanceTotal: string;
+  receivableTotal: string | null;
+  advanceTotal: string | null;
 };
 
 export type FinanceControl = {
@@ -113,8 +113,8 @@ export type PaymentCalendarItem = PartnerPaymentObligation & {
 
 export type PaymentCurrencySummary = {
   currency: string;
-  outstanding: string;
-  overdue: string;
+  outstanding: string | null;
+  overdue: string | null;
   nextPaymentAmount: string | null;
   nextPaymentDueDate: string | null;
 };

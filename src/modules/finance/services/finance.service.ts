@@ -39,7 +39,8 @@ export function buildFinanceOverview(
   now = Date.now(),
 ): FinanceOverview {
   const { balances: rows, obligations, unavailableCount, syncState } = data;
-  const contracts = rows.flatMap((row) => {
+  const unmapped = syncState?.status === "mapping_missing";
+  const contracts = unmapped ? [] : rows.flatMap((row) => {
     const signed = decimal(row.signedBalance);
     if (!signed || signed.isZero()) return [];
     return [{
@@ -55,23 +56,25 @@ export function buildFinanceOverview(
     current[contract.balanceType] = current[contract.balanceType].plus(amount);
     totals.set(contract.currencyCode, current);
   }
+  const state = resolveFinanceDataState(syncState, contracts.length, now);
+  const synchronizedAt = !unmapped && syncState?.lastSuccessAt && Number.isFinite(Date.parse(syncState.lastSuccessAt))
+    ? syncState.lastSuccessAt : null;
+  const paymentCalendar = buildPaymentCalendar(unmapped ? [] : obligations, unmapped ? 0 : unavailableCount, synchronizedAt, now, state);
+  const fresh = paymentCalendar.freshness === "FINANCE_DATA_FRESH";
   const summaries: ContractBalanceCurrencySummary[] = [...totals.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([currencyCode, total]) => ({
       currencyCode,
-      receivableTotal: total.receivable.toFixed(2),
-      advanceTotal: total.advance.toFixed(2),
+      receivableTotal: confirmedAmount(total.receivable, fresh),
+      advanceTotal: confirmedAmount(total.advance, fresh),
     }));
-  const synchronizedAt = contracts.reduce<string | null>((latest, row) =>
-    !latest || Date.parse(row.synchronizedAt) > Date.parse(latest) ? row.synchronizedAt : latest, null);
-  const state = resolveFinanceDataState(syncState, contracts.length, now);
   return {
     summaries,
     contracts,
-    synchronizedAt: syncState?.lastSuccessAt ?? synchronizedAt,
+    synchronizedAt,
     state,
     showLastConfirmedNotice: syncState?.status === "failed" && contracts.length > 0,
-    paymentCalendar: buildPaymentCalendar(obligations, unavailableCount, syncState?.lastSuccessAt ?? synchronizedAt, now),
+    paymentCalendar,
   };
 }
 
@@ -148,11 +151,23 @@ export class FinanceOperationsService {
   getOperations() { return this.repository.getAdminFinanceOperations(); }
 }
 
-function buildPaymentCalendar(
+// Old snapshots may provide evidence of an amount, but never of a current zero.
+function confirmedAmount(value: Decimal, complete: boolean): string | null {
+  const displayed = value.toFixed(2);
+  return complete || displayed !== "0.00" ? displayed : null;
+}
+
+function freshAt(synchronizedAt: string | null, now: number): boolean {
+  const timestamp = Date.parse(synchronizedAt ?? "");
+  return timestamp <= now && now - timestamp <= FINANCE_STALE_AFTER_MS;
+}
+
+export function buildPaymentCalendar(
   obligations: import("../types").PartnerPaymentObligation[],
   unavailableCount: number,
   synchronizedAt: string | null,
   now: number,
+  state?: FinanceOverview["state"],
 ): import("../types").PaymentCalendarView {
   const today = financeBusinessDate(new Date(now));
   const items = obligations
@@ -179,12 +194,14 @@ function buildPaymentCalendar(
     if (!value.next || item.dueDate < value.next.dueDate) value.next = item;
     currencies.set(item.currency, value);
   }
-  const fresh = Boolean(synchronizedAt && now - Date.parse(synchronizedAt) <= FINANCE_STALE_AFTER_MS);
+  const fresh = freshAt(synchronizedAt, now)
+    && (state === undefined || state === "synchronized_zero" || state === "synchronized_nonzero");
+  const complete = fresh && unavailableCount === 0;
   return {
     summaries: [...currencies.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([currency, value]) => ({
       currency,
-      outstanding: value.outstanding.toFixed(2),
-      overdue: value.overdue.toFixed(2),
+      outstanding: confirmedAmount(value.outstanding, complete),
+      overdue: confirmedAmount(value.overdue, complete),
       nextPaymentAmount: value.next?.remainingAmount ?? null,
       nextPaymentDueDate: value.next?.dueDate ?? null,
     })),
@@ -213,7 +230,7 @@ function resolveFinanceDataState(syncState: import("../types").FinanceSyncState 
   if (syncState.status === "mapping_missing") return "mapping_missing";
   if (syncState.status === "failed") return contractCount > 0 ? "failed_with_snapshot" : "failed_without_snapshot";
   if (!syncState.lastSuccessAt) return contractCount > 0 ? "stale" : "never_synchronized";
-  if (now - Date.parse(syncState.lastSuccessAt) > FINANCE_STALE_AFTER_MS) return "stale";
+  if (!freshAt(syncState.lastSuccessAt, now)) return "stale";
   return contractCount > 0 ? "synchronized_nonzero" : "synchronized_zero";
 }
 

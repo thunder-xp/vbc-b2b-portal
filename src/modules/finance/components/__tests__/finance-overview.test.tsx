@@ -15,15 +15,26 @@ describe("FinanceOverview states", () => {
     expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
   });
 
+  it("shows the last successful synchronization in Chisinau even for a confirmed empty snapshot", () => {
+    const model = overview("synchronized_zero");
+    model.synchronizedAt = "2026-12-13T10:24:00.000Z";
+    const { container } = render(<FinanceOverview overview={model} />);
+    expect(container.querySelector("time")).toHaveAttribute("datetime", model.synchronizedAt);
+    expect(container.querySelector("time")).toHaveTextContent("12:24");
+  });
+
   it("keeps a previous snapshot visible after synchronization failure", () => {
     const model = overview("failed_with_snapshot");
     model.synchronizedAt = "2026-08-05T12:00:00.000Z";
     model.contracts = [{ id: "b", companyId: "c", externalContractRef: "r", contractNumber: "NS-1", contractName: "NS-1", currencyRef: "m", currencyCode: "MDL", signedBalance: "100", sourceVersion: null, synchronizedAt: new Date().toISOString(), balanceType: "receivable", absoluteDisplayAmount: "100.00" }];
-    model.summaries = [{ currencyCode: "MDL", receivableTotal: "100.00", advanceTotal: "0.00" }];
+    model.summaries = [{ currencyCode: "MDL", receivableTotal: "100.00", advanceTotal: null }];
     model.showLastConfirmedNotice = true;
     render(<FinanceOverview overview={model} />);
     expect(screen.queryByText(/Данные давно не обновлялись/)).not.toBeInTheDocument();
     expect(screen.getByText("NS-1")).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.getByText(/Данные устарели/)).toBeInTheDocument();
+    expect(screen.queryByText("Срочных платежей нет")).toBeNull();
     expect(screen.getAllByText(/Обновлено/).length).toBeGreaterThan(0);
   });
   it("renders the mobile-first chronological payment calendar, partial amounts, history and order navigation in RO", () => {

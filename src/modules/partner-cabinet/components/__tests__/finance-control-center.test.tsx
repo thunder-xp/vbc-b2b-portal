@@ -59,6 +59,26 @@ describe("Contract finance in the workspace", () => {
     expect(euro.querySelector("progress")).toBeNull();
   });
 
+  it("preserves the sync time and displays missing stale figures without inventing zeroes", () => {
+    const currencies = [{ ...row, debt: null, advance: null, overdue: null, used: null, available: null,
+      utilizationPercent: null, nextPaymentAmount: null, nextPaymentDueDate: null, limit: null }];
+    const guidance = {
+      days: 120 as const, state: "unavailable" as const, fresh: false, nextDueDate: null,
+      totals: [{ currency: "MDL", overdue: null, outstanding: null }],
+      calendar: { startDate: "2026-12-01", endDate: "2026-12-31", today: "2026-12-15",
+        todayPosition: 50, amountScaleMaximum: 0, axisLabels: [] },
+      paymentGraph: [], periods: [],
+    };
+    const { container } = render(<FinanceControlCenter control={{ ...control, currencies,
+      state: "failed_with_snapshot", stale: true }} guidance={guidance} locale="ru" />);
+    const updated = container.querySelector("time");
+    expect(updated).toHaveAttribute("datetime", control.synchronizedAt);
+    expect(updated).toHaveTextContent("10:00");
+    expect(container.querySelectorAll("[data-finance-currency] dd")).toHaveLength(2);
+    container.querySelectorAll("[data-finance-currency] dd").forEach((cell) => expect(cell).toHaveTextContent("—"));
+    expect(container.textContent).not.toMatch(/0,00|0%|Лимит не установлен|В выбранном периоде платежей нет/);
+  });
+
   it("does not convert unverified usage, limits, or payment dates to zero", () => {
     const currencies = [{ ...row, limit: null, used: null, available: null, utilizationPercent: null,
       contractCount: null, nextPaymentAmount: null, nextPaymentDueDate: null }];

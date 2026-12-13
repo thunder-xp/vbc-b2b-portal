@@ -10,6 +10,7 @@ import Link from "next/link";
 import { actionClassName, formatBusinessAmount } from "../../platform-ui";
 import {
   formatPartnerDate,
+  formatPartnerDateTime,
   getFinanceCopy,
   type PartnerLocale,
 } from "../../partner-locale";
@@ -24,7 +25,7 @@ export function FinanceOverview({
 }) {
   const copy = getFinanceCopy(locale);
   if (overview.contracts.length === 0 && overview.paymentCalendar.current.length === 0 && overview.paymentCalendar.settled.length === 0 && overview.paymentCalendar.unavailableCount === 0) {
-    return <EmptyFinanceState locale={locale} state={overview.state} />;
+    return <EmptyFinanceState locale={locale} state={overview.state} synchronizedAt={overview.synchronizedAt} />;
   }
 
   return (
@@ -42,7 +43,7 @@ export function FinanceOverview({
         </p>
         {overview.synchronizedAt ? (
           <p className="mt-2 text-xs text-zinc-500">
-            {copy.updated} {formatPartnerDate(overview.synchronizedAt, locale, { dateStyle: "short", timeStyle: "short" })}
+            <SyncTime locale={locale} value={overview.synchronizedAt} />
           </p>
         ) : null}
       </section>
@@ -83,7 +84,7 @@ export function FinanceOverview({
           {overview.synchronizedAt && (
             <p className="flex items-center gap-1.5 text-xs text-zinc-500">
               <Clock3 className="size-3.5" />
-              {copy.updated} {formatPartnerDate(overview.synchronizedAt, locale, { dateStyle: "short", timeStyle: "short" })}
+              <SyncTime locale={locale} value={overview.synchronizedAt} />
             </p>
           )}
         </div>
@@ -130,15 +131,16 @@ export function FinanceOverview({
 function PaymentCalendarOverview({ locale, overview }: { locale: PartnerLocale; overview: FinanceOverviewModel }) {
   const copy = getFinanceCopy(locale);
   const calendar = overview.paymentCalendar;
+  const currentData = calendar.freshness === "FINANCE_DATA_FRESH" && !calendar.unavailableCount;
   const hasOverdue = calendar.current.some((item) => item.timing === "overdue");
   const groups = [
     ["overdue", copy.overdueGroup], ["today", copy.todayGroup], ["upcoming", copy.upcomingGroup], ["later", copy.laterGroup],
   ] as const;
   return <>
-    <section className={`rounded-md border p-3 ${hasOverdue ? "border-amber-300 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`} aria-labelledby="finance-current-status">
+    <section className={`rounded-md border p-3 ${hasOverdue || !currentData ? "border-amber-300 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`} aria-labelledby="finance-current-status">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-zinc-950" id="finance-current-status">{hasOverdue ? copy.paymentAttention : copy.noUrgentPayments}</h2>
+          <h2 className="text-lg font-semibold text-zinc-950" id="finance-current-status">{hasOverdue ? copy.paymentAttention : currentData ? copy.noUrgentPayments : copy.currentStatus}</h2>
           <p className={`mt-1 text-xs font-medium ${calendar.freshness === "FINANCE_DATA_FRESH" ? "text-emerald-800" : "text-amber-800"}`}>
             {calendar.freshness === "FINANCE_DATA_FRESH" ? copy.dataFresh : copy.dataStale}
           </p>
@@ -153,7 +155,7 @@ function PaymentCalendarOverview({ locale, overview }: { locale: PartnerLocale; 
             <div><p className="text-xs text-zinc-500">{copy.overdue}</p><p className="mt-1 font-semibold text-amber-800">{formatFinanceAmount(summary.overdue, summary.currency, locale)}</p></div>
             <div><p className="text-xs text-zinc-500">{copy.nearestPayment}</p><p className="mt-1 font-semibold text-zinc-900">{summary.nextPaymentDueDate && summary.nextPaymentAmount ? `${formatFinanceAmount(summary.nextPaymentAmount, summary.currency, locale)} · ${formatPartnerDate(summary.nextPaymentDueDate, locale)}` : "—"}</p></div>
           </div>
-        </div>) : <div className="bg-white p-4 text-sm text-zinc-600">{copy.noCurrentObligations}</div>}
+        </div>) : <div className="bg-white p-4 text-sm text-zinc-600">{currentData ? copy.noCurrentObligations : copy.temporarilyUnavailable}</div>}
       </div>
     </section>
     <section id="payment-calendar" aria-labelledby="payment-calendar-title">
@@ -164,7 +166,7 @@ function PaymentCalendarOverview({ locale, overview }: { locale: PartnerLocale; 
       {calendar.current.length ? <div className="space-y-4 pt-3">{groups.map(([timing, label]) => {
         const items = calendar.current.filter((item) => item.timing === timing);
         return items.length ? <div key={timing}><h3 className={`text-xs font-semibold uppercase tracking-wide ${timing === "overdue" ? "text-amber-800" : "text-zinc-600"}`}>{label}</h3><ul className="mt-2 divide-y divide-zinc-200 border border-zinc-200 bg-white">{items.map((item) => <PaymentItem item={item} key={item.id} locale={locale} />)}</ul></div> : null;
-      })}</div> : <p data-partner-empty-state>{copy.noCurrentObligations}</p>}
+      })}</div> : <p data-partner-empty-state>{currentData ? copy.noCurrentObligations : copy.temporarilyUnavailable}</p>}
       {calendar.settled.length ? <details className="mt-6 border-t border-zinc-200 pt-4"><summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-zinc-800">{copy.settledHistory} ({calendar.settled.length})</summary><ul className="divide-y divide-zinc-200 border border-zinc-200 bg-white">{calendar.settled.map((item) => <PaymentItem item={item} key={item.id} locale={locale} />)}</ul></details> : null}
     </section>
   </>;
@@ -184,11 +186,17 @@ function PaymentItem({ item, locale }: { item: FinanceOverviewModel["paymentCale
   </li>;
 }
 
+function SyncTime({ locale, value }: { locale: PartnerLocale; value: string }) {
+  return <>{getFinanceCopy(locale).updated} <time dateTime={value}>{formatPartnerDateTime(value, locale)}</time></>;
+}
+
 function EmptyFinanceState({
   locale,
   state,
+  synchronizedAt,
 }: {
   locale: PartnerLocale;
+  synchronizedAt: string | null;
   state: FinanceOverviewModel["state"];
 }) {
   const copy = getFinanceCopy(locale);
@@ -223,11 +231,13 @@ function EmptyFinanceState({
         {content.title}
       </h2>
       <p data-partner-empty-body>{content.text}</p>
+      {synchronizedAt && <p className="mt-2 text-xs text-zinc-500"><SyncTime locale={locale} value={synchronizedAt} /></p>}
     </section>
   );
 }
 
-function formatFinanceAmount(value: string, currency: string, locale: PartnerLocale): string {
+function formatFinanceAmount(value: string | null, currency: string, locale: PartnerLocale): string {
+  if (value === null) return "—";
   const amount = Number(value);
   return Number.isFinite(amount)
     ? `${new Intl.NumberFormat(locale === "ro" ? "ro-MD" : "ru-MD", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)} ${currency}`
@@ -241,7 +251,7 @@ function Summary({
   label,
   tone,
 }: {
-  amount: string;
+  amount: string | null;
   currency: string;
   icon: typeof ArrowUpRight;
   label: string;
@@ -256,7 +266,7 @@ function Summary({
         {label}
       </div>
       <p className="mt-3 text-2xl font-semibold tabular-nums text-zinc-950">
-        {formatBusinessAmount(amount, currency)}
+        {amount === null ? "—" : formatBusinessAmount(amount, currency)}
       </p>
     </div>
   );

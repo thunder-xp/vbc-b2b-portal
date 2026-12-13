@@ -628,7 +628,11 @@ function mapPaymentObligationSource(input: {
 function currencyCode(currencies: Map<string, CurrencyRow>, referenceValue: string | null): string | null {
   const currency = referenceValue ? currencies.get(referenceValue) : null;
   if (!currency || currency.DeletionMark === true) return null;
-  return normalizeOneCCurrencyCode(text(currency.Code) || text(currency.Description));
+  const code = text(currency.Code);
+  const description = text(currency.Description);
+  // The finance catalog also publishes USD as 840. Require both fields to agree.
+  if (code === "840" && description.toUpperCase() === "USD") return "USD";
+  return normalizeOneCCurrencyCode(code || description);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -32,8 +32,8 @@ import type { PartnerMomentumSummary } from "../../partner-momentum/types";
 import type { PartnerSupportRepository, SupportDashboardItem } from "../../partner-support";
 import type { PartnerEstimateSalesOpportunity, PartnerSalesWorkspaceService } from "../../partner-sales-workspace";
 import type { FinanceRepository } from "../../finance/repositories";
-import type { FinanceControl } from "../../finance/types";
-import { buildFinanceControl } from "../../finance/services/finance-control.service";
+import type { FinanceControl, PaymentCalendarView } from "../../finance/types";
+import { buildWorkspaceFinance } from "../../finance/services/finance-control.service";
 import type { WarehouseArrivalRepository } from "../../warehouse-arrivals/repositories";
 import { financeBusinessDate } from "../../finance/services/finance.service";
 import { type EffectiveRollingPeriod } from "../../commerce-period";
@@ -111,7 +111,7 @@ export type DashboardAnalyticsPeriod = 30 | 60 | 90 | 180;
 export type FinanceGuidancePeriodDto = {
   days: DashboardAnalyticsPeriod | 120;
   state: "overdue" | "due_soon" | "healthy" | "unavailable";
-  totals: Array<{ currency: string; outstanding: number; overdue: number }>;
+  totals: Array<{ currency: string; outstanding: number | null; overdue: number | null }>;
   nextDueDate: string | null;
   fresh: boolean;
   calendar: {
@@ -340,7 +340,9 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
         })
         : Promise.resolve(null)),
     ]);
-    const financeControl = canViewFinance ? buildFinanceControl(financeData) : null;
+    const now = Date.now();
+    const finance = canViewFinance ? buildWorkspaceFinance(financeData, now) : null;
+    const financeControl = finance?.control ?? null;
     const reorderCandidates = sessionOrder(
       selections?.previousProducts ?? dashboard.reorderProducts,
       loginGeneration,
@@ -512,9 +514,16 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       opportunities,
       recentDocuments: [],
       financeControl,
-      financeSummary: financeControl && financeData && financeControl.state !== "mapping_missing" ? dashboard.financeSummary : null,
-      financeGuidance: financeControl && financeData && financeControl.state !== "mapping_missing"
-        ? buildFinanceGuidance(financeData.obligations, financeControl.stale || financeData.unavailableCount > 0 ? null : financeControl.synchronizedAt)
+      financeSummary: finance && !finance.control.stale ? {
+        totals: finance.control.currencies.flatMap(({ currency, debt, advance }) =>
+          debt !== null && advance !== null && (debt > 0 || advance > 0)
+            ? [{ currency, receivable: debt, advance }] : []),
+        contractCount: finance.contractCount,
+        lastSuccessfulAt: finance.control.synchronizedAt,
+        stale: false,
+      } : null,
+      financeGuidance: finance?.calendar && financeData
+        ? buildFinanceGuidance(financeData.obligations, finance.calendar, now)
         : null,
       salesAnalytics: canViewSales ? buildSalesAnalytics(dashboard.salesAnalytics) : null,
       companySummary: dashboard.companySummary,
@@ -600,23 +609,35 @@ export function buildSalesTrendComparison(
 
 export function buildFinanceGuidance(
   obligations: Awaited<ReturnType<FinanceRepository["getOverviewData"]>>["obligations"],
-  synchronizedAt: string | null,
+  calendar: PaymentCalendarView,
+  now = Date.now(),
 ): NonNullable<WorkspaceHomeDto["financeGuidance"]> {
-  const current = buildFinanceGuidancePeriod(obligations, synchronizedAt, 120);
-  const periods = ([30, 60, 90, 180] satisfies DashboardAnalyticsPeriod[]).map((days) =>
-    buildFinanceGuidancePeriod(obligations, synchronizedAt, days),
-  );
-  return { ...current, periods };
+  // Periods change only the chart window. All totals come from the same Finance snapshot.
+  const today = financeBusinessDate(new Date(now));
+  const fresh = calendar.freshness === "FINANCE_DATA_FRESH" && calendar.unavailableCount === 0;
+  const totals = calendar.summaries.map(({ currency, outstanding, overdue }) => ({
+    currency,
+    outstanding: outstanding === null ? null : Number(outstanding),
+    overdue: overdue === null ? null : Number(overdue),
+  }));
+  const nextDueDate = calendar.current[0]?.dueDate ?? null;
+  const state: FinanceGuidancePeriodDto["state"] = !fresh ? "unavailable"
+    : totals.some((row) => row.overdue !== null && row.overdue > 0) ? "overdue"
+      : nextDueDate && nextDueDate <= addDays(today, 7) ? "due_soon" : "healthy";
+  const summary = { totals, nextDueDate, fresh, state };
+  const period = (days: DashboardAnalyticsPeriod | 120) =>
+    buildFinanceGuidancePeriod(obligations, calendar.current, today, summary, days);
+  return { ...period(120), periods: ([30, 60, 90, 180] as const).map(period) };
 }
 
 function buildFinanceGuidancePeriod(
   obligations: Awaited<ReturnType<FinanceRepository["getOverviewData"]>>["obligations"],
-  synchronizedAt: string | null,
+  current: PaymentCalendarView["current"],
+  today: string,
+  summary: Pick<FinanceGuidancePeriodDto, "totals" | "nextDueDate" | "fresh" | "state">,
   days: DashboardAnalyticsPeriod | 120,
 ): FinanceGuidancePeriodDto {
-  const today = financeBusinessDate(new Date());
   const calendarWindow = getPaymentCalendarWindow(obligations, today, days);
-  const current = obligations.filter((row) => row.reconciliationStatus === "READY" && row.paymentStatus !== "SETTLED" && Number(row.remainingAmount) > 0);
   const recentlyPaid = obligations.filter((row) => {
     const settledDate = row.settlementLastPaymentAt?.slice(0, 10);
     return row.reconciliationStatus === "READY"
@@ -624,17 +645,8 @@ function buildFinanceGuidancePeriod(
       && Number(row.paidAmount) > 0
       && Boolean(settledDate && settledDate >= calendarWindow.rangeStart && settledDate <= calendarWindow.rangeEnd);
   });
-  const totals = new Map<string, { outstanding: number; overdue: number }>();
-  for (const row of current) {
-    const total = totals.get(row.currency) ?? { outstanding: 0, overdue: 0 };
-    total.outstanding += Number(row.remainingAmount);
-    if (row.dueDate < today) total.overdue += Number(row.remainingAmount);
-    totals.set(row.currency, total);
-  }
-  const nextDueDate = current.map((row) => row.dueDate).sort()[0] ?? null;
-  const fresh = Boolean(synchronizedAt && Date.now() - Date.parse(synchronizedAt) <= 3 * 60 * 60 * 1000);
   const currentGraphCandidates = current
-    .filter((row) => row.dueDate >= calendarWindow.rangeStart && row.dueDate <= calendarWindow.rangeEnd)
+    .filter((row) => Number(row.remainingAmount) > 0 && row.dueDate >= calendarWindow.rangeStart && row.dueDate <= calendarWindow.rangeEnd)
     .sort((left, right) => {
       const timingRank = (dueDate: string) => dueDate < today ? 0 : dueDate === today ? 1 : 2;
       return timingRank(left.dueDate) - timingRank(right.dueDate)
@@ -663,11 +675,7 @@ function buildFinanceGuidancePeriod(
   );
   return {
     days,
-    state: !fresh ? "unavailable" : [...totals.values()].some((row) => row.overdue > 0)
-      ? "overdue" : nextDueDate && nextDueDate <= addDays(today, 7) ? "due_soon" : "healthy",
-    totals: [...totals.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([currency, value]) => ({ currency, ...value })),
-    nextDueDate,
-    fresh,
+    ...summary,
     calendar: {
       startDate: calendarWindow.rangeStart,
       endDate: calendarWindow.rangeEnd,

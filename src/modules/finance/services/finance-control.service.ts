@@ -2,7 +2,7 @@ import Decimal from "decimal.js";
 
 import type { ContractCreditSnapshotDTO } from "../../integration/dto";
 import type { FinanceRepository } from "../repositories";
-import type { FinanceControl } from "../types";
+import type { FinanceControl, PaymentCalendarView } from "../types";
 import { buildFinanceOverview } from "./finance.service";
 
 type Contract = ContractCreditSnapshotDTO["contracts"][number];
@@ -42,12 +42,12 @@ function aggregateCredit(contracts: Contract[]) {
       repeatedPool = Boolean(member);
       pools.set(pool, contract);
     }
-    if (contract.scope === "unknown" || contract.limit === null) {
+    if (contract.scope === "unknown" || contract.limit === null || contract.limitCurrency !== "MDL") {
       unknown.add(contract.currency);
       continue;
     }
 
-    const limitCurrency = contract.limitCurrency ?? contract.currency;
+    const limitCurrency = contract.limitCurrency;
     const total: Totals = totals.get(contract.currency) ?? {
       limitCurrency, contractCount: 0, limit: new Decimal(0), used: new Decimal(0), available: new Decimal(0), overLimit: false,
     };
@@ -75,7 +75,7 @@ function aggregateCredit(contracts: Contract[]) {
 
 function sameAmounts(left: Contract, right: Contract) {
   return left.currency === right.currency && left.limit === right.limit
-    && (left.limitCurrency ?? left.currency) === (right.limitCurrency ?? right.currency)
+    && left.limitCurrency === right.limitCurrency
     && left.used === right.used && left.available === right.available;
 }
 
@@ -95,20 +95,27 @@ function consolidateApprovedCredit(totals: Map<string, Totals>) {
   return currency ? { currency, limit: limit.toNumber(), contractCount } : null;
 }
 
-export function buildFinanceControl(
-  data: Awaited<ReturnType<FinanceRepository["getOverviewData"]>> | null,
-  now = Date.now(),
-): FinanceControl {
+type FinanceData = Awaited<ReturnType<FinanceRepository["getOverviewData"]>> | null;
+
+export function buildFinanceControl(data: FinanceData, now = Date.now()): FinanceControl {
+  return buildWorkspaceFinance(data, now).control;
+}
+
+export function buildWorkspaceFinance(data: FinanceData, now = Date.now()): {
+  control: FinanceControl; calendar: PaymentCalendarView | null; contractCount: number;
+} {
   if (!data || data.syncState?.status === "mapping_missing") {
     return {
-      state: data ? "mapping_missing" : "never_synchronized", synchronizedAt: null,
-      stale: true, incomplete: true, creditConfirmed: false, currencies: [],
+      control: {
+        state: data ? "mapping_missing" : "never_synchronized", synchronizedAt: null,
+        stale: true, incomplete: true, creditConfirmed: false, currencies: [],
+      },
+      calendar: null, contractCount: 0,
     };
   }
-  const { summaries, paymentCalendar, state, synchronizedAt } = buildFinanceOverview(data, now);
-  const confirmedAt = Date.parse(data.syncState?.lastSuccessAt ?? "");
-  const stale = (state !== "synchronized_zero" && state !== "synchronized_nonzero")
-    || paymentCalendar.freshness !== "FINANCE_DATA_FRESH" || confirmedAt > now;
+  const { summaries, contracts, paymentCalendar, state, synchronizedAt } = buildFinanceOverview(data, now);
+  const confirmedAt = Date.parse(synchronizedAt ?? "");
+  const stale = paymentCalendar.freshness !== "FINANCE_DATA_FRESH";
   // A legacy writer can advance the balance timestamp without refreshing credit.
   const stored = data.syncState?.creditSnapshot;
   const snapshot = stored && Date.parse(stored.synchronizedAt) === confirmedAt ? stored : null;
@@ -121,13 +128,14 @@ export function buildFinanceControl(
     if (contract.status === "active") currencies.add(contract.currency);
   }
   const partialCalendar = paymentCalendar.unavailableCount > 0;
-  const confirmedZero = Number.isFinite(confirmedAt) ? 0 : null;
+  const confirmedZero = stale ? null : 0;
 
-  return {
+  const approvedCredit = creditConfirmed ? consolidateApprovedCredit(credit.totals) : null;
+  const control: FinanceControl = {
     state, synchronizedAt, stale,
     incomplete: partialCalendar || !creditConfirmed,
     creditConfirmed,
-    approvedCredit: creditConfirmed ? consolidateApprovedCredit(credit.totals) : null,
+    approvedCredit: stale && approvedCredit?.limit === 0 ? null : approvedCredit,
     currencies: [...currencies].sort().map((currency) => {
       const balance = debts.get(currency);
       const payment = payments.get(currency);
@@ -135,20 +143,21 @@ export function buildFinanceControl(
       const total = known ? credit.totals.get(currency) : undefined;
       return {
         currency,
-        debt: balance ? Number(balance.receivableTotal) : confirmedZero,
-        advance: balance ? Number(balance.advanceTotal) : confirmedZero,
-        overdue: payment && Number(payment.overdue) > 0 ? Number(payment.overdue) : partialCalendar ? null : confirmedZero,
+        debt: balance?.receivableTotal != null ? Number(balance.receivableTotal) : confirmedZero,
+        advance: balance?.advanceTotal != null ? Number(balance.advanceTotal) : confirmedZero,
+        overdue: payment?.overdue != null ? Number(payment.overdue) : partialCalendar ? null : confirmedZero,
         nextPaymentAmount: payment?.nextPaymentAmount ? Number(payment.nextPaymentAmount) : null,
         nextPaymentDueDate: payment?.nextPaymentDueDate ?? null,
         limitCurrency: total?.limitCurrency,
-        limit: total?.limit.toNumber() ?? null,
-        used: total?.used?.toNumber() ?? null,
+        limit: stale && total?.limit.isZero() ? null : total?.limit.toNumber() ?? null,
+        used: stale ? null : total?.used?.toNumber() ?? null,
         available: stale || !total?.used ? null : total.available?.toNumber() ?? null,
-        utilizationPercent: total?.used && total.limit.gt(0)
+        utilizationPercent: !stale && total?.used && total.limit.gt(0)
           ? total.used.div(total.limit).times(100).toDecimalPlaces(1).toNumber() : null,
-        overLimit: credit?.totals.get(currency)?.overLimit ?? false,
-        contractCount: known ? total?.contractCount ?? 0 : null,
+        overLimit: !stale && (credit?.totals.get(currency)?.overLimit ?? false),
+        contractCount: known ? total?.contractCount ?? confirmedZero : null,
       };
     }),
   };
+  return { control, calendar: paymentCalendar, contractCount: contracts.length };
 }

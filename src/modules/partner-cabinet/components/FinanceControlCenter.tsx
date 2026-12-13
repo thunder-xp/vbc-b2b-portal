@@ -67,7 +67,7 @@ export function FinanceControlCenter({ control, guidance, locale }: {
         <p className="mt-2 text-sm text-zinc-600">{t.noBalances}</p> : null}
       <div className="divide-y divide-zinc-200">
         {control.currencies.map((row) => (
-          <CurrencySummary confirmed={row.contractCount !== null} key={row.currency} locale={locale} row={row} />
+          <CurrencySummary key={row.currency} locale={locale} row={row} />
         ))}
       </div>
       {control.currencies.some((row) => row.limit !== null) ?
@@ -85,10 +85,9 @@ export function FinanceControlCenter({ control, guidance, locale }: {
   );
 }
 
-function CurrencySummary({ row, locale, confirmed }: {
+function CurrencySummary({ row, locale }: {
   row: FinanceControl["currencies"][number];
   locale: PartnerLocale;
-  confirmed: boolean;
 }) {
   const t = labels[locale];
   const limitCurrency = row.limitCurrency ?? row.currency;
@@ -120,7 +119,7 @@ function CurrencySummary({ row, locale, confirmed }: {
           {limitCurrency !== row.currency && row.used === null ?
             <p className="mt-1 text-xs text-zinc-600">{t.noConversion}</p> : null}
         </div>
-      ) : confirmed ? <p>{t.noLimit}</p> : <p className="font-medium text-amber-900">{t.credit} · —</p>}
+      ) : row.contractCount === 0 ? <p>{t.noLimit}</p> : <p className="font-medium text-amber-900">{t.credit} · —</p>}
       {row.overLimit || isOverdue ? <p className="flex gap-1.5 font-semibold text-rose-800">
         <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
         {[row.overLimit && t.exceeded, isOverdue && t.overdue].filter(Boolean).join(" · ")}

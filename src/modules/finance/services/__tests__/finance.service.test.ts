@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CompanyAccessService, PermissionService } from "../../../access-control/services";
 import type { FinanceRepository } from "../../repositories";
-import { DefaultFinanceService } from "../finance.service";
-import { buildFinanceControl } from "../finance-control.service";
+import { buildFinanceOverview, DefaultFinanceService } from "../finance.service";
+import { buildFinanceControl, buildWorkspaceFinance } from "../finance-control.service";
 import type { ContractCreditSnapshotDTO } from "../../../integration/dto";
 import type { PartnerContractBalance } from "../../types";
 import type { PartnerPaymentObligation } from "../../types";
@@ -79,7 +79,7 @@ describe("company finance control", () => {
   type Contract = ContractCreditSnapshotDTO["contracts"][number];
   const contract: Contract = {
     contractRef: "main", currency: "MDL", status: "active", scope: "independent", poolRef: null,
-    signedBalance: 0, limit: 100, used: 0, available: 100,
+    signedBalance: 0, limitCurrency: "MDL", limit: 100, used: 0, available: 100,
   };
   function snapshot(contracts: Contract[]) {
     return {
@@ -245,6 +245,40 @@ describe("company finance control", () => {
     expect(buildFinanceControl(data, now).currencies[1]).toMatchObject({
       currency: "MDL", debt: 0, contractCount: null, limit: null,
     });
+  });
+
+  it.each(["old", "failed", "future", "invalid"] as const)("hides false zeroes and stale usage in both views for %s data", (kind) => {
+    const data = snapshot([contract]);
+    data.balances = [row("advance", "-21", "USD"), row("debt", "4.6", "EUR")];
+    data.obligations = [obligation("future", "2026-12-22", "MDL", "100")];
+    if (kind === "failed") data.syncState.status = "failed";
+    if (kind === "invalid") data.syncState.lastSuccessAt = "malformed";
+    const time = kind === "old" ? now + 10_800_001 : kind === "future" ? now - 1 : now;
+    const { control, calendar } = buildWorkspaceFinance(data, time);
+    const overview = buildFinanceOverview(data, time);
+    expect(calendar).toEqual(overview.paymentCalendar);
+    expect(calendar?.freshness).toBe("FINANCE_DATA_STALE");
+    expect(calendar?.summaries[0]).toMatchObject({ outstanding: "100.00", overdue: null });
+    expect(overview.summaries).toEqual([
+      { currencyCode: "EUR", receivableTotal: "4.60", advanceTotal: null },
+      { currencyCode: "USD", receivableTotal: null, advanceTotal: "21.00" },
+    ]);
+    expect(control.synchronizedAt).toBe(kind === "invalid" ? null : synchronizedAt);
+    expect(control.currencies).toMatchObject([
+      { currency: "EUR", debt: 4.6, advance: null, overdue: null },
+      { currency: "MDL", debt: null, advance: null, overdue: null, available: null, used: null, utilizationPercent: null },
+      { currency: "USD", debt: null, advance: 21, overdue: null, contractCount: null },
+    ]);
+  });
+
+  it("distinguishes an incomplete payment calendar from a fresh zero and rejects implicit limit currency", () => {
+    const data = snapshot([{ ...contract, limitCurrency: undefined }]);
+    data.obligations = [obligation("future", "2026-12-22", "MDL", "0.10"), obligation("next", "2026-12-23", "MDL", "0.20")];
+    data.unavailableCount = 1;
+    const { control, calendar } = buildWorkspaceFinance(data, now);
+    expect(control.currencies[0]).toMatchObject({ limit: null, used: null, available: null, debt: 0, overdue: null });
+    expect(calendar?.summaries[0]).toMatchObject({ outstanding: "0.30", overdue: null });
+    expect(buildWorkspaceFinance({ ...data, unavailableCount: 0 }, now).control.currencies[0].overdue).toBe(0);
   });
 
   it("does not imply current availability on old or failed snapshots or leak a previous mapping", () => {

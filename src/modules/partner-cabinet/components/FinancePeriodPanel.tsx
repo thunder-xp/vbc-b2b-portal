@@ -65,8 +65,8 @@ function FinancePeriodContent({
     <div className="mt-3" data-analytics-summary>
       <div className="grid gap-3" data-finance-totals>
         {guidance.totals.map((total) => <dl className="grid min-w-0 grid-cols-2 gap-3 rounded-md bg-zinc-50 p-2.5" data-finance-currency={total.currency} key={total.currency}>
-          <div><dt className="text-xs font-medium text-zinc-600">{partnerText(locale, "dashboard.financeOverdue")} · {total.currency}</dt><dd className="mt-1 break-words text-sm font-semibold tabular-nums text-rose-800">{formatPartnerMoney(total.overdue, total.currency, locale)}</dd></div>
-          <div><dt className="text-xs font-medium text-zinc-600">{partnerText(locale, "dashboard.amountDue")} · {total.currency}</dt><dd className="mt-1 break-words text-sm font-semibold tabular-nums text-zinc-950">{formatPartnerMoney(total.outstanding, total.currency, locale)}</dd></div>
+          <div><dt className="text-xs font-medium text-zinc-600">{partnerText(locale, "dashboard.financeOverdue")} · {total.currency}</dt><dd className="mt-1 break-words text-sm font-semibold tabular-nums text-rose-800">{total.overdue === null ? "—" : formatPartnerMoney(total.overdue, total.currency, locale)}</dd></div>
+          <div><dt className="text-xs font-medium text-zinc-600">{partnerText(locale, "dashboard.amountDue")} · {total.currency}</dt><dd className="mt-1 break-words text-sm font-semibold tabular-nums text-zinc-950">{total.outstanding === null ? "—" : formatPartnerMoney(total.outstanding, total.currency, locale)}</dd></div>
         </dl>)}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm"><CircleDollarSign aria-hidden="true" className="size-4 shrink-0 text-emerald-700" /><span className="text-zinc-600">{partnerText(locale, "dashboard.financeNext")}:</span><strong className="tabular-nums text-zinc-950">{guidance.nextDueDate ? formatDate(guidance.nextDueDate, locale) : partnerText(locale, "dashboard.deadlineMissing")}</strong></div>
@@ -133,7 +133,7 @@ function PaymentCurrencyGraph({ currency, guidance, locale }: { currency: string
               <span className="sr-only">{label}</span>
               <span aria-hidden="true" className={`min-h-5 w-3 rounded-t-[3px] shadow-sm sm:w-4 ${payment.timing === "overdue" ? "bg-rose-600" : payment.timing === "today" ? "bg-amber-600" : payment.timing === "paid" ? "bg-zinc-400" : "bg-emerald-700"}`} style={{ height: `${payment.relativeHeight}%` }} />
             </button>;
-          }) : <p className="absolute inset-x-3 bottom-3 z-10 text-sm text-zinc-600">{partnerText(locale, "dashboard.paymentGraphEmpty")}</p>}
+          }) : <p className="absolute inset-x-3 bottom-3 z-10 text-sm text-zinc-600">{partnerText(locale, guidance.fresh ? "dashboard.paymentGraphEmpty" : "dashboard.overviewStale")}</p>}
         </div>
         <div aria-hidden="true" className="relative mx-4 h-7 border-t border-zinc-200 bg-white" data-payment-axis>
           {guidance.calendar.axisLabels.map((label) => <span className={`absolute whitespace-nowrap text-[10px] font-medium leading-4 tabular-nums ${label.showOnMobile ? "" : "hidden sm:block"} ${label.kind === "today" ? "text-amber-800" : "text-zinc-500"} ${label.align === "start" ? "" : label.align === "end" ? "-translate-x-full" : "-translate-x-1/2"}`} data-payment-axis-date={label.date} data-payment-axis-kind={label.kind} key={`${label.kind}-${label.date}`} style={{ left: `${label.positionPercent}%`, top: label.track === 0 ? "0.25rem" : "1.25rem" }}>

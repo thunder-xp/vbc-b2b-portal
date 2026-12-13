@@ -175,6 +175,28 @@ describe("OneCFinanceProvider", () => {
     ]);
   });
 
+  it("recognizes the verified 840/USD pair without dropping a debt-free contract or converting USD", async () => {
+    const usd = crypto.randomUUID();
+    const rows = [controlledContract(), { ...controlledContract(), ВалютаРасчетов_Key: usd },
+      { ...controlledContract(), ВалютаРасчетов_Key: usd }];
+    const foreign = { Ref_Key: usd, Code: "840", Description: "USD", DeletionMark: false };
+    mockCompany([{ Договор_Key: rows[2].Ref_Key, СуммаBalance: 15 }], rows, [mdl(), foreign]);
+    const result = await fetchCompany();
+    expect(result.creditSnapshot.complete).toBe(true);
+    expect(result.creditSnapshot.contracts).toMatchObject([
+      { currency: "MDL", limitCurrency: "MDL" },
+      { currency: "USD", signedBalance: 0, used: 0, available: 250 },
+      { currency: "USD", signedBalance: 15, limitCurrency: "MDL", used: null, available: null },
+    ]);
+    expect(result.items).toMatchObject([{ currencyCode: "USD", signedBalance: 15 }]);
+  });
+
+  it("withholds credit if numeric USD metadata conflicts with the catalog name", async () => {
+    const conflicting = { ...mdl(), Code: "840", Description: "EUR" };
+    mockCompany([], [controlledContract()], [conflicting]);
+    expect((await fetchCompany()).creditSnapshot.complete).toBe(false);
+  });
+
   it("protects settlement units and never reallocates credit between contracts", async () => {
     const usd = crypto.randomUUID();
     const eur = crypto.randomUUID();
