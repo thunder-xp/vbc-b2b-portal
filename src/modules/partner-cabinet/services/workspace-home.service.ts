@@ -25,7 +25,7 @@ import type {
   PartnerWorkspaceContextService,
 } from "./workspace-context.service";
 import type { CommercialOpportunity, CommercialOpportunityRepository } from "../../commercial-opportunities";
-import { projectOpportunityPrices } from "../../commercial-opportunities/services/opportunity-prices";
+import { loadDisplayBatch, projectOpportunityPrices } from "../../commercial-opportunities/services/opportunity-prices";
 import { enrichOpportunityProductReferences, opportunityProductReferenceIds, withRelevantOffers } from "../../commercial-opportunities/services";
 import type { CommercialCampaignRepository } from "../../commercial-campaigns/repositories/commercial-campaign.repository";
 import type { DocumentRepository } from "../../documents/repositories";
@@ -342,12 +342,10 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       ...candidates.map((candidate) => candidate.id),
       ...opportunityProductIds,
     ])];
-    const [commercialViews, references] = await timedDashboardRead(
+    const [{ views: commercialViews, pricing }, references] = await timedDashboardRead(
       "reference_enrichment",
       () => Promise.all([
-        referenceProductIds.length
-          ? this.pricingInventoryService.getProductCommercialViews(userId, referenceProductIds)
-          : Promise.resolve([]),
+        loadDisplayBatch(this.pricingInventoryService, userId, candidates.map(({ id }) => id), opportunityProductIds),
         referenceProductIds.length && this.productReferenceService
           ? this.productReferenceService.getProductReferencesByIds(userId, referenceProductIds)
           : Promise.resolve([]),
@@ -357,9 +355,9 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       commercialViews.map((view) => [view.productId, view]),
     );
     const referenceByProduct = new Map(references.map((reference) => [reference.productId, reference]));
-    const opportunities = await projectOpportunityPrices(
+    const opportunities = projectOpportunityPrices(
       enrichOpportunityProductReferences(opportunityCandidates, references),
-      commercialViews, this.pricingInventoryService, userId,
+      pricing,
     );
     console.info({
       event: "dashboard_opportunity_image_enrichment_completed",
@@ -473,9 +471,10 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
 
     const canViewFinance = context.capabilities.navigation.some((item) => item.key === "finance" && item.availability === "available");
     const canViewSales = context.capabilities.navigation.some((item) => item.key === "orders" && item.availability === "available");
-    const [freshness, dashboard, selections, campaignPage, opportunityPage, supportTickets, estimateSalesOpportunities, financeData] = await Promise.all([
-      timedDashboardRead("commercial_freshness", () => this.commercialFreshnessReadModel.getFreshness()),
-      timedDashboardRead("dashboard_aggregate", () => this.dashboardRepository.getDashboard(companyId)),
+    const dashboardRead = timedDashboardRead("dashboard_aggregate", () => this.dashboardRepository.getDashboard(companyId));
+    // The aggregate is only a fallback when there is no selection snapshot.
+    // Hydrate the rows as soon as their own inputs are ready.
+    const rows = Promise.all([
       timedDashboardRead("product_selections", () => this.dashboardRepository.getProductSelections?.(userId, companyId, loginGeneration, {
         repeat: periods.repeat,
         popular: 365,
@@ -486,6 +485,47 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
         ?? Promise.resolve({ items: [], totalCount: 0 })),
       timedDashboardRead("opportunities", () => this.opportunityRepository?.list({ companyId, filter: "all", limit: batchSize, offset: 0 })
         ?? Promise.resolve({ items: [], totalCount: 0 })),
+    ]).then(async ([selections, campaignPage, opportunityPage]) => {
+      const reorderCandidates = sessionOrder(
+        selections?.previousProducts ?? (await dashboardRead).reorderProducts,
+        loginGeneration,
+        "previous-purchases",
+      );
+      const merchandisingCandidates = selections?.merchandisingProducts ?? (await dashboardRead).merchandisingProducts;
+      const popularCandidates = selections?.popularProducts ?? [];
+      const newCandidates = selections?.newProducts ?? [];
+      const hotCandidates = selections?.hotProducts ?? [];
+      const offers = offerBatch(campaignPage, loginGeneration, 0, 0);
+      const specialOfferCandidates = offers.candidates;
+      const arrivalCandidates = selections?.arrivalProducts
+        ?? merchandisingCandidates.filter((candidate) => candidate.sourceCodes?.includes("ARRIVAL"));
+      const discoveryCandidates = mixDashboardDiscoveryCandidates({
+        arrival: arrivalCandidates,
+        hot: hotCandidates,
+        new: newCandidates,
+        popular: popularCandidates,
+      });
+      const opportunityCandidates = rankOpportunities(opportunityPage.items, campaignPage.items, loginGeneration);
+      const discoveryPools: [DashboardDiscoverySignal, number, number][] = [
+        ["HOT", selections?.hotCandidateCount ?? 0, hotCandidates.length],
+        ["NEW", selections?.newCandidateCount ?? 0, newCandidates.length],
+        ["TOP", selections?.popularCandidateCount ?? 0, popularCandidates.length],
+        ["ARRIVAL", selections?.arrivalCandidateCount ?? 0, arrivalCandidates.length],
+      ];
+      const remainingSignals = discoveryPools.flatMap(([signal, count, shown]) => count > shown ? [signal] : []);
+      const activePools = discoveryPools.filter(([, count]) => count > 0);
+      const { reorderProducts, discoveryProducts, specialOfferProducts, opportunities } = await this.hydrateProducts(
+        userId, { repeat: reorderCandidates, discovery: discoveryCandidates, offers: specialOfferCandidates }, opportunityCandidates,
+      );
+      return {
+        selections, offers, opportunityPage, remainingSignals, activePools, reorderCandidates,
+        reorderProducts, discoveryProducts, specialOfferProducts, opportunities,
+      };
+    });
+    const [freshness, dashboard, products, supportTickets, estimateSalesOpportunities, financeData] = await Promise.all([
+      timedDashboardRead("commercial_freshness", () => this.commercialFreshnessReadModel.getFreshness()),
+      dashboardRead,
+      rows,
       timedDashboardRead("support_tickets", () => this.supportRepository?.dashboard(companyId) ?? Promise.resolve([])),
       timedDashboardRead("estimate_sales_opportunities", () => this.salesWorkspaceService?.listEstimateOpportunities(companyId, userId, {
         canView: context.capabilities.canViewEstimates,
@@ -503,25 +543,10 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
     const now = Date.now();
     const finance = canViewFinance ? buildWorkspaceFinance(financeData, now) : null;
     const financeControl = finance?.control ?? null;
-    const reorderCandidates = sessionOrder(
-      selections?.previousProducts ?? dashboard.reorderProducts,
-      loginGeneration,
-      "previous-purchases",
-    );
-    const merchandisingCandidates = selections?.merchandisingProducts ?? dashboard.merchandisingProducts;
-    const popularCandidates = selections?.popularProducts ?? [];
-    const newCandidates = selections?.newProducts ?? [];
-    const hotCandidates = selections?.hotProducts ?? [];
-    const offers = offerBatch(campaignPage, loginGeneration, 0, 0);
-    const specialOfferCandidates = offers.candidates;
-    const arrivalCandidates = selections?.arrivalProducts
-      ?? merchandisingCandidates.filter((candidate) => candidate.sourceCodes?.includes("ARRIVAL"));
-    const discoveryCandidates = mixDashboardDiscoveryCandidates({
-      arrival: arrivalCandidates,
-      hot: hotCandidates,
-      new: newCandidates,
-      popular: popularCandidates,
-    });
+    const {
+      selections, offers, opportunityPage, remainingSignals, activePools, reorderCandidates,
+      reorderProducts, discoveryProducts, specialOfferProducts, opportunities,
+    } = products;
     const featuredEstimate = estimateSalesOpportunities[0];
     const continuationItems = dashboard.continuationItems.filter((item) => {
       if (item.kind === "estimate") {
@@ -534,18 +559,6 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       }
       return true;
     }).map(toContinuation);
-    const opportunityCandidates = rankOpportunities(opportunityPage.items, campaignPage.items, loginGeneration);
-    const discoveryPools: [DashboardDiscoverySignal, number, number][] = [
-      ["HOT", selections?.hotCandidateCount ?? 0, hotCandidates.length],
-      ["NEW", selections?.newCandidateCount ?? 0, newCandidates.length],
-      ["TOP", selections?.popularCandidateCount ?? 0, popularCandidates.length],
-      ["ARRIVAL", selections?.arrivalCandidateCount ?? 0, arrivalCandidates.length],
-    ];
-    const remainingSignals = discoveryPools.flatMap(([signal, count, shown]) => count > shown ? [signal] : []);
-    const activePools = discoveryPools.filter(([, count]) => count > 0);
-    const { reorderProducts, discoveryProducts, specialOfferProducts, opportunities } = await this.hydrateProducts(
-      userId, { repeat: reorderCandidates, discovery: discoveryCandidates, offers: specialOfferCandidates }, opportunityCandidates,
-    );
     const freshnessByDomain = new Map(
       freshness.map((item) => [item.domain, item.updatedAt]),
     );

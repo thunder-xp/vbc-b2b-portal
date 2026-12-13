@@ -3,6 +3,7 @@ import type {
   PartnerCompanyRepository,
 } from "../../repositories";
 import { cache } from "react";
+import { cacheAccessRead } from "@/src/modules/access-control/services/access-read-scope";
 import {
   RepositoryOperationNotAvailableError,
   RepositoryUnexpectedError,
@@ -35,7 +36,7 @@ export class DefaultCompanyAccessService implements CompanyAccessService {
     private readonly userProfileService: UserProfileService,
   ) {}
 
-  private readonly findOwnMemberships = cache(async (userId: string) => {
+  private readonly findOwnMemberships = cacheAccessRead(async (userId: string) => {
     try {
       return await this.companyMembershipRepository.findByUserId(userId);
     } catch (error) {
@@ -43,7 +44,7 @@ export class DefaultCompanyAccessService implements CompanyAccessService {
     }
   });
 
-  private readonly findActiveCompanyContext = cache(
+  private readonly findActiveCompanyContext = cacheAccessRead(
     async (userId: string, companyId: string): Promise<ActiveCompanyContext> => {
       const [user, membership, company] = await Promise.all([
         this.userProfileService.ensureActiveUser(userId),

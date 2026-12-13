@@ -1,5 +1,6 @@
 "use server";
 
+import { withAccessReads } from "@/src/modules/access-control/services/access-read-scope";
 import { z } from "zod";
 
 import { getAuthenticatedUser } from "../../access-control/actions/service-factory";
@@ -17,6 +18,10 @@ const pageSchema = z.discriminatedUnion("row", [
 ]);
 
 export async function getDashboardRowAction(input: unknown) {
+  return withAccessReads(() => loadDashboardRow(input));
+}
+
+async function loadDashboardRow(input: unknown) {
   const cursor = pageSchema.parse(input);
   const user = await getAuthenticatedUser();
   const [data, locale] = await Promise.all([

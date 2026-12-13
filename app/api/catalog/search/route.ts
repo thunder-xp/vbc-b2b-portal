@@ -1,3 +1,4 @@
+import { withAccessReads } from "@/src/modules/access-control/services/access-read-scope";
 import { cookies } from "next/headers";
 import { presentationCookie } from "@/src/modules/customer-presentation/modes";
 import { presentationSession } from "@/src/modules/customer-presentation/session";
@@ -8,6 +9,10 @@ import { searchCatalogSuggestionsAction } from "@/src/modules/catalog/actions/se
 import { interpretSearch } from "@/src/modules/catalog/services/professional-search";
 
 export async function GET(request: Request) {
+  return withAccessReads(() => search(request));
+}
+
+async function search(request: Request) {
   const started = performance.now();
   const params = new URL(request.url).searchParams;
   const query = params.get("q")?.trim() ?? "";

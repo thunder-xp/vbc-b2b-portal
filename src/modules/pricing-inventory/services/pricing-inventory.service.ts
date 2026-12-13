@@ -86,6 +86,12 @@ export type ProductCommercialViewDto = {
 };
 
 export type ProductCommercialInternalDto = ProductCommercialViewDto & { retailBelowPartnerPrice: boolean };
+// Internal display batch only. Never attach the rate to a product or checkout DTO.
+export type OpportunityPricing = {
+  prices: ReadonlyMap<string, ProductPriceViewDto>;
+  partnerRate: number | null;
+};
+
 export type AuthoritativeOrderPricingContext = {
   commercialMode: CommercialVisibilityContext["mode"];
   views: ProductCommercialInternalDto[];
@@ -118,6 +124,11 @@ export interface PricingInventoryService {
   /** Use only with company context already resolved and authorized by the server. */
   getCommercialVisibilityForCompany?(userId: string, companyId: string): Promise<CommercialVisibilityContext>;
   listAvailableCurrencyCodes?(userId: string): Promise<string[]>;
+  getDisplayProductBatch?(
+    userId: string,
+    cardIds: string[],
+    opportunityIds: string[],
+  ): Promise<{ views: ProductCommercialInternalDto[]; pricing: OpportunityPricing }>;
   getProductCommercialViews(
     userId: string,
     productIds: string[],
@@ -191,6 +202,15 @@ export class DefaultPricingInventoryService implements PricingInventoryService {
     return this.pricingInventoryRepository.listAvailableCurrencyCodes(company.id);
   }
 
+  async getDisplayProductBatch(userId: string, cardIds: string[], opportunityIds: string[]) {
+    const ids = normalizeProductIds(cardIds);
+    const requested = normalizeProductIds(opportunityIds);
+    const pricing: OpportunityPricing = { prices: new Map(), partnerRate: null };
+    if (!ids.length && !requested.length) return { views: [], pricing };
+    const batch = await this.loadProductCommercialContext(userId, ids, false, undefined, undefined, requested);
+    return { views: batch.views, pricing: batch.pricing ?? pricing };
+  }
+
   async getProductCommercialViews(
     userId: string,
     productIds: string[],
@@ -251,16 +271,23 @@ export class DefaultPricingInventoryService implements PricingInventoryService {
     authoritativePartnerPricing: boolean,
     externalPriceTypeRef?: string,
     cartContext?: { cartId: string; review: boolean },
-  ): Promise<AuthoritativeOrderPricingContext> {
+    opportunityIds: string[] = [],
+  ): Promise<AuthoritativeOrderPricingContext & { pricing?: OpportunityPricing }> {
+    // All cards use the existing governed projections. Opportunities only need
+    // the current partner price, even when the two sets overlap.
+    const partnerIds = opportunityIds.length
+      ? [...new Set([...normalizedProductIds, ...opportunityIds])]
+      : normalizedProductIds;
+    const pricesOnly = opportunityIds.length > 0 && normalizedProductIds.length === 0;
     const company = await this.resolveActiveCompany(userId);
     const companyId = company.id;
     const [visibility, canViewStock] = await Promise.all([
       this.getCommercialVisibilityForCompany(userId, companyId),
-      this.permissionService.hasPermission(userId, companyId, STOCK_PERMISSION),
+      !pricesOnly && this.permissionService.hasPermission(userId, companyId, STOCK_PERMISSION),
     ]);
     const canViewPartnerPrice =
       authoritativePartnerPricing || visibility.canViewPartnerPrice;
-    const canViewRetailPrice = visibility.canViewRetailPrice;
+    const canViewRetailPrice = !pricesOnly && visibility.canViewRetailPrice;
     const governedPriceTypeRef = externalPriceTypeRef ?? company.external1cPriceTypeId;
     // A single authenticated batch RPC selects source truth; existing FX projection stays shared.
     const needsEffectivePrices = cartContext && canViewPartnerPrice;
@@ -281,9 +308,9 @@ export class DefaultPricingInventoryService implements PricingInventoryService {
                 external1cPriceTypeId: governedPriceTypeRef,
               })
             : this.pricingInventoryRepository.listPricesForProducts({
-            productIds: normalizedProductIds,
-            companyId,
-            external1cPriceTypeId: governedPriceTypeRef,
+                productIds: partnerIds,
+                companyId,
+                external1cPriceTypeId: governedPriceTypeRef,
               })
         )
         : Promise.resolve<ProductPrice[]>([]),
@@ -380,6 +407,15 @@ export class DefaultPricingInventoryService implements PricingInventoryService {
           && Boolean(partnerPriceMdl && retailPriceMdl && retailPriceMdl.amount < partnerPriceMdl.amount),
       };
     });
+    if (opportunityIds.length && canViewPartnerPrice) {
+      const prices = new Map<string, ProductPriceViewDto>();
+      for (const id of opportunityIds) {
+        const price = selectPriceForProduct(partnerPrices, id, companyId);
+        if (price) prices.set(id, toPriceView(price));
+      }
+      const partnerRate = commercialRates.partnerPriceUsdToMdl?.rate ?? null;
+      return { commercialMode: visibility.mode, views, pricing: { prices, partnerRate } };
+    }
     return { commercialMode: visibility.mode, views };
   }
 

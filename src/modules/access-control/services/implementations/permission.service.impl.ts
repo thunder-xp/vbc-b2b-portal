@@ -3,6 +3,7 @@ import type {
   RolePermissionRepository,
 } from "../../repositories";
 import { cache } from "react";
+import { cacheAccessRead } from "@/src/modules/access-control/services/access-read-scope";
 import { RepositoryUnexpectedError } from "../../repositories";
 import type { EffectivePermissionContext, Permission, Role } from "../../types";
 import type {
@@ -29,7 +30,7 @@ export class DefaultPermissionService implements PermissionService {
     this.rolePermissionRepository.findPermissionsByRoleId(roleId),
   );
 
-  private readonly findEffectivePermissionContext = cache(
+  private readonly findEffectivePermissionContext = cacheAccessRead(
     (userId: string, companyId: string) =>
       this.effectivePermissionRepository.findForCurrentUser(userId, companyId),
   );

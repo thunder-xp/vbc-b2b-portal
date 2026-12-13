@@ -25,6 +25,53 @@ import type { CommercialRate, ProductPrice, ProductStockBalance } from "../../ty
 import type { ProductSupplierArrival } from "../../repositories";
 
 describe("DefaultPricingInventoryService", () => {
+  it("batches opportunity prices once without loading stock, retail or arrivals for price-only IDs", async () => {
+    const repo = new FakePricingInventoryRepository([makePrice(null, 100, goldPriceType, "MDL")], [], [], 20, 25);
+    const stock = vi.spyOn(repo, "listStockTotalsForProducts");
+    const arrivals = vi.spyOn(repo, "listSupplierArrivalsForProducts");
+    const service = new DefaultPricingInventoryService(repo, new FakeCompanyAccessService(), new FakePermissionService());
+    const batch = await service.getDisplayProductBatch("user-1", ["card"], ["product-1", "card", "product-1"]);
+    expect(batch.views.map(v => v.productId)).toEqual(["card"]);
+    expect(batch.pricing.prices.get("product-1")).toMatchObject({ amount: 100, currencyCode: "MDL" });
+    expect(batch.pricing.partnerRate).toBe(20);
+    expect(repo.exchangeRateReads).toBe(1);
+    expect(repo.lastPriceInputs.map(i => i.productIds)).toEqual([["card", "product-1"], ["card"]]);
+    expect(stock).toHaveBeenCalledExactlyOnceWith(["card"]);
+    expect(arrivals).toHaveBeenCalledExactlyOnceWith(["card"]);
+    expect(JSON.stringify(batch.views)).not.toContain("partnerRate");
+  });
+
+  it("omits card-only reads on the opportunity feed and respects retail-only rights", async () => {
+    const repo = new FakePricingInventoryRepository([makePrice(null, 90, goldPriceType, "USD")], [], [], 18);
+    const stock = vi.spyOn(repo, "listStockTotalsForProducts");
+    const arrivals = vi.spyOn(repo, "listSupplierArrivalsForProducts");
+    const service = new DefaultPricingInventoryService(repo, new FakeCompanyAccessService(), new FakePermissionService());
+    const batch = await service.getDisplayProductBatch("user-1", [], ["product-1"]);
+    expect(batch.pricing.prices.get("product-1")?.amount).toBe(90);
+    expect(repo.lastPriceInputs).toHaveLength(1);
+    expect(stock).not.toHaveBeenCalled();
+    expect(arrivals).not.toHaveBeenCalled();
+    const limited = new DefaultPricingInventoryService(repo, new FakeCompanyAccessService(),
+      new FakePermissionService(["pricing.retail_price.view"]));
+    const hidden = await limited.getDisplayProductBatch("user-1", [], ["product-1"]);
+    expect(hidden.pricing.prices.size).toBe(0);
+    expect(hidden.pricing.partnerRate).toBeNull();
+    expect(repo.lastPriceInputs).toHaveLength(1);
+    expect(repo.exchangeRateReads).toBe(1);
+  });
+
+  it("keeps empty cart review on the normal commercial path", async () => {
+    const repo = new FakePricingInventoryRepository([], [], [], 18);
+    const fresh = vi.spyOn(repo, "areDerivedPriceDomainsFresh");
+    const resolveCartPrices = vi.fn().mockResolvedValue([]);
+    const service = new DefaultPricingInventoryService(
+      Object.assign(repo, { resolveCartPrices }), new FakeCompanyAccessService(), new FakePermissionService(),
+    );
+    expect(await service.getCartCommercialViews("user-1", "cart-1", [])).toEqual([]);
+    expect(resolveCartPrices).toHaveBeenCalledOnce();
+    expect(fresh).toHaveBeenCalledOnce();
+  });
+
   it("keeps same-SKU STANDARD and CAMPAIGN prices separate with one resolver call", async () => {
     const repository = new FakePricingInventoryRepository([], [], [], 17.6191, 18.041);
     const resolveCartPrices = vi.fn().mockResolvedValue([

@@ -169,6 +169,16 @@ describe("DefaultPartnerWorkspaceContextService", () => {
     expect(context.capabilities.productCard.showStock).toBe(false);
   });
 
+  it("requires the permission result and preserves the company denial when both reads fail", async () => {
+    const findName = vi.fn();
+    const options = { permissionLookupFails: true, priceTypeReadModel: { findName } };
+    await expect(service(options).getWorkspaceContext("partner-1")).rejects.toThrow("unavailable permissions");
+    const context = await service({ ...options, companyMissing: true }).getWorkspaceContext("partner-1");
+    expect(context.accessState).toBe("missing_company");
+    expect(context.companyId).toBeNull();
+    expect(findName).not.toHaveBeenCalled();
+  });
+
   it("routes internal users away from partner context", async () => {
     const context = await service({ profile: profile({ userType: UserType.Internal }) }).getWorkspaceContext("internal-1");
     expect(context.accessState).toBe("internal");
@@ -197,6 +207,7 @@ type Fixtures = {
   requests?: AccessRequest[];
   company?: PartnerCompany;
   companyMissing?: boolean;
+  permissionLookupFails?: boolean;
   hasCommercialPermission?: boolean;
   accessRequestLookupFails?: boolean;
   priceTypeUnavailable?: boolean;
@@ -243,6 +254,7 @@ function service(fixtures: Fixtures = {}) {
       return ["catalog.view", "pricing.partner_price.view", "pricing.retail_price.view", "stock.view", "orders.create", "documents.view_company"].map((code) => ({ id: code, code, description: null, createdAt: now }));
     },
     async getEffectivePermissionContext() {
+      if (fixtures.permissionLookupFails) throw new Error("unavailable permissions");
       const permissionCodes = fixtures.hasCommercialPermission === false
         ? []
         : ["catalog.view", "pricing.partner_price.view", "pricing.retail_price.view", "stock.view", "orders.create", "documents.view_company"];

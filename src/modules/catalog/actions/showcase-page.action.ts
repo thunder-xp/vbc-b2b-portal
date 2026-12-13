@@ -1,5 +1,6 @@
 "use server";
 
+import { withAccessReads } from "@/src/modules/access-control/services/access-read-scope";
 import { z } from "zod";
 import { presentationSession } from "../../customer-presentation/session";
 import { listPartnerOfferFeedAction } from "../../commercial-campaigns/actions/partner-offer-feed.actions";
@@ -15,6 +16,10 @@ const schema = z.object({
 export type ShowcaseCursor = z.infer<typeof schema>;
 
 export async function getShowcasePageAction(input: ShowcaseCursor) {
+  return withAccessReads(() => loadShowcasePage(input));
+}
+
+async function loadShowcasePage(input: ShowcaseCursor) {
   const cursor = schema.parse(input);
   const access = await presentationSession();
   if (
