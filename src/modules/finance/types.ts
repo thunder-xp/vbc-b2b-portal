@@ -1,3 +1,5 @@
+import type { ContractCreditSnapshotDTO } from "../integration/dto";
+
 export type ContractBalanceType = "receivable" | "advance";
 
 export type PartnerContractBalance = {
@@ -22,6 +24,30 @@ export type ContractBalanceCurrencySummary = {
   currencyCode: string;
   receivableTotal: string;
   advanceTotal: string;
+};
+
+export type FinanceControl = {
+  state: FinanceDataState;
+  synchronizedAt: string | null;
+  stale: boolean;
+  incomplete: boolean;
+  creditConfirmed: boolean;
+  approvedCredit?: { currency: string; limit: number; contractCount: number } | null;
+  currencies: Array<{
+    currency: string;
+    debt: number | null;
+    advance: number | null;
+    overdue: number | null;
+    nextPaymentAmount: number | null;
+    nextPaymentDueDate: string | null;
+    limitCurrency?: string;
+    limit: number | null;
+    used: number | null;
+    available: number | null;
+    utilizationPercent: number | null;
+    overLimit: boolean;
+    contractCount: number | null;
+  }>;
 };
 
 export type FinanceOverview = {
@@ -219,6 +245,7 @@ export type AdminFinanceOperations = {
 export type FinanceSyncStatus = "running" | "succeeded" | "failed" | "mapping_missing";
 
 export type FinanceSyncState = {
+  creditSnapshot?: ContractCreditSnapshotDTO | null;
   companyId: string;
   status: FinanceSyncStatus;
   lastAttemptAt: string | null;

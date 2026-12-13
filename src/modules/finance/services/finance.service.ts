@@ -20,41 +20,7 @@ export class DefaultFinanceService {
 
   async getOverview(userId: string): Promise<FinanceOverview> {
     const companyId = await this.getAuthorizedCompanyId(userId);
-    const { balances: rows, obligations, unavailableCount, syncState } = await this.repository.getOverviewData(companyId);
-    const contracts = rows.flatMap((row) => {
-      const signed = decimal(row.signedBalance);
-      if (!signed || signed.isZero()) return [];
-      return [{
-        ...row,
-        balanceType: signed.isPositive() ? "receivable" : "advance",
-        absoluteDisplayAmount: signed.abs().toFixed(2),
-      } satisfies ContractBalanceView];
-    });
-    const totals = new Map<string, { receivable: Decimal; advance: Decimal }>();
-    for (const contract of contracts) {
-      const amount = new Decimal(contract.absoluteDisplayAmount);
-      const current = totals.get(contract.currencyCode) ?? { receivable: new Decimal(0), advance: new Decimal(0) };
-      current[contract.balanceType] = current[contract.balanceType].plus(amount);
-      totals.set(contract.currencyCode, current);
-    }
-    const summaries: ContractBalanceCurrencySummary[] = [...totals.entries()]
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([currencyCode, total]) => ({
-        currencyCode,
-        receivableTotal: total.receivable.toFixed(2),
-        advanceTotal: total.advance.toFixed(2),
-      }));
-    const synchronizedAt = contracts.reduce<string | null>((latest, row) =>
-      !latest || Date.parse(row.synchronizedAt) > Date.parse(latest) ? row.synchronizedAt : latest, null);
-    const state = resolveFinanceDataState(syncState, contracts.length, Date.now());
-    return {
-      summaries,
-      contracts,
-      synchronizedAt: syncState?.lastSuccessAt ?? synchronizedAt,
-      state,
-      showLastConfirmedNotice: syncState?.status === "failed" && contracts.length > 0,
-      paymentCalendar: buildPaymentCalendar(obligations, unavailableCount, syncState?.lastSuccessAt ?? synchronizedAt, Date.now()),
-    };
+    return buildFinanceOverview(await this.repository.getOverviewData(companyId));
   }
 
   async getAuthorizedCompanyId(userId: string): Promise<string> {
@@ -66,6 +32,47 @@ export class DefaultFinanceService {
     await this.permissionService.ensurePermission(userId, companyId, FINANCE_VIEW_PERMISSION);
     return companyId;
   }
+}
+
+export function buildFinanceOverview(
+  data: Awaited<ReturnType<FinanceRepository["getOverviewData"]>>,
+  now = Date.now(),
+): FinanceOverview {
+  const { balances: rows, obligations, unavailableCount, syncState } = data;
+  const contracts = rows.flatMap((row) => {
+    const signed = decimal(row.signedBalance);
+    if (!signed || signed.isZero()) return [];
+    return [{
+      ...row,
+      balanceType: signed.isPositive() ? "receivable" : "advance",
+      absoluteDisplayAmount: signed.abs().toFixed(2),
+    } satisfies ContractBalanceView];
+  });
+  const totals = new Map<string, { receivable: Decimal; advance: Decimal }>();
+  for (const contract of contracts) {
+    const amount = new Decimal(contract.signedBalance).abs();
+    const current = totals.get(contract.currencyCode) ?? { receivable: new Decimal(0), advance: new Decimal(0) };
+    current[contract.balanceType] = current[contract.balanceType].plus(amount);
+    totals.set(contract.currencyCode, current);
+  }
+  const summaries: ContractBalanceCurrencySummary[] = [...totals.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([currencyCode, total]) => ({
+      currencyCode,
+      receivableTotal: total.receivable.toFixed(2),
+      advanceTotal: total.advance.toFixed(2),
+    }));
+  const synchronizedAt = contracts.reduce<string | null>((latest, row) =>
+    !latest || Date.parse(row.synchronizedAt) > Date.parse(latest) ? row.synchronizedAt : latest, null);
+  const state = resolveFinanceDataState(syncState, contracts.length, now);
+  return {
+    summaries,
+    contracts,
+    synchronizedAt: syncState?.lastSuccessAt ?? synchronizedAt,
+    state,
+    showLastConfirmedNotice: syncState?.status === "failed" && contracts.length > 0,
+    paymentCalendar: buildPaymentCalendar(obligations, unavailableCount, syncState?.lastSuccessAt ?? synchronizedAt, now),
+  };
 }
 
 export class ContractBalanceSyncService {
@@ -112,6 +119,7 @@ export class ContractBalanceSyncService {
       counterpartyRef: input.counterpartyRef,
       synchronizedAt,
       rows: page.items,
+      creditSnapshot: page.creditSnapshot,
       obligations: reconciled.obligations,
       exclusions: reconciled.exclusions,
       durationMs,

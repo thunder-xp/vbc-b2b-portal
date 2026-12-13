@@ -735,6 +735,37 @@ describe("DefaultWorkspaceHomeService", () => {
     expect(workspace.salesAnalytics).toBeNull();
   });
 
+  it("does not query or serialize finance without finance.view_company even with an aggregate", async () => {
+    const getOverviewData = vi.fn();
+    const workspace = await new DefaultWorkspaceHomeService(
+      fakeContextService({ capabilities: resolveWorkspaceCapabilities(new Set(["catalog.view"])) }),
+      fakeFreshness(),
+      fakeDashboardRepository({ financeSummary: {
+        totals: [{ currency: "MDL", receivable: 40, advance: 0 }], contractCount: 1,
+        lastSuccessfulAt: new Date().toISOString(), stale: false,
+      } }),
+      fakePricingInventoryService(),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      { getOverviewData } as never,
+    ).getWorkspaceHome("partner-1");
+
+    expect(getOverviewData).not.toHaveBeenCalled();
+    expect(workspace).toMatchObject({ financeControl: null, financeSummary: null, financeGuidance: null });
+  });
+
+  it("marks an unavailable finance read without guessing zero balances or blocking the rest of the workspace", async () => {
+    const getOverviewData = vi.fn().mockRejectedValue(new Error("finance unavailable"));
+    const workspace = await new DefaultWorkspaceHomeService(
+      fakeContextService(), fakeFreshness(), fakeDashboardRepository(), fakePricingInventoryService(),
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      { getOverviewData } as never,
+    ).getWorkspaceHome("partner-1");
+
+    expect(getOverviewData).toHaveBeenCalledWith("company-1");
+    expect(workspace.financeControl).toMatchObject({ stale: true, incomplete: true, creditConfirmed: false, currencies: [] });
+    expect(workspace.financeGuidance).toBeNull();
+  });
+
   it("derives the dynamic 120-day payment graph from the already loaded local Finance obligations", async () => {
     const today = financeBusinessDate(new Date());
     const previousYear = `${Number(today.slice(0, 4)) - 1}-12-31`;
@@ -771,6 +802,7 @@ describe("DefaultWorkspaceHomeService", () => {
     ).getWorkspaceHome("partner-1");
 
     expect(financeRepository.getOverviewData).toHaveBeenCalledOnce();
+    expect(workspace.financeControl?.currencies).toMatchObject([{ currency: "MDL", overdue: 100, nextPaymentAmount: 100, limit: null }]);
     expect(workspace.financeGuidance?.paymentGraph.map((item) => item.timing)).toEqual(["overdue", "today", "upcoming", "upcoming", "paid"]);
     expect(workspace.financeGuidance?.paymentGraph.find((item) => item.id === "settled")).toMatchObject({ amount: 300, orderNumber: "settled", timing: "paid" });
     expect(workspace.financeGuidance?.paymentGraph.map((item) => item.id)).not.toContain("settled-old");

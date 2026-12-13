@@ -1,3 +1,5 @@
+import Decimal from "decimal.js";
+
 import type {
   ContractBalanceFetchDiagnosticsDTO,
   ContractBalanceFetchRequestDTO,
@@ -8,6 +10,7 @@ import type {
 } from "../../contracts";
 import type {
   ContractBalanceDTO,
+  ContractCreditSnapshotDTO,
   FinanceSnapshotDTO,
   IntegrationPageResultDTO,
   InvoiceDTO,
@@ -23,12 +26,13 @@ import {
 } from "../../errors";
 import type { OneCProviderConfig } from "./one-c-provider.config";
 import { OneCODataClient } from "./one-c-odata-client";
+import { ONE_C_RESOURCES } from "./one-c-odata-identifiers";
 import { parseRequiredOneCGuid } from "./one-c-guid";
 import { normalizeOneCCurrencyCode } from "./one-c-currency";
 import { parseOneCChisinauTimestamp } from "./one-c-datetime";
 
 const REGISTER = "AccumulationRegister_РасчетыСПокупателями";
-const CONTRACTS = "Catalog_ДоговорыКонтрагентов";
+const CONTRACTS = ONE_C_RESOURCES.contracts;
 const CURRENCIES = "Catalog_Валюты";
 const CUSTOMER_ORDERS = "Document_ЗаказПокупателя";
 const BANK_PAYMENTS = "Document_ПоступлениеНаСчет";
@@ -42,6 +46,13 @@ const SOURCE_MAX_RETRIES = 2;
 const SOURCE_RETRY_DELAYS_MS = [500, 1_500] as const;
 const DEFAULT_OBSERVATION_START_DATE = "2025-01-01";
 const CONTRACT_SELECT = "Ref_Key,Code,Description,Owner,Owner_Type,НомерДоговора,ВалютаРасчетов_Key,Организация_Key,ВидДоговора,DeletionMark,Недействителен";
+const CREDIT_SELECT = [
+  CONTRACT_SELECT, "ДатаДоговора", "СрокДействия",
+  "PS_КонтролироватьСуммуЗадолженности", "PS_ДопустимаяСуммаЗадолженности",
+].join(",");
+const BUSINESS_DATE = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Chisinau", year: "numeric", month: "2-digit", day: "2-digit",
+});
 const CURRENCY_SELECT = "Ref_Key,Code,Description,DeletionMark";
 const ORDER_SELECT = "Ref_Key,DataVersion,Number,Date,DeletionMark,Posted,БанковскийСчет_Key,ВалютаДокумента_Key,ДатаИзменения,Договор_Key,ЗапланироватьОплату,Контрагент_Key,Организация_Key,СуммаДокумента,ТипДенежныхСредств,СостояниеЗаказа,СостояниеЗаказа_Type,ПлатежныйКалендарь";
 const PAYMENT_SELECT = "Ref_Key,DataVersion,Date,DeletionMark,Posted,Контрагент_Key,Организация_Key,РасшифровкаПлатежа";
@@ -76,60 +87,106 @@ export class OneCFinanceProvider implements FinanceProvider {
     const condition = `Организация_Key eq guid'${organizationRef}' and Контрагент_Key eq guid'${counterpartyRef}'`;
     const resource = `${REGISTER}/Balance(Condition='${condition.replaceAll("'", "''")}',Dimensions='Договор')`;
     const balanceRows = await this.collection<BalanceRow>(resource, {}, "finance_contract_balance");
-    let zeroBalanceCount = 0;
-    let invalidBalanceCount = 0;
-    const balances = balanceRows.flatMap((row) => {
-      const contractRef = parseRequiredOneCGuid(row.Договор_Key);
-      const signedBalance = finiteNumber(row.СуммаBalance);
-      if (!contractRef || signedBalance === null) { invalidBalanceCount += 1; return []; }
-      if (signedBalance === 0) { zeroBalanceCount += 1; return []; }
-      return [{ contractRef, signedBalance }];
-    });
-    if (balances.length === 0) return {
-      items: [], nextCursor: null,
-      diagnostics: diagnostics({ rawBalanceCount: balanceRows.length, zeroBalanceCount, invalidBalanceCount, oneCCallCount: 1 }),
-    };
-
-    const contractLookup = await this.findContracts(new Set(balances.map((row) => row.contractRef)));
-    const contracts = contractLookup.rows;
-    const currencyRefs = new Set(
-      [...contracts.values()].map((row) => parseRequiredOneCGuid(row["ВалютаРасчетов_Key"])).filter((value): value is string => value !== null),
-    );
-    const currencyLookup = await this.findCurrencies(currencyRefs);
-    const currencies = currencyLookup.rows;
-    const counts = diagnostics({
-      rawBalanceCount: balanceRows.length,
-      zeroBalanceCount,
-      invalidBalanceCount,
-      oneCCallCount: 1 + contractLookup.callCount + currencyLookup.callCount,
-    });
-    const items = balances.flatMap(({ contractRef, signedBalance }) => {
-      const contract = contracts.get(contractRef);
-      if (!contract) { counts.missingContractCount += 1; return []; }
-      if (contract.DeletionMark === true) { counts.deletedContractCount += 1; return []; }
-      if (contract["Недействителен"] === true) { counts.inactiveContractCount += 1; return []; }
-      if (parseRequiredOneCGuid(contract.Owner) !== counterpartyRef || contract.Owner_Type !== "StandardODATA.Catalog_Контрагенты") {
-        counts.wrongCounterpartyCount += 1; return [];
+    const counts = diagnostics({ rawBalanceCount: balanceRows.length, oneCCallCount: 1 });
+    const balances = new Map<string, number>();
+    for (const row of balanceRows) {
+      const signedBalance = typeof row.СуммаBalance === "number" || text(row.СуммаBalance)
+        ? finiteNumber(row.СуммаBalance) : null;
+      if (signedBalance === null) throw new IntegrationValidationError("Invalid 1C contract balance.");
+      if (signedBalance === 0) { counts.zeroBalanceCount += 1; continue; }
+      const ref = requireReference(text(row.Договор_Key), "Contract");
+      if (balances.has(ref) && balances.get(ref) !== signedBalance) {
+        throw new IntegrationValidationError("Conflicting 1C contract balances.");
       }
-      if (parseRequiredOneCGuid(contract["Организация_Key"]) !== organizationRef) { counts.wrongOrganizationCount += 1; return []; }
-      if (contract["ВидДоговора"] !== "СПокупателем") { counts.wrongContractTypeCount += 1; return []; }
+      balances.set(ref, signedBalance);
+    }
+
+    // The register omits debt-free contracts. Read this counterparty's own
+    // catalog pages, including additional contracts, not just the order default.
+    const owned = await this.literalPages(
+      CONTRACTS, CREDIT_SELECT,
+      `Owner eq cast(guid'${counterpartyRef}', '${ONE_C_RESOURCES.partners}')`, "finance_company_contracts",
+    );
+    counts.oneCCallCount += owned.callCount;
+    const contracts = new Map<string, ContractRow>();
+    for (const row of owned.rows) {
+      const ref = requireReference(text(row.Ref_Key), "Contract");
+      addContract(contracts, ref, row);
+    }
+    // An outstanding amount must never vanish because of an omitted catalog row.
+    const missing = new Set([...balances.keys()].filter((ref) => !contracts.has(ref)));
+    const exact = await this.findContracts(missing, CREDIT_SELECT);
+    counts.oneCCallCount += exact.callCount;
+    if (exact.rows.size !== missing.size) {
+      throw new IntegrationValidationError("Unresolved 1C contract balance.");
+    }
+    for (const [ref, row] of exact.rows) contracts.set(ref, row);
+
+    const today = BUSINESS_DATE.format(new Date(synchronizedAt));
+    const eligible = new Map<string, { contract: ContractRow; currencyRef: string; status: CreditContract["status"] }>();
+    const currencyRefs = new Set<string>();
+    for (const [ref, contract] of contracts) {
+      if (parseRequiredOneCGuid(contract.Owner) !== counterpartyRef || contract.Owner_Type !== "StandardODATA.Catalog_Контрагенты") {
+        throw new IntegrationValidationError("1C contract ownership mismatch.");
+      }
+      if (parseRequiredOneCGuid(contract["Организация_Key"]) !== organizationRef) {
+        if (balances.has(ref)) throw new IntegrationValidationError("1C balance organization mismatch.");
+        counts.wrongOrganizationCount += 1;
+        continue;
+      }
+      if (contract["ВидДоговора"] !== "СПокупателем") { counts.wrongContractTypeCount += 1; continue; }
+      if (typeof contract.DeletionMark !== "boolean" || typeof contract["Недействителен"] !== "boolean") {
+        throw new IntegrationValidationError("Invalid 1C contract status.");
+      }
+      const status = contractStatus(contract, today);
+      if (!balances.has(ref) && status !== "active") {
+        if (contract.DeletionMark) counts.deletedContractCount += 1;
+        else counts.inactiveContractCount += 1;
+        continue;
+      }
       const currencyRef = parseRequiredOneCGuid(contract["ВалютаРасчетов_Key"]);
-      const currency = currencyRef ? currencies.get(currencyRef) : null;
-      const currencyCode = currency ? normalizeOneCCurrencyCode(text(currency.Code) || text(currency.Description)) : null;
-      if (!currencyRef || !currency || !currencyCode) { counts.missingCurrencyCount += 1; return []; }
-      if (currency.DeletionMark === true) { counts.deletedCurrencyCount += 1; return []; }
-      return [{
+      if (!currencyRef) {
+        if (balances.has(ref)) throw new IntegrationValidationError("Missing 1C balance settlement currency.");
+        counts.missingCurrencyCount += 1;
+        continue;
+      }
+      eligible.set(ref, { contract, currencyRef, status });
+      currencyRefs.add(currencyRef);
+    }
+
+    const currencies = await this.findCurrencies(currencyRefs);
+    counts.oneCCallCount += currencies.callCount;
+    const items: ContractBalanceDTO[] = [];
+    const creditSnapshot: ContractCreditSnapshotDTO = {
+      source: CONTRACTS, synchronizedAt, complete: counts.missingCurrencyCount === 0, contracts: [],
+    };
+    for (const [contractRef, { contract, currencyRef, status }] of eligible) {
+      const settlement = currencyCode(currencies.rows, currencyRef);
+      if (!settlement) {
+        if (balances.has(contractRef)) throw new IntegrationValidationError("Unresolved 1C balance settlement currency.");
+        creditSnapshot.complete = false;
+        if (currencies.rows.get(currencyRef)?.DeletionMark === true) counts.deletedCurrencyCount += 1;
+        else counts.missingCurrencyCount += 1;
+        continue;
+      }
+      const signedBalance = balances.get(contractRef) ?? 0;
+      creditSnapshot.contracts.push({
+        contractRef, currency: settlement, signedBalance, status,
+        ...contractCredit(contract, status, settlement, signedBalance),
+      });
+      if (signedBalance === 0) continue;
+      items.push({
         contractReference: reference(contractRef, "contract"),
         contractNumber: text(contract["НомерДоговора"]) || text(contract.Code),
         contractName: text(contract.Description) || text(contract["НомерДоговора"]) || text(contract.Code),
         currencyReference: reference(currencyRef, "currency"),
-        currencyCode,
+        currencyCode: settlement,
         signedBalance,
         sourceVersion: null,
         synchronizedAt,
-      } satisfies ContractBalanceDTO];
-    });
-    return { items, nextCursor: null, diagnostics: counts };
+      });
+    }
+    return { items, nextCursor: null, diagnostics: counts, creditSnapshot };
   }
 
   async fetchPaymentObligations(
@@ -204,25 +261,21 @@ export class OneCFinanceProvider implements FinanceProvider {
     throw new IntegrationUnsupportedOperationError("1C invoice import is not implemented.");
   }
 
-  private async findContracts(required: Set<string>): Promise<{ rows: Map<string, ContractRow>; callCount: number }> {
+  private async findContracts(required: Set<string>, select = CONTRACT_SELECT): Promise<{ rows: Map<string, ContractRow>; callCount: number }> {
     const found = new Map<string, ContractRow>();
     const references = [...required];
     let callCount = 0;
     for (let index = 0; index < references.length; index += CONTRACT_BATCH_SIZE) {
       const batch = references.slice(index, index + CONTRACT_BATCH_SIZE);
       const filter = batch.map((reference) => `Ref_Key eq guid'${reference}'`).join(" or ");
-      const rows = await this.literalContractBatch(filter);
+      const rows = await this.filteredCollection<ContractRow>(CONTRACTS, select, filter, CONTRACT_BATCH_SIZE, undefined, "finance_contract_lookup");
       callCount += 1;
       for (const row of rows) {
         const ref = parseRequiredOneCGuid(row.Ref_Key);
-        if (ref && required.has(ref)) found.set(ref, row);
+        if (ref && required.has(ref)) addContract(found, ref, row);
       }
     }
     return { rows: found, callCount };
-  }
-
-  private async literalContractBatch(filter: string): Promise<ContractRow[]> {
-    return this.filteredCollection<ContractRow>(CONTRACTS, CONTRACT_SELECT, filter, CONTRACT_BATCH_SIZE, undefined, "finance_contract_lookup");
   }
 
   private async findCurrencies(required: Set<string>): Promise<{ rows: Map<string, CurrencyRow>; callCount: number }> {
@@ -262,15 +315,17 @@ export class OneCFinanceProvider implements FinanceProvider {
   private async literalPages(resource: string, select: string, filter: string, requestKind: string): Promise<{ rows: Record<string, unknown>[]; callCount: number }> {
     const rows: Record<string, unknown>[] = [];
     for (let page = 0; page < SOURCE_MAX_PAGES; page += 1) {
-      const current = await this.literalCollection(resource, select, filter, SOURCE_PAGE_SIZE, page * SOURCE_PAGE_SIZE, requestKind);
+      const skip = resource === CONTRACTS && page === 0 ? undefined : page * SOURCE_PAGE_SIZE;
+      const current = await this.literalCollection(resource, select, filter, SOURCE_PAGE_SIZE, skip, requestKind);
       rows.push(...current);
       if (current.length < SOURCE_PAGE_SIZE) return { rows, callCount: page + 1 };
     }
     throw new IntegrationValidationError("1C finance source exceeded its bounded page limit.");
   }
 
-  private async literalCollection(resource: string, select: string, filter: string, top: number, skip: number, requestKind: string): Promise<Record<string, unknown>[]> {
+  private async literalCollection(resource: string, select: string, filter: string, top: number, skip: number | undefined, requestKind: string): Promise<Record<string, unknown>[]> {
     const rows = await this.filteredCollection<Record<string, unknown>>(resource, select, filter, top, skip, requestKind);
+    if (resource === CONTRACTS && !rows.every(isRecord)) throw new IntegrationValidationError("Invalid 1C contract page.");
     return rows.filter(isRecord);
   }
 
@@ -362,6 +417,45 @@ function sourceDiagnostic(error: unknown): { statusCode?: number; safeErrorSumma
     ? error.diagnostic.safeErrorSummary.slice(0, 180)
     : null;
   return { statusCode, safeErrorSummary };
+}
+
+type CreditContract = ContractCreditSnapshotDTO["contracts"][number];
+
+function addContract(target: Map<string, ContractRow>, ref: string, row: ContractRow) {
+  const previous = target.get(ref);
+  if (previous && CREDIT_SELECT.split(",").some((key) => key !== "Ref_Key" && previous[key] !== row[key])) {
+    throw new IntegrationValidationError("Conflicting 1C contracts.");
+  }
+  target.set(ref, row);
+}
+
+function contractStatus(row: ContractRow, today: string): CreditContract["status"] {
+  if (row.DeletionMark) return "deleted";
+  const start = oneCDate(row["ДатаДоговора"]);
+  const end = oneCDate(row["СрокДействия"]);
+  if (row["Недействителен"] || (start && start > today) || (end && end !== "0001-01-01" && end < today)) {
+    return "inactive";
+  }
+  return "active";
+}
+
+function contractCredit(row: ContractRow, status: CreditContract["status"], currency: string, signedBalance: number):
+  Pick<CreditContract, "scope" | "limitCurrency" | "limit" | "used" | "available" | "poolRef"> {
+  const empty = { poolRef: null, limit: null, used: null, available: null };
+  const enabled = row["PS_КонтролироватьСуммуЗадолженности"];
+  if (status !== "active" || enabled === false) return { ...empty, scope: "none" };
+  if (enabled !== true) return { ...empty, scope: "unknown" };
+  const amount = row["PS_ДопустимаяСуммаЗадолженности"];
+  // 1C controls an independent MDL ceiling on each contract, regardless of
+  // parent, payment terms and settlement currency. Never convert foreign debt.
+  const limitCurrency = "MDL";
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0
+    || !oneCDate(row["ДатаДоговора"]) || !oneCDate(row["СрокДействия"])) {
+    return { ...empty, scope: "unknown", limitCurrency };
+  }
+  const used = currency === limitCurrency || signedBalance <= 0 ? Math.max(0, signedBalance) : null;
+  const available = used === null ? null : Decimal.max(0, new Decimal(amount).minus(used)).toNumber();
+  return { poolRef: null, scope: "independent", limitCurrency, limit: amount, used, available };
 }
 
 function requireReference(value: string, label: string): string {

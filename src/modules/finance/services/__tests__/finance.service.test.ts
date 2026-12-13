@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CompanyAccessService, PermissionService } from "../../../access-control/services";
 import type { FinanceRepository } from "../../repositories";
 import { DefaultFinanceService } from "../finance.service";
+import { buildFinanceControl } from "../finance-control.service";
+import type { ContractCreditSnapshotDTO } from "../../../integration/dto";
 import type { PartnerContractBalance } from "../../types";
 import type { PartnerPaymentObligation } from "../../types";
 import type { FinanceSyncState } from "../../types";
@@ -68,6 +70,193 @@ describe("DefaultFinanceService", () => {
       { currency: "USD", outstanding: "20.00", overdue: "0.00", nextPaymentAmount: "20", nextPaymentDueDate: "2026-09-09" },
     ]);
     expect(result.paymentCalendar.settled.map((row) => row.id)).toEqual(["settled"]);
+  });
+});
+
+describe("company finance control", () => {
+  const synchronizedAt = "2026-12-13T10:00:00Z";
+  const now = Date.parse(synchronizedAt);
+  type Contract = ContractCreditSnapshotDTO["contracts"][number];
+  const contract: Contract = {
+    contractRef: "main", currency: "MDL", status: "active", scope: "independent", poolRef: null,
+    signedBalance: 0, limit: 100, used: 0, available: 100,
+  };
+  function snapshot(contracts: Contract[]) {
+    return {
+      balances: [] as PartnerContractBalance[],
+      obligations: [] as PartnerPaymentObligation[],
+      unavailableCount: 0,
+      syncState: {
+        ...state("succeeded"), lastSuccessAt: synchronizedAt,
+        creditSnapshot: { complete: true, synchronizedAt, source: "1C", contracts },
+      },
+    };
+  }
+
+  it("counts distinct zero-debt contracts, balances a shared pool once and never offsets individual breaches", () => {
+    const pool = { ...contract, scope: "shared" as const, poolRef: "pool", contractRef: "a", used: 105, available: 0 };
+    const data = snapshot([
+      contract, { ...contract, contractRef: "MAIN" },
+      pool, { ...pool, contractRef: "b" }, { ...contract, contractRef: "c", limit: 50, available: 50 },
+      { ...contract, contractRef: "d", scope: "none", limit: null, used: null, available: null },
+      { ...contract, contractRef: "e", currency: "EUR" },
+      { ...contract, contractRef: "f", currency: "USD", used: null, available: null, signedBalance: 30 },
+    ]);
+    data.balances = [row("f", "30", "USD")];
+    const control = buildFinanceControl(data, now);
+    expect(control).toMatchObject({ creditConfirmed: true, stale: false, incomplete: false });
+    expect(control.currencies).toMatchObject([
+      { currency: "EUR", debt: 0, limit: 100, contractCount: 1, used: 0, available: 100, utilizationPercent: 0 },
+      { currency: "MDL", limit: 250, contractCount: 4, used: 105, available: 150, utilizationPercent: 42, overLimit: true },
+      { currency: "USD", limit: 100, contractCount: 1, debt: 30, used: null, available: null, utilizationPercent: null },
+    ]);
+    expect(JSON.stringify(control)).not.toContain("contractRef");
+  });
+
+  it("consolidates MDL approvals once but keeps each debt and advance in its own settlement currency", () => {
+    const foreign = { ...contract, contractRef: "a", currency: "EUR", limitCurrency: "MDL",
+      scope: "shared" as const, poolRef: "pool", signedBalance: 15, used: null, available: null };
+    const data = snapshot([
+      { ...contract, limitCurrency: "MDL" }, foreign, { ...foreign, contractRef: "b", signedBalance: 0 },
+      { ...contract, contractRef: "c", currency: "USD", limitCurrency: "MDL", signedBalance: -20 },
+      { ...contract, contractRef: "d", currency: "EUR", limitCurrency: "MDL" },
+    ]);
+    data.balances = [row("a", "15", "EUR"), row("c", "-20", "USD")];
+    expect(buildFinanceControl(data, now)).toMatchObject({
+      approvedCredit: { currency: "MDL", limit: 400, contractCount: 5 },
+      currencies: [
+        { currency: "EUR", debt: 15, limitCurrency: "MDL", limit: 200, contractCount: 3, used: null, available: null },
+        { currency: "MDL", debt: 0, limitCurrency: "MDL", limit: 100, available: 100 },
+        { currency: "USD", advance: 20, limitCurrency: "MDL", limit: 100, available: 100 },
+      ],
+    });
+    data.syncState.creditSnapshot.contracts.push({ ...contract, contractRef: "e", scope: "unknown" });
+    expect(buildFinanceControl(data, now).approvedCredit).toBeNull();
+  });
+
+  it("does not consolidate unrelated credit currencies or share a pool across settlements", () => {
+    const foreign = { ...contract, contractRef: "a", currency: "EUR", limitCurrency: "EUR" };
+    expect(buildFinanceControl(snapshot([contract]), now).approvedCredit).toBeNull();
+    expect(buildFinanceControl(snapshot([contract, foreign]), now).approvedCredit).toBeNull();
+    expect(buildFinanceControl(snapshot([contract, { ...foreign, currency: "MDL" }]), now)).toMatchObject({
+      creditConfirmed: false, approvedCredit: null, currencies: [{ currency: "MDL", limit: null, contractCount: null }],
+    });
+    const shared = { ...contract, scope: "shared" as const, poolRef: "pool", limitCurrency: "MDL" };
+    expect(buildFinanceControl(snapshot([shared, { ...shared, currency: "EUR", contractRef: "a" }]), now)).toMatchObject({
+      creditConfirmed: false, approvedCredit: null, currencies: [{ contractCount: null }, { contractCount: null }],
+    });
+  });
+
+  it("excludes invalid limits without hiding receivables, advances or READY overdue obligations", () => {
+    const data = snapshot([
+      { ...contract, contractRef: "old", status: "inactive", signedBalance: 40 },
+      { ...contract, contractRef: "removed", status: "deleted", signedBalance: -25 },
+    ]);
+    data.balances = [row("old", "40", "MDL"), row("removed", "-25", "MDL")];
+    data.obligations = [
+      obligation("closed", "2026-12-08", "MDL", "0", "SETTLED"),
+      { ...obligation("invalid", "2026-12-09", "MDL", "35"), reconciliationStatus: "UNSUPPORTED" },
+      obligation("old", "2026-12-12", "MDL", "12", "PARTIAL"),
+      obligation("future", "2026-12-15", "MDL", "6"),
+    ];
+    data.unavailableCount = 1;
+    expect(buildFinanceControl(data, now)).toMatchObject({
+      incomplete: true,
+      currencies: [{ contractCount: 0, limit: null, debt: 40, advance: 25, overdue: 12,
+        nextPaymentDueDate: "2026-12-12", nextPaymentAmount: 12 }],
+    });
+  });
+
+  it("withholds ambiguous, incomplete, incompatible or superseded limits without losing balances", () => {
+    const shared = { ...contract, scope: "shared" as const, poolRef: "pool" };
+    for (const contracts of [
+      [contract, { ...contract, limit: 200 }],
+      [shared, { ...shared, contractRef: "other", currency: "EUR" }],
+      [shared, { ...shared, contractRef: "other", used: 80 }],
+      [{ ...shared, poolRef: null }],
+      [{ ...contract, scope: "unknown" as const }],
+      [{ ...contract, limit: null }],
+    ]) {
+      const data = snapshot(contracts);
+      data.balances = [row("main", "24", "MDL")];
+      const result = buildFinanceControl(data, now);
+      expect(result).toMatchObject({ creditConfirmed: false, incomplete: true });
+      expect(result.currencies.find((row) => row.currency === "MDL")?.debt).toBe(24);
+      expect(result.currencies.every((row) => row.limit === null && row.contractCount === null)).toBe(true);
+    }
+    const data = snapshot([contract]);
+    data.syncState.creditSnapshot.complete = false;
+    expect(buildFinanceControl(data, now).creditConfirmed).toBe(false);
+    data.syncState.creditSnapshot.complete = true;
+    data.syncState.lastSuccessAt = "2026-12-13T10:01:00Z";
+    expect(buildFinanceControl(data, now + 60_000).creditConfirmed).toBe(false);
+  });
+
+  it("withholds only the affected currency for unknown limits and retains confirmed breaches", () => {
+    const data = snapshot([
+      contract,
+      { ...contract, contractRef: "e1", currency: "EUR", used: 110, available: 0 },
+      { ...contract, contractRef: "e2", currency: "EUR", scope: "unknown", limit: null, used: null, available: null },
+      { ...contract, contractRef: "u", currency: "USD", scope: "none", limit: null, used: null, available: null },
+    ]);
+    expect(buildFinanceControl(data, now)).toMatchObject({
+      incomplete: true, creditConfirmed: false,
+      currencies: [
+        { currency: "EUR", contractCount: null, limit: null, available: null, used: null, overLimit: true },
+        { currency: "MDL", contractCount: 1, limit: 100, available: 100, used: 0 },
+        { currency: "USD", contractCount: 0, limit: null, available: null, used: null },
+      ],
+    });
+    data.syncState.creditSnapshot.complete = false;
+    expect(buildFinanceControl(data, now).currencies.every((row) => row.contractCount === null)).toBe(true);
+  });
+
+  it("retains global invalidation for conflicting contract identities or pools", () => {
+    const eur = { ...contract, contractRef: "eur", currency: "EUR", scope: "shared" as const, poolRef: "a" };
+    for (const row of [{ ...eur, status: "deleted" as const }, { ...eur, contractRef: "other", limit: null }]) {
+      const result = buildFinanceControl(snapshot([contract, eur, row]), now);
+      expect(result.currencies.every((currency) => currency.contractCount === null)).toBe(true);
+    }
+  });
+
+  it("does not inflate approved credit when one contract has contradictory availability", () => {
+    const data = snapshot([
+      { ...contract, used: 150, available: 101 },
+      { ...contract, contractRef: "other", used: 40, available: 60 },
+      { ...contract, contractRef: "eur", currency: "EUR" },
+    ]);
+    expect(buildFinanceControl(data, now)).toMatchObject({
+      incomplete: true, creditConfirmed: false,
+      currencies: [
+        { currency: "EUR", limit: 100, available: 100 },
+        { currency: "MDL", limit: 200, available: null, used: 190, overLimit: true },
+      ],
+    });
+  });
+
+  it("separates an absent limit from an unconfirmed one and sums unrounded balances", () => {
+    const data = snapshot([{ ...contract, scope: "none", limit: null, used: null, available: null }]);
+    data.balances = [row("a", "0.004", "EUR"), row("b", "0.004", "EUR")];
+    expect(buildFinanceControl(data, now).currencies).toMatchObject([
+      { currency: "EUR", debt: 0.01 },
+      { currency: "MDL", debt: 0, contractCount: 0, limit: null },
+    ]);
+    data.syncState.creditSnapshot.complete = false;
+    expect(buildFinanceControl(data, now).currencies[1]).toMatchObject({
+      currency: "MDL", debt: 0, contractCount: null, limit: null,
+    });
+  });
+
+  it("does not imply current availability on old or failed snapshots or leak a previous mapping", () => {
+    const data = snapshot([contract]);
+    expect(buildFinanceControl(data, now + 3 * 60 * 60 * 1000 + 1)).toMatchObject({
+      stale: true, currencies: [{ limit: 100, available: null }],
+    });
+    expect(buildFinanceControl(data, now - 1)).toMatchObject({ stale: true, currencies: [{ available: null }] });
+    data.syncState.status = "failed";
+    expect(buildFinanceControl(data, now)).toMatchObject({ stale: true, currencies: [{ available: null }] });
+    data.syncState.status = "mapping_missing";
+    expect(buildFinanceControl(data, now)).toMatchObject({ stale: true, currencies: [], creditConfirmed: false });
   });
 });
 

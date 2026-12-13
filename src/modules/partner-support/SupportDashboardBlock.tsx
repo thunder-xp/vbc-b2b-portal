@@ -1,9 +1,39 @@
+import { ArrowRight, LifeBuoy } from "lucide-react";
 import Link from "next/link";
-import { supportCopy, supportStatusLabel, type PartnerLocale } from "../partner-locale";
+
+import { supportCopy, supportFormCopy, supportStatusLabel, type PartnerLocale } from "../partner-locale";
+import { compactActionClassName } from "../platform-ui/action-styles";
 import type { SupportDashboardItem } from "./types";
 
 export function SupportDashboardBlock({ items, locale = "ru" }: { items: SupportDashboardItem[]; locale?: PartnerLocale }) {
-  if (!items.length) return null;
   const copy = supportCopy(locale);
-  return <section aria-labelledby="dashboard-support"><div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold" id="dashboard-support">{copy.title}</h2><Link className="text-sm font-semibold text-emerald-700" href="/cabinet/support">{copy.allTickets}</Link></div><ul className="mt-3 divide-y divide-zinc-200 border border-zinc-200 bg-white">{items.slice(0, 2).map((item) => <li className="grid gap-2 p-4 sm:grid-cols-[160px_minmax(0,1fr)_auto] sm:items-center" key={item.id}><div><p className="font-semibold">{item.ticketNumber}</p><p className="text-xs text-zinc-500">{supportStatusLabel(locale, item.status)}</p></div><p className="text-sm text-zinc-700">{item.nextAction}</p><Link className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-700" href={item.href}>{copy.openTicket}</Link></li>)}</ul></section>;
+  return (
+    <section aria-labelledby="dashboard-support" className="min-w-0 rounded-xl border border-zinc-200 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-zinc-950" id="dashboard-support">
+          <LifeBuoy aria-hidden="true" className="size-5 shrink-0 text-emerald-700" />{copy.title}
+        </h2>
+        <Link className={compactActionClassName.textLink} href="/cabinet/support" prefetch={false}>
+          {copy.allTickets}<ArrowRight aria-hidden="true" className="size-3.5" />
+        </Link>
+      </div>
+      {items.length ? (
+        <ul className="mt-2 divide-y divide-zinc-100">
+          {items.slice(0, 2).map((item) => (
+            <li className="pt-2" key={item.id}>
+              <p className="text-sm font-semibold text-zinc-950 [overflow-wrap:anywhere]">{item.ticketNumber}</p>
+              <p className="mt-1 text-xs text-zinc-600">
+                {supportStatusLabel(locale, item.status)}
+                {item.status === "waiting_for_partner" ? ` · ${copy.reply}` : null}
+                {item.status === "solution_proposed" ? ` · ${supportFormCopy(locale).confirmSolution}` : null}
+              </p>
+              <Link className={compactActionClassName.textLink} href={item.href} prefetch={false}>
+                {copy.openTicket}<ArrowRight aria-hidden="true" className="size-3.5" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-1 text-sm text-zinc-600">{copy.description}</p>}
+    </section>
+  );
 }

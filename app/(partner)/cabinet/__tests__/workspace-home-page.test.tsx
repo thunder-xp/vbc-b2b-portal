@@ -29,6 +29,7 @@ vi.mock("@/src/modules/service-center/actions", () => ({
 }));
 vi.mock("server-only", () => ({}));
 
+import type { FinanceControl } from "@/src/modules/finance/types";
 import CabinetPage from "../page";
 
 describe("Partner Workspace operational home", () => {
@@ -56,63 +57,45 @@ describe("Partner Workspace operational home", () => {
     expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Требует внимания");
   });
 
-  it("keeps the authoritative commercial section order", () => {
+  it("prioritizes active work and opportunities before recommendations, with a single ordered information rail", () => {
     const source = readFileSync(join(process.cwd(), "src/modules/partner-cabinet/components/OperationalDashboard.tsx"), "utf8");
     const dashboard = source.slice(
       source.indexOf("export function OperationalDashboard"),
       source.indexOf("function DiscoverySection"),
     );
     const markers = [
-      "<RepeatPurchaseSection",
-      "<DiscoverySection",
-      'data-dashboard-section="priority-work"',
-      "<OpportunitySection",
-      "<FinanceSection",
-      "<SpecialOffersSection",
-      'data-dashboard-section="fulfilment"',
+      "data-dashboard-workspace", "<nav ", "<ContinueWork", "<OpportunitySection", "<RepeatPurchaseSection",
+      "<DiscoverySection", "<SpecialOffersSection", "<SalesSection", "data-dashboard-rail", "<DashboardOverviewCards",
+      "<FinanceControlCenter", "<DashboardFulfilment", "<SupportDashboardBlock",
     ];
     const positions = markers.map((marker) => dashboard.indexOf(marker));
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((left, right) => left - right));
   });
 
-  it("renders exactly five compact overview cards, including honest empty states", async () => {
-    const { container } = render(await CabinetPage());
-    const overview = container.querySelector("[data-dashboard-overview]")!;
-    const cards = [...overview.querySelectorAll("[data-dashboard-overview-card]")];
-    expect(cards.map((card) => within(card as HTMLElement).getByRole("heading").textContent)).toEqual([
-      "Требует внимания", "Возможности продаж", "Финансы", "Текущие заказы", "Ближайшая отгрузка",
+  it("exposes governed shortcuts once without a second search or duplicate overview summaries", async () => {
+    const { container } = render(await CabinetPage({ searchParams: Promise.resolve({ period: "60" }) }));
+    const links = within(screen.getByRole("navigation", { name: "Быстрый доступ" })).getAllByRole("link");
+    expect(links.map((item) => [item.textContent, item.getAttribute("href")])).toEqual([
+      ["Каталог", "/cabinet/catalog"], ["Мои корзины", "/cabinet/cart"],
+      ["Мои товары", "/cabinet/repeat-purchase?period=60"], ["Сметы и КП", "/cabinet/estimates"],
     ]);
-    expect(cards.every((card) => card.querySelectorAll("a").length === 1)).toBe(true);
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    const rail = screen.getByRole("complementary", { name: "Сводка компании" });
+    const cards = [...rail.querySelectorAll("[data-dashboard-overview-card]")];
+    expect(cards.map((card) => card.getAttribute("data-dashboard-overview-card"))).toEqual(["attention", "finance", "orders", "shipment"]);
     expect(cards[0].querySelector("[data-overview-primary]")).toHaveTextContent("0");
     expect(cards[0]).toHaveTextContent("Нет задач");
-    expect(cards[0]).not.toHaveClass("bg-emerald-50");
-    expect(cards[1]).toHaveTextContent("Нет возможностей");
-    expect(cards[2]).toHaveTextContent("Нет данных");
-    expect(cards[4]).toHaveTextContent("Не запланирована");
-    const iconClasses = ["lucide-circle-alert", "lucide-calculator", "lucide-landmark", "lucide-list-checks", "lucide-truck"];
-    const iconToneClasses = ["bg-emerald-50 text-emerald-800", "bg-zinc-100 text-zinc-700", "bg-zinc-100 text-zinc-700", "bg-zinc-100 text-zinc-700", "bg-zinc-100 text-zinc-700"];
-    expect(cards.map((card, index) => {
-      const badge = card.querySelector("[data-overview-icon-badge]");
-      const icon = card.querySelector("[data-overview-icon]");
-      expect(badge).toHaveAttribute("aria-hidden", "true");
-      expect(badge).toHaveClass("absolute", "right-3", "top-3", "size-10", "rounded-md", ...iconToneClasses[index].split(" "));
-      expect(icon).toHaveAttribute("aria-hidden", "true");
-      expect(icon).toHaveClass("size-5", iconClasses[index]);
-      return icon?.getAttribute("data-overview-icon");
-    })).toEqual(["attention", "sales", "finance", "orders", "shipment"]);
-    expect(overview.querySelectorAll("[data-overview-icon-badge]")).toHaveLength(5);
-    expect(cards.map((card) => card.getAttribute("data-overview-tone"))).toEqual(["success", "neutral", "neutral", "neutral", "neutral"]);
-    expect(cards.map((card) => card.querySelector("a")?.getAttribute("href"))).toEqual([
-      "/cabinet/orders",
-      "/cabinet/estimates",
-      "/cabinet/finance",
-      "/cabinet/orders",
-      "/cabinet/orders",
-    ]);
-    expect(cards.every((card) => card.querySelector("a")?.getAttribute("data-action-level") === "text-link")).toBe(true);
-    expect(cards.every((card) => card.querySelector("a")?.classList.contains("text-xs"))).toBe(true);
-    expect(overview.querySelector("ul")).toBeNull();
+    expect(cards[0]).toHaveAttribute("data-overview-tone", "success");
+    expect(cards[0].querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(cards[0].querySelector("a")).toBeNull();
+    expect(cards[1]).toHaveTextContent("Нет актуальных данных");
+    expect(cards[1].querySelector("a")).toHaveAttribute("href", "/cabinet/finance");
+    expect(cards[2].querySelector("a")).toHaveAttribute("href", "/cabinet/orders");
+    expect(cards[3].querySelector("a")).toBeNull();
+    expect(within(rail).getByRole("link", { name: "Все заявки" })).toHaveAttribute("href", "/cabinet/support");
+    expect(container.querySelectorAll("[data-dashboard-overview-card]")).toHaveLength(cards.length);
     expect(container.querySelector("[data-dashboard-operational-summary]")).toBeNull();
     expect(container.querySelectorAll("[data-attention-card]")).toHaveLength(0);
   });
@@ -130,10 +113,10 @@ describe("Partner Workspace operational home", () => {
     expect(card.querySelector("[data-overview-primary]")).toHaveTextContent("2");
     expect(card.querySelector("[data-overview-secondary]")).toHaveTextContent("NS-2");
     expect(card).toHaveAttribute("data-overview-tone", "warning");
-    expect(card.querySelector("[data-overview-icon-badge]")).toHaveClass("bg-amber-50", "text-amber-900");
     expect(card.querySelector("[data-overview-primary]")).toHaveClass("text-amber-900");
-    expect(card).not.toHaveTextContent("NS-1");
-    expect(within(card as HTMLElement).getByRole("link")).toHaveAttribute("href", "/cabinet/orders/NS-2");
+    expect(within(card as HTMLElement).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/cabinet/orders/NS-2", "/cabinet/orders/NS-1",
+    ]);
     expect(JSON.stringify(attention)).toBe(before);
   });
 
@@ -143,6 +126,7 @@ describe("Partner Workspace operational home", () => {
     const before = JSON.stringify(guidance);
     mocks.getWorkspaceHomeAction.mockResolvedValue({ success: true, data: { ...workspaceData(), financeGuidance: guidance } });
     const { container } = render(await CabinetPage());
+    await openCalendar();
     expect(screen.getByText("Остаток обязательств на дату обновления")).toBeInTheDocument();
     expect(container.querySelectorAll("[data-payment-currency]")).toHaveLength(2);
     expect(container.querySelector('[data-payment-currency="MDL"] [data-payment-bar]')).toHaveAttribute("data-payment-state", "upcoming");
@@ -155,24 +139,30 @@ describe("Partner Workspace operational home", () => {
     expect(JSON.stringify(guidance)).toBe(before);
   });
 
-  it("shows one existing finance metric without adding currencies together", async () => {
-    const guidance = { ...financeGuidanceData(), state: "overdue", totals: [
-      { currency: "MDL", outstanding: 500, overdue: 100 },
-      { currency: "EUR", outstanding: 300, overdue: 200 },
-    ] };
-    const before = JSON.stringify(guidance);
-    mocks.getWorkspaceHomeAction.mockResolvedValue({ success: true, data: { ...workspaceData(), financeGuidance: guidance } });
+  it("keeps every settlement currency separate from other balances and calendar amounts", async () => {
+    const financeControl = confirmedFinance();
+    const before = JSON.stringify(financeControl);
+    mocks.getWorkspaceHomeAction.mockResolvedValue({ success: true, data: {
+      ...workspaceData(), financeControl, financeGuidance: {
+        ...financeGuidanceData(), state: "overdue", totals: [{ currency: "MDL", outstanding: 42, overdue: 12 }],
+      },
+    } });
     const { container } = render(await CabinetPage());
     const card = container.querySelector('[data-dashboard-overview-card="finance"]')!;
-    expect(card.querySelector("[data-overview-primary]")).toHaveTextContent(/100,00\sMDL/);
-    expect(card.querySelector("[data-overview-secondary]")).toHaveTextContent("Просрочено");
-    expect(card).toHaveAttribute("data-overview-tone", "danger");
-    expect(card.querySelector("[data-overview-icon-badge]")).toHaveClass("bg-rose-50", "text-rose-800");
-    expect(card.querySelector("[data-overview-primary]")).toHaveClass("text-rose-800");
-    expect(card.querySelector("[data-overview-secondary]")).toHaveClass("text-rose-700");
+    expect(card.querySelectorAll("[data-credit-currency]")).toHaveLength(2);
+    const mdl = card.querySelector('[data-credit-currency="MDL"]')!;
+    const eur = card.querySelector('[data-credit-currency="EUR"]')!;
+    expect(mdl).toHaveTextContent(/500,00\sMDL/);
+    expect(mdl).toHaveTextContent(/100,00\sMDL/);
+    expect(mdl).toHaveTextContent("Просрочено");
+    expect(mdl.querySelector("dd.text-rose-800")).toHaveTextContent(/100,00\sMDL/);
+    expect(mdl).not.toHaveTextContent(/EUR|42,00/);
+    expect(eur).toHaveTextContent(/300,00/);
+    expect(eur).toHaveTextContent(/200,00/);
+    expect(eur).not.toHaveTextContent("MDL");
+    expect(card).not.toHaveTextContent(/800,00/);
     expect(card.querySelector("a")).toHaveAttribute("href", "/cabinet/finance");
-    expect(card).not.toHaveTextContent("EUR");
-    expect(JSON.stringify(guidance)).toBe(before);
+    expect(JSON.stringify(financeControl)).toBe(before);
   });
 
   it("keeps payment, trend, merchandising, and CTA colors on their established semantic roles", async () => {
@@ -188,6 +178,7 @@ describe("Partner Workspace operational home", () => {
     mocks.getWorkspaceHomeAction.mockResolvedValue({ success: true, data: { ...workspaceData(), financeGuidance: guidance, salesAnalytics: { ...sales, series: [...sales.series, negativeSeries] } } });
 
     const { container } = render(await CabinetPage());
+    await openCalendar();
     expect(container.querySelector('[data-finance-period-panel] [data-analytics-context] p')).toHaveClass("text-rose-800");
     expect(container.querySelector('[data-finance-currency="MDL"] dd')).toHaveClass("text-rose-800");
     expect(container.querySelector('[data-payment-state="overdue"] span[aria-hidden="true"]')).toHaveClass("bg-rose-600");
@@ -199,18 +190,22 @@ describe("Partner Workspace operational home", () => {
     expect(container.querySelector('[data-dashboard-overview-card="finance"] a')).toHaveClass("text-emerald-700");
   });
 
-  it.each([
-    ["healthy", /500,00\sMDL/, "К оплате"],
-    ["unavailable", /Нет актуальных данных/, null],
-  ])("keeps the overview finance snapshot truthful for %s data", async (state, primary, secondary) => {
-    mocks.getWorkspaceHomeAction.mockResolvedValue({ success: true, data: { ...workspaceData(), financeGuidance: {
-      ...financeGuidanceData(), state, totals: [{ currency: "MDL", outstanding: 500, overdue: 100 }],
-    } } });
-    const { container } = render(await CabinetPage());
-    const card = container.querySelector('[data-dashboard-overview-card="finance"]')!;
-    expect(card.querySelector("[data-overview-primary]")).toHaveTextContent(primary as RegExp);
-    if (secondary) expect(card.querySelector("[data-overview-secondary]")).toHaveTextContent(secondary as string);
-    else expect(card.querySelector("[data-overview-secondary]")).toBeNull();
+  it("distinguishes a confirmed zero balance from unavailable data and avoids inventing deadlines", async () => {
+    const { container, rerender } = render(await CabinetPage());
+    const card = container.querySelector("[data-finance-panel]")!;
+    expect(card.querySelector('[role="status"]')).toHaveTextContent("Нет актуальных данных");
+    expect(card.querySelector("time")).toBeNull();
+    expect(card).not.toHaveTextContent("Нет задолженности и авансов");
+    mocks.getWorkspaceHomeAction.mockResolvedValue({ success: true, data: {
+      ...workspaceData(), financeGuidance: financeGuidanceData(),
+      financeControl: { ...confirmedFinance(), state: "synchronized_zero", currencies: [] },
+    } });
+    rerender(await CabinetPage());
+    expect(card).toHaveTextContent("Нет задолженности и авансов");
+    expect(card.querySelector("time")).toHaveAttribute("datetime", confirmedFinance().synchronizedAt);
+    expect(card.querySelector('[role="status"]')).toBeNull();
+    await openCalendar();
+    expect(screen.getByText("Срок не указан")).toBeInTheDocument();
   });
 
   it("uses the current ready KP, active orders and governed first planned shipment unchanged", async () => {
@@ -220,7 +215,7 @@ describe("Partner Workspace operational home", () => {
         amount: 100, currency: "MDL", projectName: null, waitingSince: "2026-09-07", href: `/cabinet/estimates/${number}`, action: "open_and_send",
       })),
       shipmentSummary: { ...workspaceData().shipmentSummary, items: ["2026-10-08", "2026-10-07"].map((date, index) => ({
-        id: `shipment-${index}`, orderNumber: `NS-${index}`, plannedDate: date, statusLabel: "Открыт", positionCount: 1, totalUnits: 5,
+        id: `shipment-${index}`, orderNumber: `NS-${index}`, plannedDate: date, statusCode: "open", positionCount: 1, totalUnits: 5,
         pendingDateChange: false, href: `/cabinet/orders/shipment-${index}`, isTest: false,
       })) },
     };
@@ -235,38 +230,48 @@ describe("Partner Workspace operational home", () => {
     expect(within(sales as HTMLElement).getByRole("link", { name: "Открыть и отправить" })).toHaveAttribute("href", "/cabinet/estimates/KP-2");
     expect(orders.querySelector("[data-overview-primary]")).toHaveTextContent("25");
     expect(orders.querySelector("a")).toHaveAttribute("href", "/cabinet/orders");
-    expect(shipment.querySelector("[data-overview-primary]")).toHaveTextContent(/8 окт\. 2026 г\./);
-    expect(shipment.querySelector("[data-overview-secondary]")).toHaveTextContent("Плановая дата · NS-0");
-    expect(shipment.querySelector("a")).toHaveAttribute("href", "/cabinet/orders/shipment-0");
+    expect(shipment.querySelector("li [data-overview-primary]")).toHaveTextContent(/8 окт\. 2026 г\./);
+    expect(shipment.querySelector("[data-overview-secondary]")).toHaveTextContent("NS-0");
+    expect(within(shipment as HTMLElement).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/cabinet/orders/shipment-0", "/cabinet/orders/shipment-1",
+    ]);
     expect(JSON.stringify(data)).toBe(before);
   });
 
-  it("localizes all five overview titles and their empty states in Romanian", async () => {
+  it("localizes company information, shortcuts and empty states in Romanian", async () => {
     mocks.getPartnerLocale.mockResolvedValue("ro");
-    const { container } = render(await CabinetPage());
-    const overview = container.querySelector("[data-dashboard-overview]")!;
-    expect(within(overview as HTMLElement).getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
-      "Necesită atenție", "Oportunități de vânzare", "Finanțe", "Comenzi curente", "Următoarea livrare",
+    render(await CabinetPage());
+    const rail = screen.getByRole("complementary", { name: "Situația companiei" });
+    expect(rail).toHaveTextContent("Necesită atenție");
+    expect(rail).toHaveTextContent("Nicio sarcină");
+    expect(rail).toHaveTextContent("Nu există date actuale");
+    expect(rail).toHaveTextContent("Compania nu are încă nicio comandă.");
+    expect(rail).toHaveTextContent("Nu sunt planificate livrări apropiate.");
+    expect(rail).toHaveTextContent("Suport IT");
+    expect(rail.textContent).not.toMatch(/[\u0400-\u04ff]|�/u);
+    const shortcuts = screen.getByRole("navigation", { name: "Acces rapid" });
+    expect(within(shortcuts).getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Catalog", "Coșurile mele", "Produsele mele", "Devize și oferte",
     ]);
-    expect(overview).toHaveTextContent("Nicio sarcină");
-    expect(overview).toHaveTextContent("Nicio oportunitate");
-    expect(overview.textContent).not.toMatch(/[\u0400-\u04ff]|�/u);
   });
 
-  it("does not invent a payment deadline or expose an unavailable order summary", async () => {
-    const guidance = { ...financeGuidanceData(), nextDueDate: null };
+  it("does not expose restricted destinations, financial guidance or order totals when navigation is unavailable", async () => {
     const data = workspaceData();
-    mocks.getWorkspaceHomeAction.mockResolvedValue({ success: true, data: { ...data, capabilities: { ...data.capabilities, navigation: [] }, financeGuidance: guidance } });
+    mocks.getWorkspaceHomeAction.mockResolvedValue({ success: true, data: {
+      ...data, capabilities: { ...data.capabilities, navigation: [] }, financeGuidance: financeGuidanceData(),
+      orderSummary: { ...data.orderSummary, active: 137 }, salesAnalytics: salesAnalyticsData(),
+    } });
     const { container } = render(await CabinetPage());
-    expect(screen.getByText("Срок не указан")).toBeInTheDocument();
-    const overview = container.querySelector("[data-dashboard-overview]")!;
-    expect(overview.querySelectorAll("[data-dashboard-overview-card]")).toHaveLength(5);
-    expect(overview.querySelector('[data-dashboard-overview-card="orders"]')).toHaveTextContent("Недоступно");
-    expect(overview.querySelectorAll("a")).toHaveLength(0);
-    expect([...overview.querySelectorAll("button")].every((button) => button.disabled)).toBe(true);
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(container.querySelector('[data-dashboard-overview-card="finance"]')).toBeNull();
+    expect(container.querySelector('[data-dashboard-section="fulfilment"]')).toBeNull();
+    expect(container.querySelector("[data-sales-panel]")).toBeNull();
+    expect(container.querySelector("#dashboard-support")).toBeNull();
+    expect(container.querySelectorAll("a")).toHaveLength(0);
+    expect(container).not.toHaveTextContent("137");
   });
 
-  it("renders governed special offers between analytics and fulfilment with the orange badge", async () => {
+  it("renders governed special offers in the workspace before fulfilment with the orange badge", async () => {
     mocks.getWorkspaceHomeAction.mockResolvedValue({ success: true, data: {
       ...workspaceData(),
       specialOfferProducts: [{ product: {
@@ -284,12 +289,12 @@ describe("Partner Workspace operational home", () => {
     expect(offers?.compareDocumentPosition(fulfilment!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("keeps quick actions out of the dashboard body and shows no invented metrics", async () => {
+  it("keeps legacy quick actions out of the dashboard body and shows no invented metrics", async () => {
     const { container } = render(await CabinetPage());
 
     expect(screen.queryByText("Весь каталог")).not.toBeInTheDocument();
     expect(screen.queryByText("Мои заказы")).not.toBeInTheDocument();
-    expect(container.querySelector('[data-dashboard-overview-card="finance"] [data-overview-primary]')).toHaveTextContent("Нет данных");
+    expect(container.querySelector("[data-credit-currency]")).toBeNull();
     expect(screen.queryByText("Моя компания")).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/1C integration|f7df2069|33333333/);
   });
@@ -332,6 +337,7 @@ describe("Partner Workspace operational home", () => {
     });
 
     render(await CabinetPage());
+    await openCalendar();
     expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
     expect(screen.getAllByText(overdue, { selector: "span" })[0]).toBeInTheDocument();
     expect(screen.getAllByText(today, { selector: "span" })).toHaveLength(2);
@@ -369,6 +375,7 @@ describe("Partner Workspace operational home", () => {
       },
     });
     render(await CabinetPage());
+    await openCalendar();
     expect(screen.getByText("В выбранном периоде платежей нет.")).toBeInTheDocument();
     expect(screen.getByRole("separator", { name: /Сегодня/ })).toBeInTheDocument();
   });
@@ -376,7 +383,7 @@ describe("Partner Workspace operational home", () => {
   it.each([
     ["ru", "Финансы", "Закупки", "Открыть финансы", "Открыть заказы", "Динамика закупок"],
     ["ro", "Finanțe", "Achiziții", "Deschide finanțele", "Deschide comenzile", "Dinamica achizițiilor"],
-  ])("renders aligned Finance bars and Sales lines with complete %s copy", async (locale, finance, sales, openFinance, openSales, dynamics) => {
+  ])("renders Finance bars in the rail and Sales lines in the workspace with complete %s copy", async (locale, finance, sales, openFinance, openSales, dynamics) => {
     mocks.getPartnerLocale.mockResolvedValue(locale);
     mocks.getWorkspaceHomeAction.mockResolvedValue({
       success: true,
@@ -388,18 +395,17 @@ describe("Partner Workspace operational home", () => {
     });
 
     const { container } = render(await CabinetPage());
-    const split = container.querySelector("[data-dashboard-finance-sales]");
-    expect(split).toHaveClass("grid", "items-stretch", "gap-4", "xl:grid-cols-2");
-    const financePanel = split?.querySelector("[data-finance-panel]");
-    const salesPanel = split?.querySelector("[data-sales-panel]");
-    expect(financePanel).toHaveAttribute("data-analytics-card");
-    expect(salesPanel).toHaveAttribute("data-analytics-card");
-    expect(financePanel).toHaveClass("flex-1", "p-3");
-    expect(salesPanel).toHaveClass("flex-1", "p-3");
-    expect(within(split as HTMLElement).getByRole("heading", { name: finance })).toBeInTheDocument();
-    expect(within(split as HTMLElement).getByRole("heading", { name: sales })).toBeInTheDocument();
-    const financeAction = within(split as HTMLElement).getByRole("link", { name: new RegExp(openFinance) });
-    const salesAction = within(split as HTMLElement).getByRole("link", { name: new RegExp(openSales) });
+    await openCalendar();
+    const rail = container.querySelector<HTMLElement>("[data-dashboard-rail]")!;
+    const workspace = container.querySelector<HTMLElement>("[data-dashboard-workspace]")!;
+    expect(rail.querySelector("[data-finance-panel]")).toBeInTheDocument();
+    expect(workspace.querySelector("[data-sales-panel]")).toHaveAttribute("data-analytics-card");
+    expect(workspace.querySelector("[data-finance-panel]")).toBeNull();
+    expect(rail.querySelector("[data-sales-panel]")).toBeNull();
+    expect(within(rail).getByRole("heading", { name: finance })).toBeInTheDocument();
+    expect(within(workspace).getByRole("heading", { name: sales })).toBeInTheDocument();
+    const financeAction = within(rail).getByRole("link", { name: new RegExp(openFinance) });
+    const salesAction = within(workspace).getByRole("link", { name: new RegExp(openSales) });
     expect(financeAction).toHaveAttribute("href", "/cabinet/finance");
     expect(salesAction).toHaveAttribute("href", "/cabinet/orders");
     expect(financeAction).toHaveAttribute("data-action-level", "text-link");
@@ -418,22 +424,27 @@ describe("Partner Workspace operational home", () => {
     expect(container.querySelectorAll("[data-sales-month]")).toHaveLength(5);
   });
 
-  it("uses the compact dashboard spacing scale without changing overview-card geometry", async () => {
-    mocks.getWorkspaceHomeAction.mockResolvedValue({ success: true, data: workspaceData() });
-
+  it("keeps continuation separate from recommendations and hides unavailable shortcuts", async () => {
+    const data = workspaceData();
+    mocks.getWorkspaceHomeAction.mockResolvedValue({ success: true, data: {
+      ...data, capabilities: {
+        ...data.capabilities,
+        navigation: data.capabilities.navigation.filter((item) => item.key !== "cart" && item.key !== "orders"),
+      },
+      continuationItems: [
+        { kind: "estimate", id: "draft", title: "Проект", href: "/cabinet/estimates/draft" },
+        { kind: "purchasing_list", id: "list", title: "Список", href: "/cabinet/purchasing-lists/list" },
+      ],
+    } });
     const { container } = render(await CabinetPage());
-    const dashboard = container.querySelector("[data-operational-dashboard]");
-    const headings = container.querySelectorAll("[data-dashboard-section-heading]");
-    const fulfilment = container.querySelector('[data-dashboard-section="fulfilment"]');
-    const overviewCards = container.querySelectorAll("[data-dashboard-overview-card]");
-
-    expect(dashboard).toHaveClass("space-y-4");
-    expect(dashboard).not.toHaveClass("space-y-5");
-    expect(headings.length).toBeGreaterThan(0);
-    headings.forEach((heading) => expect(heading).toHaveClass("min-h-8", "items-baseline", "gap-3"));
-    expect(fulfilment).toHaveClass("gap-4", "xl:grid-cols-2");
-    expect(overviewCards).toHaveLength(5);
-    overviewCards.forEach((card) => expect(card).toHaveClass("min-h-44", "gap-2", "p-3"));
+    const workspace = container.querySelector<HTMLElement>("[data-dashboard-workspace]")!;
+    const nav = within(workspace).getByRole("navigation");
+    expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual(["Каталог", "Сметы и КП"]);
+    expect(within(workspace).getByRole("heading", { name: "Продолжить работу" })).toBeInTheDocument();
+    expect(within(workspace).getByRole("link", { name: /Проект/ })).toHaveAttribute("href", "/cabinet/estimates/draft");
+    expect(workspace.querySelector('[data-dashboard-section="purchase-opportunities"]')).toBeNull();
+    expect(workspace).not.toHaveTextContent("Список");
+    expect(container.querySelector('[data-dashboard-section="fulfilment"]')).toBeNull();
   });
 
   it("switches the Finance graph through 30 / 60 / 90 / 180 day projections", async () => {
@@ -451,10 +462,15 @@ describe("Partner Workspace operational home", () => {
     } });
     const user = userEvent.setup();
     const { container } = render(await CabinetPage());
+    await openCalendar();
     expect(container.querySelector('[data-finance-period-panel="30"]')).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "60 дн." }));
-    expect(container.querySelector('[data-finance-period-panel="60"]')).toBeInTheDocument();
-    expect(screen.getByText(/10 июл. 2026 г./)).toBeInTheDocument();
+    for (const days of [60, 90, 180, 30]) {
+      const button = screen.getByRole("button", { name: `${days} дн.` });
+      await user.click(button);
+      expect(button).toHaveAttribute("aria-pressed", "true");
+      expect(container.querySelector(`[data-finance-period-panel="${days}"]`)).toBeInTheDocument();
+      if (days === 60) expect(screen.getByText(/10 июл. 2026 г./)).toBeInTheDocument();
+    }
   });
 
   it.each([
@@ -498,12 +514,12 @@ describe("Partner Workspace operational home", () => {
     });
 
     render(await CabinetPage());
-    expect(screen.getByText("NSUU-1")).toBeInTheDocument();
+    expect(screen.getByText("Отгрузка заказа NSUU-1 просрочена")).toBeInTheDocument();
     expect(screen.queryByText("Откройте заказ и уточните дату.")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Скрыть сообщение" })).not.toBeInTheDocument();
   });
 
-  it("uses one current sales opportunity and shared compact card geometry", async () => {
+  it("uses one current sales opportunity without exposing private proposal details", async () => {
     mocks.getWorkspaceHomeAction.mockResolvedValue({ success: true, data: {
       ...workspaceData(),
       attentionItems: [{
@@ -519,9 +535,9 @@ describe("Partner Workspace operational home", () => {
     } });
 
     const { container } = render(await CabinetPage());
-    const cards = [...container.querySelectorAll("[data-dashboard-overview-card]")];
-    expect(cards).toHaveLength(5);
-    expect(cards.every((card) => card.className === cards[0].className)).toBe(true);
+    const cards = [...container.querySelectorAll("[data-dashboard-overview] [data-dashboard-overview-card]")];
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toHaveTextContent("NS-1");
     expect(cards[1]).toHaveTextContent("Предложение ещё не открыто");
     expect(cards[1].querySelector("[data-overview-secondary]")).toHaveTextContent("KP-1");
     expect(cards[1].querySelector("a")).toHaveAttribute("href", "/cabinet/estimates/estimate-1");
@@ -556,7 +572,7 @@ describe("Partner Workspace operational home", () => {
     });
 
     render(await CabinetPage());
-    const attention = screen.getByRole("heading", { name: "Necesită atenție" }).closest("section");
+    const attention = screen.getByRole("heading", { name: /Necesită atenție/ }).closest("section");
     expect(screen.getByText("Ultima aprovizionare a depozitului")).toBeInTheDocument();
     expect(screen.getByText("Vezi ultima aprovizionare")).toBeInTheDocument();
     expect(attention?.textContent).not.toMatch(/[\u0400-\u04ff]|�/u);
@@ -605,6 +621,8 @@ function workspaceData() {
     company: { name: "Partner Company", role: "Partner Owner", priceType: "GOLD" },
     capabilities: {
       navigation: [
+        { key: "cart", label: "Корзина", href: "/cabinet/cart", icon: "cart", availability: "available" },
+        { key: "support", label: "IT-поддержка", href: "/cabinet/support", icon: "support", availability: "available" },
         { key: "catalog", label: "Каталог", href: "/cabinet/catalog", icon: "catalog", availability: "available" },
         { key: "orders", label: "Заказы", href: "/cabinet/orders", icon: "orders", availability: "available" },
         { key: "finance", label: "Финансы", href: "/cabinet/finance", icon: "finance", availability: "available" },
@@ -644,12 +662,46 @@ function workspaceData() {
     opportunities: [],
     campaigns: [],
     recentDocuments: [],
+    financeControl: {
+      state: "never_synchronized",
+      synchronizedAt: null,
+      stale: true,
+      incomplete: true,
+      creditConfirmed: false,
+      currencies: [],
+    } satisfies FinanceControl,
     financeSummary: null,
     salesAnalytics: null,
     companySummary: null,
     commercialConfigurationMissing: false,
     purchasingDynamics: null,
     commercialFreshness: [],
+  };
+}
+
+async function openCalendar() {
+  const summary = document.querySelector<HTMLElement>("[data-finance-panel] details > summary")!;
+  const details = summary.closest("details")!;
+  expect(details.open).toBe(false);
+  await userEvent.setup().click(summary);
+  expect(details.open).toBe(true);
+}
+
+function confirmedFinance(): FinanceControl {
+  const row = {
+    advance: 0, nextPaymentAmount: null, nextPaymentDueDate: null,
+    limit: null, used: null, available: null, utilizationPercent: null, overLimit: false, contractCount: 0,
+  };
+  return {
+    state: "synchronized_nonzero",
+    synchronizedAt: "2026-09-08T10:00:00Z",
+    stale: false,
+    incomplete: false,
+    creditConfirmed: true,
+    currencies: [
+      { ...row, currency: "MDL", debt: 500, overdue: 100 },
+      { ...row, currency: "EUR", debt: 300, overdue: 200 },
+    ],
   };
 }
 

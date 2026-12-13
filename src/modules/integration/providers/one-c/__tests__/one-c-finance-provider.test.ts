@@ -50,7 +50,7 @@ describe("OneCFinanceProvider", () => {
     expect(balanceUrl).toContain("Dimensions='Договор'");
     expect(balanceUrl).not.toContain("Period=");
     const contractUrl = decodeURIComponent(String(fetchMock.mock.calls[1][0]));
-    expect(contractUrl).toContain(`$filter=Ref_Key eq guid'${contract}'`);
+    expect(contractUrl).toContain(`$filter=Owner eq cast(guid'${counterparty}', 'Catalog_Контрагенты')`);
     expect(contractUrl).not.toContain("$skip");
     expect(decodeURIComponent(String(fetchMock.mock.calls[2][0]))).toContain(`$filter=Ref_Key eq guid'${currency}'`);
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -96,18 +96,161 @@ describe("OneCFinanceProvider", () => {
     expect(sleep).not.toHaveBeenCalled();
   });
 
-  it("excludes deleted contracts instead of publishing stale contract identity", async () => {
-    vi.stubGlobal("fetch", vi.fn()
-      .mockResolvedValueOnce(json({ value: [{ Договор_Key: contract, СуммаBalance: -12000 }] }))
-      .mockResolvedValueOnce(json({ value: [{ Ref_Key: contract, Owner: counterparty, Owner_Type: "StandardODATA.Catalog_Контрагенты", Организация_Key: organization, ВидДоговора: "СПокупателем", ВалютаРасчетов_Key: currency, DeletionMark: true, Недействителен: false }] }))
-      .mockResolvedValueOnce(json({ value: [{ Ref_Key: currency, Code: "498", Description: "MDL", DeletionMark: false }] })));
-    const result = await new OneCFinanceProvider(config()).fetchContractBalances({
-      counterpartyReference: ref(counterparty, "counterparty"),
-      organizationReference: ref(organization, "organization"),
-      synchronizedAt: "2026-07-19T16:00:00.000Z",
-    });
+  it("retains confirmed obligations on inactive and deleted contracts but excludes them from active credit", async () => {
+    const retired = crypto.randomUUID();
+    const fetchMock = mockCompany([
+      { Договор_Key: contract, СуммаBalance: -12000 },
+      { Договор_Key: retired, СуммаBalance: 910 },
+    ], [
+      { ...contractRow(contract), DeletionMark: true },
+      { ...contractRow(retired), Недействителен: true },
+      { ...contractRow(crypto.randomUUID()), DeletionMark: true },
+      { ...contractRow(crypto.randomUUID()), Недействителен: true },
+    ]);
+    const result = await fetchCompany();
+    expect(result.items.map((row) => row.signedBalance)).toEqual([-12000, 910]);
+    expect(result.creditSnapshot.contracts).toMatchObject([
+      { status: "deleted", scope: "none", limit: null },
+      { status: "inactive", scope: "none", limit: null },
+    ]);
+    expect(result.diagnostics).toMatchObject({ deletedContractCount: 1, inactiveContractCount: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("includes debt-free and additional buyer contracts with settlement currency, never inferred credit", async () => {
+    const other = crypto.randomUUID();
+    const usd = crypto.randomUUID();
+    mockCompany([{ Договор_Key: contract, СуммаBalance: 0 }], [
+      contractRow(contract),
+      { ...contractRow(other), ВалютаРасчетов_Key: usd },
+      { ...contractRow(crypto.randomUUID()), Организация_Key: crypto.randomUUID() },
+      { ...contractRow(crypto.randomUUID()), ВидДоговора: "СПоставщиком" },
+    ], [mdl(), { Ref_Key: usd, Code: "999", DeletionMark: false }]);
+    const result = await fetchCompany();
     expect(result.items).toEqual([]);
-    expect(result.diagnostics?.deletedContractCount).toBe(1);
+    expect(result.creditSnapshot).toMatchObject({
+      source: "Catalog_ДоговорыКонтрагентов", complete: true,
+      contracts: [
+        { contractRef: contract, currency: "MDL", signedBalance: 0, status: "active", scope: "unknown", limit: null },
+        { contractRef: other, currency: "USD", signedBalance: 0, scope: "unknown", used: null, available: null },
+      ],
+    });
+    expect(result.diagnostics).toMatchObject({ wrongOrganizationCount: 1, wrongContractTypeCount: 1 });
+  });
+
+  it("reads verified amount controls independently of names, days and balances without duplicate credit", async () => {
+    const buyer = controlledContract();
+    const other = controlledContract();
+    const fetchMock = mockCompany([{ Договор_Key: buyer.Ref_Key, СуммаBalance: 10 }], [
+      buyer, buyer, { ...other, Description: "CASH", Parent_Key: buyer.Ref_Key },
+      { ...controlledContract(), PS_КонтролироватьСуммуЗадолженности: false },
+    ]);
+    const result = await fetchCompany();
+    expect(result.creditSnapshot.complete).toBe(true);
+    expect(result.creditSnapshot.contracts).toMatchObject([
+      { contractRef: buyer.Ref_Key, signedBalance: 10, scope: "independent", limitCurrency: "MDL", limit: 250, used: 10, available: 240 },
+      { contractRef: other.Ref_Key, signedBalance: 0, scope: "independent", limit: 250 },
+      { scope: "none", limit: null },
+    ]);
+    const fields = new URL(String(fetchMock.mock.calls[1][0])).searchParams.get("$select")?.split(",");
+    expect(fields).toContain("PS_КонтролироватьСуммуЗадолженности");
+    expect(fields).toContain("PS_ДопустимаяСуммаЗадолженности");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    mockCompany([], [buyer, { ...buyer, PS_ДопустимаяСуммаЗадолженности: 300 }]);
+    await expect(fetchCompany()).rejects.toThrow(/Conflicting 1C contracts/);
+  });
+
+  it("uses Chisinau calendar dates, retains expired debt and excludes future contracts", async () => {
+    const expired = controlledContract();
+    mockCompany([{ Договор_Key: expired.Ref_Key, СуммаBalance: 15 }], [
+      { ...expired, СрокДействия: "2026-07-19T23:59:59" },
+      { ...controlledContract(), СрокДействия: "2026-07-20T00:00:00" },
+      { ...controlledContract(), ДатаДоговора: "2026-07-21T00:00:00" },
+    ]);
+    const result = await fetchCompany("2026-07-19T21:30:00.000Z");
+    expect(result.items).toMatchObject([{ signedBalance: 15 }]);
+    expect(result.creditSnapshot.contracts).toMatchObject([
+      { status: "inactive", scope: "none", limit: null },
+      { status: "active", scope: "independent", limit: 250 },
+    ]);
+  });
+
+  it("protects settlement units and never reallocates credit between contracts", async () => {
+    const usd = crypto.randomUUID();
+    const eur = crypto.randomUUID();
+    const rows = [
+      { ...controlledContract(), ВалютаРасчетов_Key: usd },
+      { ...controlledContract(), ВалютаРасчетов_Key: eur },
+      controlledContract(), controlledContract(),
+      { ...controlledContract(), PS_ДопустимаяСуммаЗадолженности: 0.3 },
+    ];
+    const amounts = [10, -20, 350, -40, 0.1];
+    mockCompany(rows.map((row, i) => ({ Договор_Key: row.Ref_Key, СуммаBalance: amounts[i] })), rows, [
+      mdl(), { Ref_Key: usd, Code: "999", DeletionMark: false }, { Ref_Key: eur, Code: "EUR", DeletionMark: false },
+    ]);
+    const result = await fetchCompany();
+    expect(result.creditSnapshot.complete).toBe(true);
+    expect(result.creditSnapshot.contracts).toMatchObject([
+      { currency: "USD", limitCurrency: "MDL", limit: 250, used: null, available: null },
+      { currency: "EUR", limitCurrency: "MDL", limit: 250, used: 0, available: 250 },
+      { currency: "MDL", used: 350, available: 0 },
+      { currency: "MDL", used: 0, available: 250 },
+      { currency: "MDL", used: 0.1, available: 0.2 },
+    ]);
+    expect(result.items.map((row) => row.signedBalance)).toEqual(amounts);
+  });
+
+  it("marks ambiguous scopes unknown and reports missing settlement coverage without inventing limits", async () => {
+    mockCompany([], [
+      { ...controlledContract(), PS_ДопустимаяСуммаЗадолженности: null },
+      { ...controlledContract(), PS_ДопустимаяСуммаЗадолженности: -1 },
+      { ...controlledContract(), ВалютаРасчетов_Key: null },
+    ]);
+    const result = await fetchCompany();
+    expect(result.creditSnapshot.complete).toBe(false);
+    expect(result.creditSnapshot.contracts).toHaveLength(2);
+    expect(result.creditSnapshot.contracts.every((row) => row.scope === "unknown" && row.limit === null)).toBe(true);
+  });
+
+  it("pages only the requested owner and resolves currencies once for over 100 contracts", async () => {
+    const rows = Array.from({ length: 100 }, () => contractRow(crypto.randomUUID()));
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ value: [] }))
+      .mockResolvedValueOnce(json({ value: rows }))
+      .mockResolvedValueOnce(json({ value: [contractRow(contract)] }))
+      .mockResolvedValueOnce(json({ value: [mdl()] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await fetchCompany();
+    expect(result.creditSnapshot.contracts).toHaveLength(101);
+    expect(result.diagnostics?.oneCCallCount).toBe(4);
+    const next = new URL(String(fetchMock.mock.calls[2][0]));
+    expect(next.searchParams.get("$filter")).toBe(`Owner eq cast(guid'${counterparty}', 'Catalog_Контрагенты')`);
+    expect(next.searchParams.get("$skip")).toBe("100");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not publish an empty credit line when both the register and the company catalog are empty", async () => {
+    const fetchMock = mockCompany([], []);
+    const result = await fetchCompany();
+    expect(result.creditSnapshot).toMatchObject({ contracts: [], complete: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("fails closed on cross-company responses, conflicting balances and invalid currency", async () => {
+    mockCompany([], [{ ...contractRow(contract), Owner: crypto.randomUUID() }]);
+    await expect(fetchCompany()).rejects.toThrow(/ownership/);
+    mockCompany([{ Договор_Key: contract, СуммаBalance: null }], []);
+    await expect(fetchCompany()).rejects.toThrow(/balance/);
+    mockCompany([{ Договор_Key: contract, СуммаBalance: 10 }, { Договор_Key: contract, СуммаBalance: -10 }], []);
+    await expect(fetchCompany()).rejects.toThrow(/Conflicting/);
+    mockCompany([{ Договор_Key: contract, СуммаBalance: 10 }], [contractRow(contract)], []);
+    await expect(fetchCompany()).rejects.toThrow(/currency/);
+  });
+
+  it("checks missing nonzero contracts by exact reference before allowing publication", async () => {
+    const fetchMock = mockCompany([{ Договор_Key: contract, СуммаBalance: 10 }], [], []);
+    await expect(fetchCompany()).rejects.toThrow(/Unresolved 1C contract balance/);
+    expect(new URL(String(fetchMock.mock.calls[2][0])).searchParams.get("$filter")).toEqual(`Ref_Key eq guid'${contract}'`);
   });
 
   it("batch-resolves repeated contract and currency references without N+1 calls", async () => {
@@ -191,6 +334,34 @@ describe("OneCFinanceProvider", () => {
     expect(result.items[0]).toMatchObject({ paidAmount: 100, remainingAmount: null });
   });
 });
+
+function fetchCompany(synchronizedAt = "2026-07-19T16:00:00.000Z") {
+  return new OneCFinanceProvider(config()).fetchContractBalances({
+    counterpartyReference: ref(counterparty, "counterparty"),
+    organizationReference: ref(organization, "organization"),
+    synchronizedAt,
+  });
+}
+
+function controlledContract() {
+  return {
+    ...contractRow(crypto.randomUUID()),
+    ДатаДоговора: "2026-01-01T00:00:00", СрокДействия: "0001-01-01T00:00:00",
+    Parent_Key: "00000000-0000-0000-0000-000000000000",
+    PS_КонтролироватьСуммуЗадолженности: true, PS_ДопустимаяСуммаЗадолженности: 250,
+  };
+}
+
+function mdl() { return { Ref_Key: currency, Code: "498", DeletionMark: false }; }
+
+function mockCompany(balances: unknown[], contracts: unknown[], currencies = [mdl()]) {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(json({ value: balances }))
+    .mockResolvedValueOnce(json({ value: contracts }))
+    .mockResolvedValueOnce(json({ value: currencies }));
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
 
 function json(value: unknown) {
   return new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });

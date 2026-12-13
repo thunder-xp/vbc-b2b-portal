@@ -32,6 +32,8 @@ import type { PartnerMomentumSummary } from "../../partner-momentum/types";
 import type { PartnerSupportRepository, SupportDashboardItem } from "../../partner-support";
 import type { PartnerEstimateSalesOpportunity, PartnerSalesWorkspaceService } from "../../partner-sales-workspace";
 import type { FinanceRepository } from "../../finance/repositories";
+import type { FinanceControl } from "../../finance/types";
+import { buildFinanceControl } from "../../finance/services/finance-control.service";
 import type { WarehouseArrivalRepository } from "../../warehouse-arrivals/repositories";
 import { financeBusinessDate } from "../../finance/services/finance.service";
 import { type EffectiveRollingPeriod } from "../../commerce-period";
@@ -63,7 +65,7 @@ export type WorkspaceOrderDto = {
   id: string;
   number: string;
   date: string;
-  statusLabel: string;
+  statusCode: ReturnType<typeof orderStatus>;
   plannedDate: string | null;
   positionCount: number;
   formattedTotal: string | null;
@@ -75,7 +77,7 @@ export type WorkspaceShipmentDto = {
   id: string;
   orderNumber: string;
   plannedDate: string;
-  statusLabel: string;
+  statusCode: ReturnType<typeof orderStatus>;
   positionCount: number;
   totalUnits: number;
   pendingDateChange: boolean;
@@ -176,6 +178,7 @@ export type WorkspaceHomeDto = {
   specialOfferProducts: WorkspaceProductDto[];
   opportunities: CommercialOpportunity[];
   recentDocuments: PartnerDocumentListItem[];
+  financeControl: FinanceControl | null;
   financeSummary: null | {
     totals: Array<{
       currency: string;
@@ -331,9 +334,13 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
         canManageOrders: context.capabilities.productCard.canAddToOrder,
       }, 6) ?? Promise.resolve([])),
       timedDashboardRead("finance_guidance", () => canViewFinance && this.financeRepository
-        ? this.financeRepository.getOverviewData(companyId)
+        ? this.financeRepository.getOverviewData(companyId).catch(() => {
+          console.warn({ event: "dashboard_finance_unavailable" });
+          return null;
+        })
         : Promise.resolve(null)),
     ]);
+    const financeControl = canViewFinance ? buildFinanceControl(financeData) : null;
     const reorderCandidates = sessionOrder(
       selections?.previousProducts ?? dashboard.reorderProducts,
       loginGeneration,
@@ -470,9 +477,9 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
         ...dashboard.orderSummary,
         recent: dashboard.orderSummary.recent.map((order) => ({
           id: order.id,
-          number: order.number || "Заказ обрабатывается",
+          number: order.number,
           date: order.date,
-          statusLabel: orderStatus(order.posted, order.stateCode),
+          statusCode: orderStatus(order.posted, order.stateCode),
           plannedDate: order.plannedDate,
           positionCount: order.positionCount,
           formattedTotal: formatMoney(order.total, order.currency),
@@ -486,7 +493,7 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
           id: shipment.id,
           orderNumber: shipment.orderNumber,
           plannedDate: shipment.plannedDate,
-          statusLabel: orderStatus(shipment.posted, shipment.stateCode),
+          statusCode: orderStatus(shipment.posted, shipment.stateCode),
           positionCount: shipment.positionCount,
           totalUnits: shipment.totalUnits,
           pendingDateChange: shipment.pendingDateChange,
@@ -504,8 +511,11 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       specialOfferProducts,
       opportunities,
       recentDocuments: [],
-      financeSummary: dashboard.financeSummary,
-      financeGuidance: financeData ? buildFinanceGuidance(financeData.obligations, financeData.syncState?.lastSuccessAt ?? null) : null,
+      financeControl,
+      financeSummary: financeControl && financeData && financeControl.state !== "mapping_missing" ? dashboard.financeSummary : null,
+      financeGuidance: financeControl && financeData && financeControl.state !== "mapping_missing"
+        ? buildFinanceGuidance(financeData.obligations, financeControl.stale || financeData.unavailableCount > 0 ? null : financeControl.synchronizedAt)
+        : null,
       salesAnalytics: canViewSales ? buildSalesAnalytics(dashboard.salesAnalytics) : null,
       companySummary: dashboard.companySummary,
       commercialConfigurationMissing: context.accessState === "missing_price_type",
@@ -1130,19 +1140,16 @@ function isCurrentlySellable(
   return hasPermittedPrice && hasSupply;
 }
 
-function orderStatus(posted: boolean, stateCode: string | null): string {
-  if (!posted) return "Заказ обрабатывается";
+function orderStatus(posted: boolean, stateCode: string | null) {
+  if (!posted) return "processing" as const;
   switch (stateCode) {
     case "completed":
-      return "Завершён";
     case "preorder":
-      return "Предзаказ";
     case "test":
-      return "Тест";
     case "open":
-      return "Открыт";
+      return stateCode;
     default:
-      return "Статус уточняется";
+      return "unknown" as const;
   }
 }
 

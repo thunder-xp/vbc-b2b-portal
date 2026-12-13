@@ -31,7 +31,8 @@ describe("partner platform visual unification contract", () => {
 
     expect(layout).toContain("lg:pl-72");
     expect(layout).toContain("group-data-[sidebar-collapsed=true]/partner-shell:pl-20");
-    expect(layout).toContain('className="px-4 py-4 lg:px-8" data-partner-content');
+    expect(layout).toMatch(/<main className=.*px-4 py-4 lg:px-8.*data-partner-content>/);
+    expect(header.match(/<CatalogSearch\b/g)).toHaveLength(1);
     expect(header).toContain("px-4 py-2 lg:px-8");
     expect(header).toContain("lg:max-w-xl");
     expect(header).not.toContain("lg:justify-end");
@@ -47,11 +48,20 @@ describe("partner platform visual unification contract", () => {
     expect(orders).toContain("lg:flex-row lg:items-center");
   });
 
-  it("uses deterministic dashboard, opportunity, and catalog working geometry", () => {
+  it("keeps the dashboard workspace and its information rail responsive", () => {
     const dashboard = read("src/modules/partner-cabinet/components/OperationalDashboard.tsx");
-    expect(dashboard).toContain("data-dashboard-priority-work");
-    expect(dashboard).toContain("grid items-stretch");
+    const layout = read("src/modules/partner-cabinet/components/OperationalDashboard.module.css");
+    expect(dashboard).toContain('data-dashboard-section="priority-work"');
+    expect(dashboard).toContain("data-dashboard-workspace");
+    expect(dashboard).toContain("data-dashboard-rail");
+    expect(layout).toContain("grid-template-columns: minmax(0, 1fr) clamp(");
+    expect(layout).toContain(".workspace, .rail { display: contents; }");
+    expect(layout).toContain('[data-opportunity-zone="commercial"]');
+    expect(layout).toContain("grid-column: 1 / -1;");
     expect(dashboard).not.toContain("dismissDashboardAttentionAction");
+  });
+
+  it("uses deterministic opportunity and catalog working geometry", () => {
     const opportunities = read("app/(partner)/cabinet/opportunities/page.tsx");
     expect(opportunities).toContain('data-opportunity-lane="compact"');
     expect(opportunities.indexOf('data-opportunity-lane="compact"')).toBeLessThan(opportunities.indexOf('data-opportunity-lane="wide"'));

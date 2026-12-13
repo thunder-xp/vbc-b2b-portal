@@ -1,5 +1,7 @@
 import "server-only";
 
+import { z } from "zod";
+
 import { createAdminClient } from "@/src/lib/supabase/admin";
 import { createClient } from "@/src/lib/supabase/server";
 
@@ -29,7 +31,26 @@ type Row = {
   synchronized_at: string;
 };
 
+const creditSnapshot = z.object({
+  source: z.string().trim().min(1),
+  synchronizedAt: z.string(),
+  complete: z.boolean(),
+  contracts: z.array(z.object({
+    contractRef: z.string().trim().min(1),
+    currency: z.string().regex(/^[A-Z0-9]{3,16}$/),
+    signedBalance: z.number().finite(),
+    status: z.enum(["active", "inactive", "deleted"]),
+    scope: z.enum(["independent", "shared", "none", "unknown"]),
+    poolRef: z.string().trim().min(1).nullable(),
+    limitCurrency: z.string().regex(/^[A-Z0-9]{3,16}$/).optional(),
+    limit: z.number().finite().nonnegative().nullable(),
+    used: z.number().finite().nonnegative().nullable(),
+    available: z.number().finite().nullable(),
+  })),
+});
+
 type SyncStateRow = {
+  credit_snapshot?: unknown;
   company_id: string;
   status: FinanceSyncState["status"];
   last_attempt_at: string | null;
@@ -78,12 +99,15 @@ export class SupabaseFinanceRepository implements FinanceRepository {
   async getOverviewData(companyId: string): Promise<{ balances: PartnerContractBalance[]; obligations: PartnerPaymentObligation[]; unavailableCount: number; syncState: FinanceSyncState | null }> {
     const { data, error } = await (await createClient()).rpc("get_partner_finance_overview", { p_company_id: companyId });
     if (error || !isRecord(data) || !Array.isArray(data.balances)) throw new FinanceRepositoryError();
-    return {
-      balances: (data.balances as Row[]).map(mapRow),
-      obligations: Array.isArray(data.obligations) ? (data.obligations as ObligationRow[]).map(mapObligationRow) : [],
-      unavailableCount: Number(data.unavailable_count ?? 0),
-      syncState: isSyncStateRow(data.sync_state) ? mapSyncState(data.sync_state) : null,
-    };
+    const balances = (data.balances as Row[]).map(mapRow);
+    const obligations = Array.isArray(data.obligations) ? (data.obligations as ObligationRow[]).map(mapObligationRow) : [];
+    const syncState = isSyncStateRow(data.sync_state) ? mapSyncState(data.sync_state) : null;
+    if ((syncState && syncState.companyId !== companyId)
+        || balances.some((row) => row.companyId !== companyId)
+        || obligations.some((row) => row.companyId !== companyId)) {
+      throw new FinanceRepositoryError();
+    }
+    return { balances, obligations, unavailableCount: Number(data.unavailable_count ?? 0), syncState };
   }
 
   async listActiveContractBalances(companyId: string): Promise<PartnerContractBalance[]> {
@@ -184,7 +208,8 @@ export class SupabaseFinanceRepository implements FinanceRepository {
   }
 
   async publishFinanceSnapshot(input: PublishFinanceSnapshotInput): Promise<{ balances: number; obligations: number; exclusions: number }> {
-    const { data, error } = await createAdminClient().rpc("publish_partner_finance_snapshot_v3", {
+    const { data, error } = await createAdminClient().rpc("publish_partner_finance_snapshot_v4", {
+      p_credit_snapshot: input.creditSnapshot,
       p_company_id: input.companyId,
       p_counterparty_ref: input.counterpartyRef,
       p_synchronized_at: input.synchronizedAt,
@@ -341,7 +366,9 @@ function mapRow(row: Row): PartnerContractBalance {
 }
 
 function mapSyncState(row: SyncStateRow): FinanceSyncState {
+  const parsed = creditSnapshot.safeParse(row.credit_snapshot);
   return {
+    creditSnapshot: parsed.success ? parsed.data : null,
     companyId: row.company_id, status: row.status, lastAttemptAt: row.last_attempt_at,
     lastSuccessAt: row.last_success_at, lastErrorCode: row.last_error_code,
     receivedCount: row.received_count, publishedCount: row.published_count,
