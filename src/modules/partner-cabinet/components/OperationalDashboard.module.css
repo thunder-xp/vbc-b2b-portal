@@ -63,7 +63,8 @@
 }
 
 .opportunities [data-opportunity-zone="commercial"] > :first-child {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex-direction: row;
+  align-items: center;
 }
 
 .rail progress {
@@ -90,7 +91,6 @@
   .workspace, .rail { display: contents; }
   .workspace { container-type: normal; }
   .dashboard { container-type: inline-size; gap: 1rem; }
-  .workspace > header { order: -5; }
   .shortcuts { order: -4; }
   .dashboard [data-dashboard-section="priority-work"] { order: -3; }
   .dashboard [data-dashboard-overview][data-has-attention="true"] { order: -2; }
@@ -163,7 +163,6 @@
 .rail [data-dashboard-section="finance"] :is(dt,dd) { font-size: 13px; }
 .rail [data-dashboard-section="finance"] dd { font-weight: 600; }
 @media (min-width: 1024px) {
-  .rail { margin-top: 56px; }
   .workspace [data-dashboard-section="priority-work"] a { min-height: 56px; }
 }
 @media (max-width: 640px) {

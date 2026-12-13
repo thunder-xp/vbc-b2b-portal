@@ -16,7 +16,6 @@ import { listCatalogProductsAction } from "@/src/modules/catalog/actions/list-pr
 import { CatalogBreadcrumb } from "@/src/modules/catalog/components/CatalogBreadcrumb";
 import { RESTRICTED_PRODUCT_CARD_CAPABILITIES } from "@/src/modules/catalog/components/product-card.model";
 import { CatalogSearch } from "@/src/modules/catalog/components/CatalogSearch";
-import { CartDestination } from "@/src/modules/orders/components/CartWorkspaceControls";
 import { CatalogSortControl } from "@/src/modules/catalog/components/CatalogSortControl";
 import { CatalogToolbarFrame } from "@/src/modules/catalog/components/CatalogPresentationPrimitives";
 import { CategoryMegaMenu } from "@/src/modules/catalog/components/CategoryMegaMenu";
@@ -109,7 +108,6 @@ async function renderCatalogPage({ searchParams }: CatalogPageProps) {
       {routeState.mode === "discovery" ? <CatalogSortControl hiddenFields={sortHiddenFields} locale={locale} sort={routeState.sort} /> : null}
       <CatalogModeLink curated={routeState.mode === "curated"} labels={{ allCatalog: copy.allCatalog, showcase: copy.showcase }} />
     </CatalogToolbarFrame>
-    <CartDestination />
     {routeState.mode === "discovery" ? <CatalogBreadcrumb context={categoryContext} categories={categoriesResult.data} locale={locale} selectedId={routeState.categoryId} /> : null}
     <Suspense fallback={<CatalogResultsFallback ariaLabel={copy.loading} curated={routeState.mode === "curated"} />}>
       {routeState.mode === "curated"

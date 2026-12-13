@@ -4,7 +4,7 @@ import type { PresentationSession } from "./session";
 import type { CustomerMode } from "./modes";
 import { customerPrice } from "./price";
 
-export type CustomerAccess = Pick<PresentationSession, "locale" | "prices" | "stock"> & { mode: CustomerMode };
+export type CustomerAccess = Pick<PresentationSession, "locale" | "prices" | "stock"> & { mode: CustomerMode; retailMdlPerUsd?: number | null };
 type Card = Pick<CatalogProductCardDto, "id" | "name" | "sku" | "imageUrl" | "slug"> &
   Partial<Pick<CatalogProductCardDto, "brand" | "category" | "shortDescription" | "keyCharacteristics">>;
 
@@ -25,7 +25,7 @@ export function customerProduct(
     category: category ? { id: category.id, name: category.name } : null,
     description: product.shortDescription ?? null,
     specs: (product.keyCharacteristics ?? []).map(({ label, value }) => ({ label, value })),
-    price: access.prices ? customerPrice(commercial, access.mode, access.locale) : null,
+    price: access.prices ? customerPrice(commercial, access.mode, access.locale, access.retailMdlPerUsd) : null,
     status: access.stock ? (commercial?.stock?.status ?? null) : null,
   };
 }

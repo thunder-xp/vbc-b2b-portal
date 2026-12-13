@@ -25,6 +25,7 @@ import type {
   PartnerWorkspaceContextService,
 } from "./workspace-context.service";
 import type { CommercialOpportunity, CommercialOpportunityRepository } from "../../commercial-opportunities";
+import { projectOpportunityPrices } from "../../commercial-opportunities/services/opportunity-prices";
 import { enrichOpportunityProductReferences, opportunityProductReferenceIds, withRelevantOffers } from "../../commercial-opportunities/services";
 import type { CommercialCampaignRepository } from "../../commercial-campaigns/repositories/commercial-campaign.repository";
 import type { DocumentRepository } from "../../documents/repositories";
@@ -344,8 +345,8 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
     const [commercialViews, references] = await timedDashboardRead(
       "reference_enrichment",
       () => Promise.all([
-        candidates.length
-          ? this.pricingInventoryService.getProductCommercialViews(userId, candidates.map((candidate) => candidate.id))
+        referenceProductIds.length
+          ? this.pricingInventoryService.getProductCommercialViews(userId, referenceProductIds)
           : Promise.resolve([]),
         referenceProductIds.length && this.productReferenceService
           ? this.productReferenceService.getProductReferencesByIds(userId, referenceProductIds)
@@ -356,7 +357,10 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       commercialViews.map((view) => [view.productId, view]),
     );
     const referenceByProduct = new Map(references.map((reference) => [reference.productId, reference]));
-    const opportunities = enrichOpportunityProductReferences(opportunityCandidates, references);
+    const opportunities = await projectOpportunityPrices(
+      enrichOpportunityProductReferences(opportunityCandidates, references),
+      commercialViews, this.pricingInventoryService, userId,
+    );
     console.info({
       event: "dashboard_opportunity_image_enrichment_completed",
       productReferences: opportunityProductIds.length,

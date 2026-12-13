@@ -46,10 +46,19 @@ describe("automated HOT price-value margin contract", () => {
     expect(migration).not.toContain("'ddpPrice'");
   });
 
-  it("uses hidden 365 plus independent 30/60/90 selectors everywhere", () => {
-    expect(dashboard).toContain('hot: "hotPeriod"');
-    expect(dashboard).toContain('periodKey="hot"');
-    expect(partnerCatalog).toContain('curatedPeriodHref(periods, "hot", target)');
+  it("keeps dashboard discovery on 365 and includes HOT in the ranked pool", () => {
+    const workspace = read("src/modules/partner-cabinet/services/workspace-home.service.ts");
+    expect(dashboard).toContain('<DashboardRow row="discovery"');
+    expect(workspace).toContain("hot: 365");
+    expect(workspace).toContain('hot: pool("HOT")');
+    expect(workspace).toContain("hot: hotCandidates");
+  });
+
+  it("keeps the independent 30/60/90 HOT selector in both showcases", () => {
+    expect(partnerCatalog).toContain('query.set("hotPeriod", String(hot))');
+    expect(partnerCatalog).toContain("RollingPeriodSelector");
+    expect(partnerCatalog).toContain('label === "HOT" ? "hot"');
+    expect(partnerCatalog).toContain("curatedPeriodHref(periods, key, target)");
     expect(publicCatalog).toContain('showcasePeriodHref(locale, periods, mode, target)');
     expect(publicCatalog).toContain('query.set("hotPeriod", String(hot))');
   });

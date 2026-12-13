@@ -224,14 +224,14 @@ describe("OpportunityCard", () => {
   it("renders confirmed arrival without relying on color", () => {
     const { container } = render(<OpportunityCard opportunity={{ ...base, type: "relevant_product_arrival_confirmed", reasonCode: "confirmed_arrival", reasonMetadata: { expectedDate: "2026-08-17", expectedQuantity: 140 }, secondaryReasons: ["repeat_purchase", "relevant_merchandising"], product: { ...base.product!, availableQuantity: 0, expectedArrivalDate: "2026-08-17", expectedArrivalQuantity: 140 } }} />);
     expect(screen.getByRole("button", { name: "В корзину" })).toBeEnabled();
-    expect(screen.getByText(/Поступление 140 шт/)).toBeInTheDocument();
-    expect(screen.getByText("Поступление")).toBeInTheDocument();
+    expect(screen.queryByText(/Поступление 140 шт/)).toBeNull();
+    expect(container.querySelectorAll("time[datetime='2026-08-17']")).toHaveLength(1);
     expect(container.querySelector('[data-opportunity-status]')).toHaveTextContent("Ожидается поступление");
     expect(container.querySelector('[data-opportunity-identity]')).toHaveTextContent("SKU 400123 · Camera");
     expect(container.querySelector('[data-opportunity-tags]')).toHaveTextContent("Покупали ранее");
     expect(container.querySelector('[data-opportunity-tags]')).toHaveTextContent("Предложение Novotech");
-    expect(container.querySelector('[data-opportunity-price]')).toHaveTextContent("97,44 $");
-    expect(container.querySelector('[data-opportunity-availability]')).toHaveTextContent("17 августа 2026 г.");
+    expect(container.querySelector('[data-opportunity-price]')).toHaveTextContent("97,44 USD");
+    expect(container.querySelector('[data-opportunity-availability]')).toHaveTextContent("17 авг. · 140 шт.");
   });
 
   it("leaves no tag placeholder and safely wraps a long product model", () => {

@@ -1,4 +1,5 @@
 import { FileText, ArrowRight, LayoutGrid, List } from "lucide-react";
+import { createPricingInventoryService } from "../pricing-inventory/actions/service-factory";
 import { compareSelection } from "./quote";
 import {
   getCatalogProductRouteIdentityAction,
@@ -229,11 +230,13 @@ export async function CustomerCatalog({
     );
   }
   if (view === "home") {
-    const [all, recent, popular] = await Promise.all([
+    const [all, recent, popular, retail] = await Promise.all([
       listCatalogProductsAction({ page: 1, pageSize: 20 }),
       listCatalogProductsAction({ page: 1, pageSize: 15, merchandisingLabel: "NEW" }),
       listCatalogProductsAction({ page: 1, pageSize: 15, merchandisingLabel: "TOP" }),
+      access.prices ? createPricingInventoryService().getRetailUsdMdlRateSnapshot?.(userId).catch(() => null) : null,
     ]);
+    const rowAccess = { ...access, retailMdlPerUsd: retail?.mdlPerUsdRate };
     return (
       <div className="grid gap-4">
         <h1>{ro ? "Selecție de echipamente" : "Подбор оборудования"}</h1>
@@ -241,7 +244,7 @@ export async function CustomerCatalog({
           <Row
             access={access}
             title={ro ? "Echipamente" : "Актуальное оборудование"}
-            items={customerProducts(all.data, access)}
+            items={customerProducts(all.data, rowAccess)}
           />
         ) : (
           empty
@@ -250,11 +253,11 @@ export async function CustomerCatalog({
           <Row
             access={access}
             title={ro ? "Produse populare" : "Популярное оборудование"}
-            items={customerProducts(popular.data, access)}
+            items={customerProducts(popular.data, rowAccess)}
           />
         )}
         {recent.success && (
-          <Row access={access} title={ro ? "Noutăți" : "Новинки"} items={customerProducts(recent.data, access)} />
+          <Row access={access} title={ro ? "Noutăți" : "Новинки"} items={customerProducts(recent.data, rowAccess)} />
         )}
       </div>
     );

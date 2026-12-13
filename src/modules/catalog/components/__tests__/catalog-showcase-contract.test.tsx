@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+vi.mock("../../actions/showcase-page.action", () => ({ getShowcasePageAction: vi.fn() }));
 const offerCard = vi.hoisted(() => vi.fn(({ offer, rankPosition }: { offer: {offerId: string}; rankPosition: number }) => <article data-offer-id={offer.offerId} data-rank-position={rankPosition} />));
 vi.mock("../../../commercial-campaigns/components/PartnerOfferFeedCard", () => ({ PartnerOfferFeedCard: offerCard }));
 
@@ -14,8 +15,6 @@ vi.mock("../ProductCard", () => ({
 import {
   CatalogMerchandisingSections,
   curatedPeriodHref,
-  responsiveShowcaseRemainders,
-  showcaseProductVisibilityClass,
 } from "../CatalogMerchandisingSections";
 import { RESTRICTED_PRODUCT_CARD_CAPABILITIES } from "../product-card.model";
 
@@ -26,19 +25,20 @@ describe("partner catalog showcase contract", () => {
       labelCode: "SPECIAL_OFFER", title: "Спецпредложения", href: "/cabinet/offers", totalCount: 38, products: [],
       offers: Array.from({ length: 8 }, (_, index) => ({ offerId: `ranked-${index}` } as never)),
     }]} />);
-    const cards = screen.getByTestId("catalog-showcase-grid-SPECIAL_OFFER").querySelectorAll("article");
-    expect(Array.from(cards).map(card => card.dataset.offerId)).toEqual(["ranked-0","ranked-1","ranked-2","ranked-3","ranked-4"]);
-    expect(offerCard).toHaveBeenCalledTimes(5);
+    const cards = screen.getByRole("region", { name: "Спецпредложения" }).querySelectorAll("article");
+    expect(Array.from(cards).map(card => card.dataset.offerId)).toEqual(["ranked-0"]);
+    for (let index = 1; index <= 5; index++) fireEvent.click(screen.getByRole("button", { name: /Следующая/ }));
+    expect(screen.getByRole("article")).toHaveAttribute("data-offer-id", "ranked-5");
+    expect(screen.getByRole("article")).toHaveAttribute("data-rank-position", "6");
     expect(screen.getByRole("link", { name: "Показать все: Спецпредложения" })).toHaveAttribute("href", "/cabinet/offers");
   });
-  it("renders active special offers through canonical cards and the existing full-set destination", () => {
+  it("never substitutes ordinary products for missing campaigns", () => {
     render(<CatalogMerchandisingSections capabilities={RESTRICTED_PRODUCT_CARD_CAPABILITIES} commercialViews={{}} companyId={null} userId={null} sections={[{
       labelCode: "SPECIAL_OFFER", title: "Спецпредложения", href: "/cabinet/offers", totalCount: 8,
       products: Array.from({ length: 8 }, (_, index) => ({ id: `offer-${index}`, name: `Offer ${index}` } as never)),
     }]} />);
-    expect(screen.getByRole("region", { name: "Спецпредложения" })).toBeInTheDocument();
-    expect(screen.getByTestId("catalog-showcase-grid-SPECIAL_OFFER").querySelectorAll("article")).toHaveLength(5);
-    expect(screen.getByRole("link", { name: "Показать все: Спецпредложения" })).toHaveAttribute("href", "/cabinet/offers");
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(screen.queryByRole("article")).toBeNull();
   });
 
   it("renders no empty showcase wrapper when no active products exist", () => {
@@ -53,43 +53,21 @@ describe("partner catalog showcase contract", () => {
   });
 
   it.each([
-    [0, { mobile: 0, tablet: 0, desktop: 0, wide: 0 }],
-    [2, { mobile: 1, tablet: 0, desktop: 0, wide: 0 }],
-    [5, { mobile: 4, tablet: 3, desktop: 1, wide: 0 }],
-    [18, { mobile: 17, tablet: 16, desktop: 14, wide: 13 }],
-  ])("calculates exact responsive remainders for total %i", (total, expected) => {
-    expect(responsiveShowcaseRemainders(total)).toEqual(expected);
-  });
-
-  it("renders at most five cards with one-row breakpoint visibility", () => {
-    renderShowcase(18, "ru");
-    const cards = screen.getByTestId("catalog-showcase-grid-TOP").querySelectorAll("[data-showcase-product]");
-    expect(cards).toHaveLength(5);
-    expect(Array.from(cards).map((card) => card.className)).toEqual([
-      showcaseProductVisibilityClass(0),
-      showcaseProductVisibilityClass(1),
-      showcaseProductVisibilityClass(2),
-      showcaseProductVisibilityClass(3),
-      showcaseProductVisibilityClass(4),
-    ]);
-    expect(cards[1]).toHaveClass("hidden", "sm:block");
-    expect(cards[2]).toHaveClass("hidden", "xl:block");
-    expect(cards[4]).toHaveClass("hidden", "2xl:block");
-  });
-
-  it("places viewport-specific hidden counts beside the governed Show All link", () => {
-    renderShowcase(18, "ru");
-    expect(screen.getByLabelText("Ещё товаров: 17")).toHaveClass("sm:hidden");
-    expect(screen.getByLabelText("Ещё товаров: 16")).toHaveClass("sm:inline-flex", "xl:hidden");
-    expect(screen.getByLabelText("Ещё товаров: 14")).toHaveClass("xl:inline-flex", "2xl:hidden");
-    expect(screen.getByLabelText("Ещё товаров: 13")).toHaveClass("2xl:inline-flex");
-    expect(screen.getByRole("link", { name: "Показать все: Популярное" })).toHaveAttribute("href", "/cabinet/catalog?label=TOP");
-  });
-
-  it("renders Romanian remainder copy without changing the destination", () => {
-    renderShowcase(6, "ro");
-    expect(screen.getByLabelText("Încă 1 produse")).toHaveClass("2xl:inline-flex");
-    expect(screen.getByRole("link", { name: "Afișează toate: Populare" })).toHaveAttribute("href", "/cabinet/catalog?label=TOP");
+    ["ru", "Популярное", "Показать все", "Следующая", "Предыдущая"],
+    ["ro", "Populare", "Afișează toate", "Pagina următoare", "Pagina anterioară"],
+  ] as const)("only mounts the visible page and preserves the full destination in %s", (locale, title, all, forward, back) => {
+    renderShowcase(8, locale);
+    expect(screen.getByRole("link", { name: `${all}: ${title}` })).toHaveAttribute("href", "/cabinet/catalog?label=TOP");
+    expect(screen.getByRole("button", { name: new RegExp(back) })).toBeDisabled();
+    const next = screen.getByRole("button", { name: new RegExp(forward) });
+    for (let i = 0; i < 8; i++) {
+      expect(screen.getByRole("article")).toHaveTextContent("Camera " + i);
+      expect(screen.getByText(`${i+1} / 8`)).toBeVisible();
+      if (i < 7) fireEvent.click(next);
+    }
+    expect(next).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(back) }));
+    expect(screen.getByRole("article")).toHaveTextContent("Camera 6");
   });
 });
 

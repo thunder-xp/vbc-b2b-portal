@@ -6,7 +6,6 @@ import { useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode
 import { OpportunityImpressions } from "../../commercial-opportunities/components/OpportunityImpressions";
 import type { CommercialOpportunity } from "../../commercial-opportunities/types";
 import type { PartnerLocale } from "../../partner-locale";
-import type { DashboardCursor } from "../services/workspace-home.service";
 import styles from "./OperationalDashboard.module.css";
 
 type Card = {
@@ -14,20 +13,20 @@ type Card = {
   content: ReactNode;
   impression?: Pick<CommercialOpportunity, "id" | "type"> & { product?: { id: string } | null };
 };
-type Page = { items: Card[]; next: DashboardCursor | null };
+type Page<Cursor> = { items: Card[]; next: Cursor | null };
 
-export function DashboardProductCarousel({ items, next, heading, action, locale, loadPageAction, sourceCount }: Page & {
+export function DashboardProductCarousel<Cursor>({ items, next, heading, action, locale, loadPageAction, sourceCount }: Page<Cursor> & {
   heading: ReactNode;
   sourceCount?: number;
   action: ReactNode;
   locale: PartnerLocale;
-  loadPageAction?: (cursor: DashboardCursor) => Promise<Page>;
+  loadPageAction?: (cursor: Cursor) => Promise<Page<Cursor>>;
 }) {
   const row = useRef<HTMLDivElement>(null);
   const id = useId();
   const [capacity, setCapacity] = useState(1);
   const [anchor, setAnchor] = useState(0);
-  const [extra, setExtra] = useState<Page | null>(null);
+  const [extra, setExtra] = useState<Page<Cursor> | null>(null);
   const [pending, transition] = useTransition();
   const [failed, setFailed] = useState(false);
   const cards = extra ? items.concat(extra.items) : items;
@@ -63,7 +62,7 @@ export function DashboardProductCarousel({ items, next, heading, action, locale,
       return;
     }
     transition(async () => {
-      let nextPage: DashboardCursor | null = cursor;
+      let nextPage: Cursor | null = cursor;
       const seen = new Set(cards.map((item) => item.id));
       const appended = [...(extra?.items ?? [])];
       let requests = 0;
@@ -71,7 +70,7 @@ export function DashboardProductCarousel({ items, next, heading, action, locale,
         // The rotated first batch and different discovery signals can overlap.
         // Advance by raw source positions, but count only unique eligible cards.
         while (loadPageAction && nextPage && seen.size < target + capacity && requests++ < 3) {
-          const result: Page = await loadPageAction(nextPage);
+          const result: Page<Cursor> = await loadPageAction(nextPage);
           for (const item of result.items) {
             if (seen.has(item.id)) continue;
             seen.add(item.id);
@@ -99,7 +98,7 @@ export function DashboardProductCarousel({ items, next, heading, action, locale,
             <ChevronLeft aria-hidden className="size-5" />
           </button>
           <span aria-atomic="true" aria-live="polite" className="text-xs tabular-nums text-zinc-600">
-            {pending ? "…" : `${page + 1} / ${totalPages}${cursor && !sourceCount ? "+" : ""}`}
+            {pending ? "…" : `${cards.length ? page + 1 : 0} / ${cards.length || cursor ? totalPages : 0}${cursor && !sourceCount ? "+" : ""}`}
           </span>
           <button aria-controls={id} aria-label={ro ? "Pagina următoare de produse" : "Следующая страница товаров"}
             className={control} disabled={pending || (!cursor && page + 1 === pages)} onClick={advance} type="button">

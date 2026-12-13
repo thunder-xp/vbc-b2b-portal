@@ -23,7 +23,8 @@ const detailSchema = z.object({
 });
 const currentReplenishmentSchema = z.object({
   items: z.array(z.object({
-    productId: z.string().uuid(),
+    // Imported catalog UUIDs need not carry RFC version bits.
+    productId: z.guid(),
     sourceLineNumber: z.coerce.number().int().positive(),
   }).strict()).max(500),
 }).strict();

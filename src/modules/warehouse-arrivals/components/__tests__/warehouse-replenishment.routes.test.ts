@@ -16,14 +16,18 @@ describe("warehouse replenishment storefront routes", () => {
     expect(page).not.toContain("ProductCard");
   });
 
-  it("adds at most five current cards to the curated B2B storefront", () => {
+  it("previews up to five arrivals and pages through the current collection", () => {
     const action = source("src/modules/catalog/actions/list-merchandising-sections.action.ts");
     const sections = source("src/modules/catalog/components/CatalogMerchandisingSections.tsx");
     expect(action).toContain('labelCode: "REPLENISHMENT"');
-    expect(action).toContain("maxProducts: 5");
+    expect(action).toContain("getCurrentReplenishmentPreview(context.companyId)");
+    expect(source("src/modules/warehouse-arrivals/repositories/supabase-warehouse-arrival.repository.ts"))
+      .toContain("getCurrentReplenishmentPreview(companyId: string, limit = 5)");
     expect(action).toContain('href: "/cabinet/catalog?collection=replenishment"');
-    expect(sections).toContain("section.maxProducts ?? 10");
-    expect(sections).toContain('section.labelCode === "REPLENISHMENT" ? copy.replenishment : section.contextBadge');
+    expect(sections).toContain("loadPageAction={getShowcasePageAction}");
+    expect(source("src/modules/catalog/actions/showcase-page.action.ts")).toContain('collection: "replenishment"');
+    expect(source("src/modules/catalog/components/ShowcaseCards.tsx"))
+      .toContain('section.labelCode === "REPLENISHMENT" ? getCatalogCopy(locale).replenishment : section.contextBadge');
   });
 
   it("integrates replenishment into canonical partner page and facet aggregates", () => {

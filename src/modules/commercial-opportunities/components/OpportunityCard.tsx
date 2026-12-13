@@ -1,12 +1,11 @@
 "use client";
 
-import { ArrowRight, CalendarClock, Ellipsis, EyeOff } from "lucide-react";
+import { ArrowRight, Ellipsis, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import {
   formatPartnerDate,
-  formatPartnerMoney,
   formatPartnerNumber,
   type PartnerLocale,
 } from "@/src/modules/partner-locale";
@@ -50,9 +49,6 @@ export function OpportunityCard({
   if (expired || hiddenId === opportunity.id || (offerExpired && opportunity.type === "relevant_merchandising_offer")) return null;
   const product = opportunity.product;
   const template = opportunity.template;
-  const repeatPurchase = opportunity.type === "repeat_purchase_available";
-  const relatedProduct = opportunity.type === "related_product";
-  const partnerPriceOnly = repeatPurchase || relatedProduct;
   const alreadyInCart = product?.alreadyInCart;
   const metadataSafe = { opportunityType: opportunity.type, opportunityId: opportunity.id };
   const title =
@@ -100,7 +96,6 @@ export function OpportunityCard({
       locale={locale}
       message={message}
       opportunity={offerExpired ? { ...opportunity, offer: undefined } : opportunity}
-      partnerPriceOnly={partnerPriceOnly}
       pending={pending}
       route={route}
       title={title}
@@ -185,7 +180,6 @@ function ProductOpportunityCard({
   locale,
   message,
   opportunity,
-  partnerPriceOnly,
   pending,
   route,
   title,
@@ -201,7 +195,6 @@ function ProductOpportunityCard({
   locale: PartnerLocale;
   message: string | null;
   opportunity: CommercialOpportunity;
-  partnerPriceOnly: boolean;
   pending: boolean;
   route: string;
   title: string;
@@ -214,6 +207,22 @@ function ProductOpportunityCard({
   });
   const analog = opportunity.type === "source_product_low_stock_with_available_analog";
   const offer = opportunity.offer;
+  const details = (opportunity.reasonCode !== "confirmed_arrival" || opportunity.secondaryReasons.length > 0 ||
+    (opportunity.expiresAt && !offer)) ? (
+    <div className="p-1 text-xs text-zinc-700 [overflow-wrap:anywhere]" data-opportunity-reason>
+      {opportunity.reasonCode !== "confirmed_arrival" && primaryReason(opportunity, locale)}
+      <Validity locale={locale} opportunity={opportunity} />
+      {opportunity.secondaryReasons.length ? (
+        <div className="mt-2 flex flex-wrap gap-1.5" data-opportunity-tags>
+          {opportunity.secondaryReasons.map((reason) => (
+            <span className={`rounded px-2 py-1 text-[10px] font-medium leading-none ${reason === "relevant_merchandising" ? "bg-sky-50 text-sky-800" : "bg-zinc-100 text-zinc-600"}`} key={reason}>
+              {secondaryReason(reason, locale)}
+            </span>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  ) : null;
   return (
     <article className="grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] gap-3 rounded-md border border-zinc-200 bg-white p-3 transition-colors hover:border-zinc-300 hover:bg-zinc-50/30 lg:grid-cols-[6.5rem_minmax(0,1fr)_13rem]" data-opportunity-card data-opportunity-id={opportunity.id} data-opportunity-layout="horizontal-v2">
       <Link
@@ -237,34 +246,29 @@ function ProductOpportunityCard({
           {opportunityLabel(opportunity, locale)}
         </p>
         <p className="mt-1 min-w-0 text-[10px] font-medium leading-[1.35] text-zinc-500" data-opportunity-identity>
-          <span className="whitespace-nowrap">SKU {product.sku}</span>
+          <span className="[overflow-wrap:anywhere]">SKU {product.sku}</span>
           <span aria-hidden="true"> · </span>
           <Link className="text-sm font-semibold text-zinc-950 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 [overflow-wrap:anywhere]" href={href} onClick={openProduct} prefetch={false}>
             {title}
           </Link>
         </p>
-        <div className="mt-2 text-[11px] leading-[1.35] text-zinc-700" data-opportunity-reason>
-          {primaryReason(opportunity, locale)}
-        </div>
-        <Validity locale={locale} opportunity={opportunity} />
+        {opportunity.reasonCode === "price_decreased" && Number(opportunity.reasonMetadata.decreasePercent) > 0 &&
+          <p className="mt-1 text-xs font-semibold text-emerald-800">−{numberValue(opportunity.reasonMetadata.decreasePercent, locale)}%</p>}
         {offer && <p className="mt-2 rounded-md bg-emerald-50 px-2 py-1 text-xs text-emerald-900 [overflow-wrap:anywhere]">
           {offer.title} · {locale === "ro" ? "Până la" : "До"} {dateValue(offer.endsAt, locale)}
         </p>}
-        {opportunity.secondaryReasons.length ? (
-          <div className="mt-2 flex flex-wrap gap-1.5" data-opportunity-tags>
-            {opportunity.secondaryReasons.map((reason) => (
-              <span className={`rounded px-2 py-1 text-[10px] font-medium leading-none ${reason === "relevant_merchandising" ? "bg-sky-50 text-sky-800" : "bg-zinc-100 text-zinc-600"}`} key={reason}>
-                {secondaryReason(reason, locale)}
-              </span>
-            ))}
-          </div>
-        ) : null}
+        {route !== "/cabinet" && details && (
+          <details className="mt-2 text-xs text-zinc-700">
+            <summary className="cursor-pointer font-medium text-emerald-800">{locale === "ro" ? "Detalii" : "Подробнее"}</summary>
+            {details}
+          </details>
+        )}
       </div>
 
       <div className="col-span-2 min-w-0 border-t border-zinc-200 pt-3 lg:col-span-1 lg:border-l lg:border-t-0 lg:pl-3 lg:pt-0" data-opportunity-zone="commercial">
-        <div className="grid grid-cols-2 gap-3 text-[11px] leading-[1.35] lg:grid-cols-1 lg:gap-2">
-          <div data-opportunity-price>{priceLabel(product, locale, partnerPriceOnly)}</div>
-          <div className="tabular-nums" data-opportunity-availability>{availabilityLabel(product, locale)}</div>
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs leading-snug lg:flex-col lg:items-start">
+          <div data-opportunity-price>{priceLabel(product, locale)}</div>
+          <div className="min-w-0 tabular-nums" data-opportunity-availability>{availabilityLabel(product, locale)}</div>
         </div>
         {analog || offer || !canAddToOrder || !product.partnerPrice || !canAddProduct(opportunity) ? (
           <Link className={`${compactActionClassName.primary} mt-2`} href={analog ? `${href}?tab=analogs` : offer ? `/cabinet/offers/${offer.id}` : href} onClick={offer && !analog ? () => recordBehaviorInteraction({ eventName: "dashboard_offer_opened", metadataSafe, productId: product.id, route, sourceSurface: "opportunity_card" }) : openProduct} prefetch={false}>
@@ -283,6 +287,7 @@ function ProductOpportunityCard({
         )}
         {alreadyInCart ? <p className="mt-2 text-[11px] font-semibold text-emerald-800">{locale === "ro" ? "Deja în coș" : "Уже в корзине"}</p> : null}
         <OpportunityTools compact={route === "/cabinet"} label={locale === "ro" ? "Mai multe acțiuni" : "Ещё действия"}>
+          {route === "/cabinet" && details}
           <div className="flex flex-wrap items-center gap-1.5" data-opportunity-actions>
             {canManagePurchasingLists ? <FavoriteProductButton compact initialSaved={false} productId={product.id} /> : null}
             {canAddToSpecification ? <ProductSpecificationAction compact productId={product.id} /> : null}
@@ -320,7 +325,7 @@ function OpportunityTools({ compact, label, children }: { compact: boolean; labe
       <summary aria-label={label} title={label} className="flex size-11 cursor-pointer list-none items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-100 focus-visible:ring-2 focus-visible:ring-emerald-700 [&::-webkit-details-marker]:hidden">
         <Ellipsis aria-hidden className="size-5" />
       </summary>
-      <div className="absolute right-1 top-10 z-20 w-52 rounded-xl border border-zinc-200 bg-white p-1 shadow-sm">{children}</div>
+      <div className="absolute right-1 top-10 z-20 max-h-72 w-52 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-1 shadow-sm">{children}</div>
     </details>
   );
 }
@@ -479,73 +484,36 @@ function secondaryReason(reason: string, locale: PartnerLocale): string {
 function priceLabel(
   product: NonNullable<CommercialOpportunity["product"]>,
   locale: PartnerLocale,
-  partnerOnly = false,
 ) {
-  const price = product.partnerPrice ?? (partnerOnly ? null : product.retailPrice);
-  return price ? (
-    <p>
-      {!product.partnerPrice ? <span className="block text-[10px] font-medium text-zinc-500">
-        {locale === "ro"
-            ? "Preț cu amănuntul"
-            : "Розничная цена"}
-      </span> : null}
-      <strong aria-label={`${product.partnerPrice ? locale === "ro" ? "Preț de partener" : "Партнёрская цена" : locale === "ro" ? "Preț cu amănuntul" : "Розничная цена"}: ${formatPartnerMoney(price.amount, price.currency, locale)}`} className={`block text-base font-semibold tabular-nums ${product.partnerPrice ? "text-emerald-700" : "text-zinc-950"}`}>
-        {formatPartnerMoney(price.amount, price.currency, locale)}
-      </strong>
-    </p>
-  ) : (
-    <p className="text-zinc-600">
-      {locale === "ro" ? "Preț în curs de clarificare" : "Цена уточняется"}
-    </p>
-  );
+  const price = product.displayPartnerPrice === undefined ? product.partnerPrice : product.displayPartnerPrice;
+  if (!price || price.currency !== "USD" || !(price.amount > 0) || !Number.isFinite(price.amount))
+    return <p className="text-zinc-600">{locale === "ro" ? "Preț în curs de clarificare" : "Цена уточняется"}</p>;
+  const text = formatPartnerNumber(price.amount, locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " USD";
+  return <strong className="block text-base font-semibold tabular-nums text-emerald-700 [overflow-wrap:anywhere]"
+    aria-label={`${locale === "ro" ? "Preț de partener" : "Партнёрская цена"}: ${text}`}>{text}</strong>;
 }
+
 function availabilityLabel(
   product: NonNullable<CommercialOpportunity["product"]>,
   locale: PartnerLocale,
 ) {
-  if ((product.availableQuantity ?? 0) > 0 && (product.availableQuantity ?? 0) <= 5)
-    return (
-      <p>
-        <span className="block text-[10px] font-medium text-zinc-500">
-          {locale === "ro" ? "Disponibilitate" : "Наличие"}
-        </span>
-        <strong>
-          {locale === "ro" ? "Stoc redus" : "Мало"}: {product.availableQuantity}{" "}
-          {locale === "ro" ? "buc." : "шт."}
-        </strong>
-      </p>
-    );
-  if ((product.availableQuantity ?? 0) > 0)
-    return (
-      <p>
-        <span className="block text-[10px] font-medium text-zinc-500">
-          {locale === "ro" ? "Disponibilitate" : "Наличие"}
-        </span>
-        <strong>
-          {locale === "ro" ? "În stoc" : "В наличии"}:{" "}
-          {product.availableQuantity} {locale === "ro" ? "buc." : "шт."}
-        </strong>
-      </p>
-    );
-  if (product.expectedArrivalDate)
-    return (
-      <p>
-        <span className="block text-[10px] font-medium text-zinc-500">
-          {locale === "ro" ? "Recepție" : "Поступление"}
-        </span>
-        <strong className="inline-flex items-center gap-1">
-          <CalendarClock className="size-4" />
-          {dateValue(product.expectedArrivalDate, locale)}
-        </strong>
-      </p>
-    );
-  return (
-    <p className="text-zinc-600">
-      {locale === "ro"
-        ? "Disponibilitate în curs de clarificare"
-        : "Наличие уточняется"}
-    </p>
-  );
+  const unit = locale === "ro" ? "buc." : "шт.";
+  const quantity = product.availableQuantity;
+  if (quantity && quantity > 0) {
+    const label = quantity <= 5 ? locale === "ro" ? "Stoc redus" : "Мало"
+      : locale === "ro" ? "În stoc" : "В наличии";
+    return <strong>{label}: {numberValue(quantity, locale)} {unit}</strong>;
+  }
+  const date = product.expectedArrivalDate;
+  const expected = product.expectedArrivalQuantity;
+  if (date && Number.isFinite(Date.parse(date))) {
+    const when = formatPartnerDate(new Date(date), locale, { day: "numeric", month: "short" });
+    return <strong>
+      <time dateTime={date} title={dateValue(date, locale)}>{when}</time>
+      {expected && expected > 0 ? ` · ${numberValue(expected, locale)} ${unit}` : null}
+    </strong>;
+  }
+  return <p className="text-zinc-600">{locale === "ro" ? "Disponibilitate în curs de clarificare" : "Наличие уточняется"}</p>;
 }
 function suggestedQuantity(opportunity: CommercialOpportunity): number {
   const raw = Number(opportunity.reasonMetadata.typicalQuantity ?? 1);

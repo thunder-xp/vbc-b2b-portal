@@ -85,7 +85,7 @@ export async function listCatalogMerchandisingSectionsAction(requestedPeriods: {
       ...replenishment.map((item) => item.productId),
     ])];
     const offerPage = specialOffers?.success ? specialOffers.data : null;
-    if (!productIds.length && !offerPage?.items.length) {
+    if (!productIds.length && !offerPage?.items.length && Object.values(periods).every(period => period === 365)) {
       return success("Catalog merchandising is empty.", {
         sections: [],
         commercialViews: [],
@@ -119,7 +119,9 @@ export async function listCatalogMerchandisingSectionsAction(requestedPeriods: {
           const product = productsById.get(assignment.productId);
           return product ? [product] : [];
         });
-      return sectionProducts.length
+      // Keep the selector reachable when a shorter rolling window has no matches.
+      const filtered = (labelCode === "TOP" ? periods.popular : labelCode === "NEW" ? periods.new : periods.hot) !== 365;
+      return sectionProducts.length || filtered
         ? [{
           labelCode,
           title,

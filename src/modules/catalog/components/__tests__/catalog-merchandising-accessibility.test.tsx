@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("../../actions/showcase-page.action", () => ({ getShowcasePageAction: vi.fn() }));
 vi.mock("../../behavior-analytics/components/BehaviorViewEvent", () => ({
   BehaviorTrackedCatalogLink: ({ ariaLabel, children, href }: { ariaLabel: string; children: React.ReactNode; href: string }) => <a aria-label={ariaLabel} href={href}>{children}</a>,
 }));
