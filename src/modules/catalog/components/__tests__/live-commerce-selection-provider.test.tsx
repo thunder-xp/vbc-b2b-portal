@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,7 +13,10 @@ vi.mock("../../../orders/actions/cart.actions", () => ({ addSelectionToCartActio
 vi.mock("../../actions/live-commerce-selection.action", () => ({ refreshLiveCommerceSelectionAction: mocks.refresh }));
 vi.mock("../../../purchasing-lists/actions", () => ({ createLiveCommerceKitAction: mocks.createKit }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
-vi.mock("next/link", () => ({ default: ({ children, href, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
+vi.mock("next/link", () => ({
+  default: ({ children, prefetch, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) =>
+    <a {...props} data-prefetch={prefetch}>{children}</a>,
+}));
 vi.mock("../ProductThumbnail", () => ({ ProductThumbnail: ({ alt }: { alt: string }) => <span aria-label={alt} role="img" /> }));
 
 import { emitLiveCommerceSelectionAdd, LIVE_COMMERCE_SELECTION_STORAGE_KEY, type LiveCommerceSelectionProduct } from "../../services/live-commerce-selection";
@@ -32,6 +35,15 @@ const product: LiveCommerceSelectionProduct = {
 
 function Workspace({ withQuickActions = false }: { withQuickActions?: boolean }) {
   return <LiveCommerceSelectionProvider canAddToCart canCreateEstimate canSaveAsKit><button onClick={() => emitLiveCommerceSelectionAdd({ product, quantity: 2 })} type="button">Add camera</button>{withQuickActions ? <QuickActionsMenu actions={[{ key: "cart", href: "/cabinet/cart", label: "Открыть корзину" }]} /> : null}</LiveCommerceSelectionProvider>;
+}
+
+const second = { ...product, id: "22222222-2222-4222-8222-222222222222", name: "Camera B", sku: "400541" };
+
+async function openSavedSelection(products = [product]) {
+  sessionStorage.setItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY, JSON.stringify(products.map((item) => ({ ...item, quantity: 2 }))));
+  render(<Workspace />);
+  fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
+  return within(await screen.findByTestId("live-selection-panel"));
 }
 
 describe("LiveCommerceSelectionProvider", () => {
@@ -58,6 +70,92 @@ describe("LiveCommerceSelectionProvider", () => {
     expect(quantity).toHaveValue(7);
     await user.click(screen.getByRole("button", { name: `Удалить: ${product.name}` }));
     expect(screen.queryByTestId("live-selection-bar")).not.toBeInTheDocument();
+  });
+
+  it("refreshes prices without overwriting edits or restoring a removed product", async () => {
+    const read = Promise.withResolvers<unknown>();
+    mocks.refresh.mockReturnValueOnce(read.promise);
+    const panel = await openSavedSelection([product, second]);
+    expect(panel.getByRole("button", { name: "В корзину" })).toBeDisabled();
+    fireEvent.change(panel.getByRole("spinbutton", { name: `Количество: ${product.name}` }), { target: { value: "7" } });
+    fireEvent.click(panel.getByRole("button", { name: `Удалить: ${second.name}` }));
+    const updated = { ...product, partnerPrice: { ...product.partnerPrice!, amount: 40, formattedAmount: "$40.00" } };
+    await act(async () => read.resolve({ success: true, data: [second, updated] }));
+    expect(panel.getByRole("spinbutton")).toHaveValue(7);
+    expect(panel.queryByText(second.name)).not.toBeInTheDocument();
+    fireEvent.click(panel.getByRole("button", { name: "В корзину" }));
+    await waitFor(() => expect(mocks.addToCart).toHaveBeenCalledWith([{ productId: product.id, quantity: 7, snapshotPartnerPrice: 40 }], null));
+  });
+
+  it("ignores old responses after reopening or clearing the selection", async () => {
+    const first = Promise.withResolvers<unknown>();
+    const last = Promise.withResolvers<unknown>();
+    mocks.refresh.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ success: true, data: [product] }).mockReturnValueOnce(last.promise);
+    const panel = await openSavedSelection();
+    fireEvent.click(panel.getByRole("button", { name: "Закрыть подборку" }));
+    fireEvent.click(screen.getByRole("button", { name: "Открыть" }));
+    const next = within(screen.getByTestId("live-selection-panel"));
+    await waitFor(() => expect(next.getByRole("button", { name: "В корзину" })).toBeEnabled());
+    await act(async () => first.resolve({ success: true, data: [] }));
+    expect(next.getByRole("button", { name: "В корзину" })).toBeEnabled();
+    fireEvent.click(next.getByRole("button", { name: "Закрыть подборку" }));
+    fireEvent.click(screen.getByRole("button", { name: "Открыть" }));
+    fireEvent.click(screen.getByRole("button", { name: "Очистить подборку" }));
+    await act(async () => last.resolve({ success: true, data: [product] }));
+    expect(screen.queryByTestId("live-selection-bar")).toBeNull();
+    expect(sessionStorage.getItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY)).toBeNull();
+  });
+
+  it("keeps an omitted product unpriced and blocks the transfer until removal or refresh", async () => {
+    const panel = await openSavedSelection([product, second]);
+    await panel.findByRole("button", { name: "Повторить" });
+    expect(panel.getByText(second.name)).toBeInTheDocument();
+    expect(panel.getByText("Цена недоступна")).toBeInTheDocument();
+    expect(panel.getByRole("button", { name: "В корзину" })).toBeDisabled();
+    fireEvent.click(panel.getByRole("button", { name: `Удалить: ${second.name}` }));
+    expect(panel.getByRole("button", { name: "В корзину" })).toBeEnabled();
+    expect(mocks.addToCart).not.toHaveBeenCalled();
+  });
+
+  it("retries only the failed read, retaining quantities after a network error", async () => {
+    mocks.refresh.mockRejectedValueOnce(new Error("offline"));
+    const panel = await openSavedSelection();
+    const retry = await panel.findByRole("button", { name: "Повторить" });
+    fireEvent.change(panel.getByRole("spinbutton"), { target: { value: "4" } });
+    expect(panel.getByRole("button", { name: "В корзину" })).toBeDisabled();
+    fireEvent.click(retry);
+    await waitFor(() => expect(panel.getByRole("button", { name: "В корзину" })).toBeEnabled());
+    expect(panel.getByRole("spinbutton")).toHaveValue(4);
+    expect(mocks.refresh).toHaveBeenCalledTimes(2);
+    expect(mocks.addToCart).not.toHaveBeenCalled();
+  });
+
+  it("keeps one write in flight and only consumes quantities acknowledged by the cart", async () => {
+    const write = Promise.withResolvers<unknown>();
+    mocks.addToCart.mockReturnValueOnce(write.promise);
+    const panel = await openSavedSelection();
+    const send = panel.getByRole("button", { name: "В корзину" });
+    await waitFor(() => expect(send).toBeEnabled());
+    act(() => { send.click(); send.click(); });
+    expect(mocks.addToCart).toHaveBeenCalledTimes(1);
+    expect(panel.getByRole("spinbutton")).toBeDisabled();
+    expect(panel.getByRole("button", { name: "Очистить подборку" })).toBeDisabled();
+    act(() => emitLiveCommerceSelectionAdd({ product, quantity: 3 }));
+    await act(async () => write.resolve({ success: true, data: { totalUnitCount: 2 } }));
+    expect(JSON.parse(sessionStorage.getItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY)!)).toMatchObject([{ id: product.id, quantity: 3 }]);
+    expect(mocks.push).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the selection without replaying a write when acknowledgement is lost", async () => {
+    mocks.addToCart.mockRejectedValueOnce(new Error("offline"));
+    const panel = await openSavedSelection();
+    const send = panel.getByRole("button", { name: "В корзину" });
+    await waitFor(() => expect(send).toBeEnabled());
+    fireEvent.click(send);
+    await panel.findByText(/Проверьте корзину/);
+    expect(panel.getByRole("spinbutton")).toHaveValue(2);
+    expect(mocks.addToCart).toHaveBeenCalledTimes(1);
+    expect(mocks.push).not.toHaveBeenCalled();
   });
 
   it("sends one bounded Cart mutation and clears after success", async () => {

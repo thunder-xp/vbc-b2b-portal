@@ -2,7 +2,10 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/link", () => ({ default: ({ children, href, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a> }));
+vi.mock("next/link", () => ({
+  default: ({ children, prefetch, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) =>
+    <a {...props} data-prefetch={prefetch}>{children}</a>,
+}));
 vi.mock("../ProductThumbnail", () => ({ ProductThumbnail: ({ alt }: { alt: string }) => <span aria-label={alt} role="img" /> }));
 
 import { MobileQuickProductCommerce } from "../MobileQuickProductCommerce";
@@ -69,12 +72,12 @@ describe("mobile quick product commerce", () => {
     expect(input.parentElement?.querySelector("svg")).toHaveClass("left-3", "top-1/2", "-translate-y-1/2");
   });
 
-  it("isolates full-height drawer scrolling and shares quantity state and 44px steppers", () => {
+  it("isolates full-height drawer scrolling and shares quantity state and 48px steppers", () => {
     const previous = [1, 2].map(index => ({ ...pricedProduct, id: `previous-${index}`, purchaseCount: 2, totalQuantity: 4, lastQuantity: 2, lastPurchasedAt: "2026-08-12T10:00:00Z", repeatPurchaseDue: false }));
     render(<MobileQuickProductCommerce canSelectProducts locale="ru" previouslyPurchased={{ items: previous, totalCount: 2 }} />);
     const input = within(screen.getByTestId("previously-purchased-section")).getAllByRole("spinbutton")[0];
     expect(input).toHaveAttribute("data-quantity-stepper-control");
-    expect(input).toHaveClass("h-11");
+    expect(input).toHaveClass("h-12");
     fireEvent.change(input, { target: { value: "7" } });
     const showAll = screen.getByRole("button", { name: "Показать все" });
     showAll.focus();
@@ -155,6 +158,21 @@ describe("mobile quick product commerce", () => {
     resolveFirst({ ok: true, json: async () => ({ success: true, data: [pricedProduct] }) });
     await act(async () => { await Promise.resolve(); });
     expect(screen.queryByText("DH-C4K-P")).not.toBeInTheDocument();
+  });
+
+  it("retries a failed read without retyping the SKU or confusing failure with no results", async () => {
+    vi.useRealTimers();
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+    const user = userEvent.setup();
+    render(<MobileQuickProductCommerce canSelectProducts locale="ru" />);
+    await user.type(screen.getByRole("searchbox"), "400540");
+    expect(await screen.findByText("Не удалось загрузить товары")).toBeInTheDocument();
+    expect(screen.queryByText("Товар не найден")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Повторить" }));
+    expect(await screen.findByTestId("quick-search-card")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("400540");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(Array(2).fill("/api/catalog/quick-search?q=400540"));
   });
 
   it("adds the visible quantity to the shared selection and keeps search ready", async () => {
