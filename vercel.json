@@ -136,7 +136,7 @@
     },
     {
       "path": "/api/cron/catalog-image-normalization",
-      "schedule": "* * * * *"
+      "schedule": "*/15 * * * *"
     },
     {
       "path": "/api/cron/access-risk",
