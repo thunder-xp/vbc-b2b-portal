@@ -40,6 +40,8 @@ function mapOpportunity(value: unknown): CommercialOpportunity[] {
     fingerprint: text(value.fingerprint),
     firstDetectedAt: text(value.firstDetectedAt),
     lastConfirmedAt: text(value.lastConfirmedAt),
+    expiresAt: text(value.expiresAt),
+    allowOffers: value.allowOffers === true,
     sourceType: text(value.sourceType),
     sourceId: text(value.sourceId),
     product: mapProduct(value.product),

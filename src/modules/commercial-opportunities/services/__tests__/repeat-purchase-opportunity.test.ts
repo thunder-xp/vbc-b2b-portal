@@ -5,13 +5,13 @@ import { describe, expect, it } from "vitest";
 
 const migration = readFileSync(
   resolve(
-    "supabase/migrations/20260904102553_repeat_purchase_opportunities.sql",
+    "supabase/migrations/20260904104426_repeat_purchase_opportunities.sql",
   ),
   "utf8",
 );
 const stockAcceptance = readFileSync(
   resolve(
-    "supabase/migrations/20260904104517_repeat_purchase_stock_projection_acceptance.sql",
+    "supabase/migrations/20260904104551_repeat_purchase_stock_projection_acceptance.sql",
   ),
   "utf8",
 );
@@ -90,7 +90,8 @@ describe("high-confidence repeat-purchase opportunities", () => {
     expect(migration).toContain("perform private.refresh_partner_repeat_purchase_opportunities");
     expect(migration).toContain("'repeat_purchase_available',\n    'active',\n    90");
     expect(dashboard).toContain("filter: \"all\", limit: 12, offset: 0");
-    expect(dashboardView).toContain("opportunities.slice(0, 4)");
+    expect(dashboard).toContain("opportunityLimit = Math.min(4, 5 -");
+    expect(dashboardView).toContain("<OpportunityCard");
     expect(dashboard).not.toContain("partner_order_history");
   });
 

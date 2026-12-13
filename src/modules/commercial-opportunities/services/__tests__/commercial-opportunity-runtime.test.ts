@@ -8,8 +8,8 @@ const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), "
 describe("commercial opportunity runtime boundaries", () => {
   it("registers partner navigation, dashboard and a private canonical route", () => {
     expect(read("src/modules/partner-cabinet/services/workspace-capability.service.ts")).toContain('/cabinet/opportunities');
-    expect(read("src/modules/partner-cabinet/components/OperationalDashboard.tsx")).toContain("opportunities.slice(0, 4)");
-    expect(read("app/(partner)/cabinet/opportunities/page.tsx")).toContain("copy.opportunitiesTitle");
+    expect(read("src/modules/partner-cabinet/components/OperationalDashboard.tsx")).toContain('actionHref="/cabinet/opportunities"');
+    expect(read("app/(partner)/cabinet/opportunities/page.tsx")).toContain("getPartnerWorkspaceContextAction()");
     expect(secondaryCopy("ru").opportunitiesTitle).toBe("Возможности для закупки");
     expect(secondaryCopy("ro").opportunitiesTitle).toBe("Oportunități de achiziție");
   });
@@ -17,7 +17,8 @@ describe("commercial opportunity runtime boundaries", () => {
   it("delegates cart mutations and never creates orders directly", () => {
     const card = read("src/modules/commercial-opportunities/components/OpportunityCard.tsx");
     expect(card).toContain("CatalogQuantityCartAction");
-    expect(read("src/modules/catalog/components/CatalogQuantityCartAction.tsx")).toContain("addToCartAction(productId");
+    expect(read("src/modules/catalog/components/CatalogQuantityCartAction.tsx")).toContain("<AddToCartButton");
+    expect(read("src/modules/orders/components/AddToCartButton.tsx")).toContain("addToCartAction(productId, quantity, cartId)");
     expect(card).not.toMatch(/createOrder|submitOrder|Document_Заказ/);
   });
 

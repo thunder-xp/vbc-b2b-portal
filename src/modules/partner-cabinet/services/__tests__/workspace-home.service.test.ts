@@ -368,6 +368,7 @@ describe("DefaultWorkspaceHomeService", () => {
   it("uses only the canonical dashboard attention projection", async () => {
     const notifications = fakeNotificationRepository();
     vi.mocked(notifications.list).mockResolvedValue({
+      unreadCount: 2,
       nextCursor: null,
       items: [
         notification("critical-1", "critical", "/cabinet/orders/order-2"),
@@ -568,6 +569,30 @@ describe("DefaultWorkspaceHomeService", () => {
     ).getWorkspaceHome("partner-1", "login-a");
 
     expect(workspace.opportunities.map((item) => item.priority)).toEqual([20, 55, 55, 55]);
+  });
+
+  it("prioritizes watched arrivals and keeps the dashboard bounded with two live continuations", async () => {
+    const continuationItems: WorkspaceDashboardProjection["continuationItems"] = [
+      { id: "draft", kind: "estimate", name: "Site", positionCount: 2, totalUnits: 0, updatedAt: "2026-12-13" },
+      { id: "mine", kind: "cart", name: null, positionCount: 1, totalUnits: 2, updatedAt: "2026-12-13" },
+    ];
+    const repository = fakeDashboardRepository({ continuationItems });
+    const read = (permissions: string[]) => new DefaultWorkspaceHomeService(
+      fakeContextService({ capabilities: resolveWorkspaceCapabilities(new Set(permissions)) }),
+      fakeFreshness(), repository, fakePricingInventoryService(), undefined,
+      { list: vi.fn().mockResolvedValue({ items: [
+        opportunity("a"), opportunity("b"), opportunity("c"), opportunity("d"),
+        { ...opportunity("watched"), priority: 40, type: "watched_product_back_in_stock" },
+        { ...opportunity("expired"), expiresAt: "2001-01-01T00:00:00Z" },
+      ] }), dismiss: vi.fn() },
+    ).getWorkspaceHome("partner-1");
+    const result = await read(["orders.manage", "estimates.view", "estimates.manage"]);
+    expect(result.opportunities).toHaveLength(3);
+    expect(result.opportunities[0].product?.id).toBe("watched");
+    expect(result.continuationItems.map((item) => item.href)).toEqual(["/cabinet/estimates/draft", "/cabinet/cart"]);
+    const viewer = await read(["estimates.view"]);
+    expect(viewer.continuationItems).toEqual([]);
+    expect(viewer.opportunities.map((item) => item.product?.id)).not.toContain("expired");
   });
 
   it("keeps only product-backed opportunities in the bounded Dashboard lane", async () => {
@@ -998,6 +1023,7 @@ function fakeNotificationRepository(): NotificationRepository {
     getSummary: vi.fn(),
     list: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
     markRead: vi.fn(),
+    updateSelection: vi.fn(),
     markAllRead: vi.fn(),
     dismiss: vi.fn(),
     getPreferences: vi.fn(),

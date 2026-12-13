@@ -2,6 +2,9 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
+import { OPPORTUNITY_TYPES } from "../../commercial-opportunities/types";
+import type { NotificationChoice, NotificationEventGroup } from "../types";
+
 import type {
   CommunicationChannel,
   CommunicationChannelMode,
@@ -91,6 +94,29 @@ export function smsSandboxAllowlistFromEnvironment(
     ?? "";
   return new Set(configured
     .split(",").map((value) => normalizeE164Phone(value)).filter((value): value is string => Boolean(value)));
+}
+
+// Partner inbox choices govern only direct in-app projections and the
+// recommendation read model. They cannot constitute external marketing consent.
+export function partnerCommunicationCategory(group: NotificationEventGroup) {
+  switch (group) {
+    case "commercial": return "commercial";
+    case "products":
+    case "documents": return "optional";
+    case "orders":
+    case "shipments":
+    case "service":
+    case "support":
+    case "installation": return "transactional";
+    default: return "system";
+  }
+}
+
+export function allowsPartnerNotificationChoice(group: NotificationEventGroup, choice: NotificationChoice) {
+  const category = partnerCommunicationCategory(group);
+  if (category !== "commercial" && category !== "optional") return false;
+  return choice === "in_app" || choice === "limit_daily"
+    || (category === "commercial" && OPPORTUNITY_TYPES.includes(choice));
 }
 
 export function classifyCommunicationPurpose(eventType: string): CommunicationPurpose | null {

@@ -4,6 +4,7 @@ import { ListPlus } from "lucide-react";
 import { useState } from "react";
 
 import type { BehaviorEventName } from "../../behavior-analytics/types";
+import { AddToCartButton } from "../../orders/components/AddToCartButton";
 import { getCatalogCopy, usePartnerLocale } from "../../partner-locale";
 import { compactActionClassName } from "../../platform-ui/action-styles";
 import { emitLiveCommerceSelectionAdd, type LiveCommerceSelectionProduct } from "../services/live-commerce-selection";
@@ -14,6 +15,7 @@ export function CatalogQuantityCartAction({
   selectionProduct,
   sourceSurface = "product_card",
   successEventName,
+  cartRoute,
   onSuccess,
 }: {
   initialQuantity?: number;
@@ -21,6 +23,7 @@ export function CatalogQuantityCartAction({
   selectionProduct: LiveCommerceSelectionProduct;
   sourceSurface?: string;
   successEventName?: BehaviorEventName;
+  cartRoute?: string;
   onSuccess?: () => void;
 }) {
   const locale = usePartnerLocale();
@@ -69,8 +72,6 @@ export function CatalogQuantityCartAction({
             if (quantityError) return;
             emitLiveCommerceSelectionAdd({ product: selectionProduct, quantity });
             setFeedback({ message: `${locale === "ro" ? "Adăugat" : "Добавлено"}: ${quantity} ${locale === "ro" ? "buc." : "шт."}`, success: true });
-            void sourceSurface;
-            void successEventName;
             onSuccess?.();
           }}
           type="button"
@@ -81,6 +82,11 @@ export function CatalogQuantityCartAction({
           </span>
         </button>
       </div>
+      {cartRoute ? <AddToCartButton
+        origin={{ route: cartRoute, sourceSurface, successEventName }}
+        productId={productId}
+        selectedQuantity={quantityError ? null : quantity}
+      /> : null}
       {quantityError || feedback ? <p
         aria-live="polite"
         className={quantityError || feedback?.success === false ? "text-xs font-medium text-red-700" : "sr-only"}

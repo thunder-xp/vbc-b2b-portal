@@ -1,5 +1,8 @@
 import "server-only";
 
+import { z } from "zod";
+
+import { allowsPartnerNotificationChoice, partnerCommunicationCategory } from "../gateway/communication-policy.service";
 import { MembershipStatus } from "../../access-control/types";
 import type { CompanyAccessService } from "../../access-control/services";
 import type { NotificationRepository } from "../repositories";
@@ -7,7 +10,10 @@ import type {
   NotificationListFilter,
   NotificationPage,
   NotificationPreference,
-  NotificationDeliveryMode,
+  PartnerCommunicationPreference,
+  NotificationChoice,
+  NotificationSelectionOperation,
+  NotificationSelectionResult,
   NotificationSummary,
   MarkAllNotificationsReadResult,
   PartnerNotification,
@@ -45,6 +51,16 @@ export class NotificationService {
     return this.repository.markRead(await this.resolveCompanyId(userId), notificationId);
   }
 
+  async updateSelection(
+    userId: string,
+    ids: string[],
+    operation: NotificationSelectionOperation,
+  ): Promise<NotificationSelectionResult> {
+    const selection = z.array(z.string().uuid()).min(1).max(50).parse(ids);
+    if (operation !== "read" && operation !== "hide") throw new NotificationAccessError();
+    return this.repository.updateSelection(await this.resolveCompanyId(userId), [...new Set(selection)], operation);
+  }
+
   async markAllRead(userId: string): Promise<MarkAllNotificationsReadResult> {
     return this.repository.markAllRead(await this.resolveCompanyId(userId));
   }
@@ -53,19 +69,28 @@ export class NotificationService {
     return this.repository.dismiss(await this.resolveCompanyId(userId), notificationId);
   }
 
-  async getPreferences(userId: string): Promise<NotificationPreference[]> {
-    return this.repository.getPreferences(await this.resolveCompanyId(userId));
+  async getPreferences(userId: string): Promise<PartnerCommunicationPreference[]> {
+    const preferences = await this.repository.getPreferences(await this.resolveCompanyId(userId));
+    return preferences.map((item) => ({
+      ...item,
+      category: partnerCommunicationCategory(item.eventGroup),
+    }));
   }
 
   async setPreference(
     userId: string,
     eventGroup: NotificationPreference["eventGroup"],
-    deliveryMode: NotificationDeliveryMode,
+    choice: NotificationChoice,
+    enabled: boolean,
   ): Promise<void> {
+    if (typeof enabled !== "boolean" || !allowsPartnerNotificationChoice(eventGroup, choice)) {
+      throw new NotificationAccessError();
+    }
     await this.repository.setPreference(
       await this.resolveCompanyId(userId),
       eventGroup,
-      deliveryMode,
+      choice,
+      enabled,
     );
   }
 

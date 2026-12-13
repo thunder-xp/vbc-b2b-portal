@@ -6,13 +6,15 @@ import { z } from "zod";
 import type { EstimateSalesOpportunityRepository } from "./repository";
 import type { CartCommercialSource } from "../estimates/repositories";
 
+// Catalog IDs may be imported PostgreSQL GUIDs without RFC version bits.
+const catalogId = z.guid();
 const activeCartSchema = z.object({
   id: z.string().uuid(),
   company_id: z.string().uuid(),
   created_by: z.string().uuid(),
   status: z.enum(["active", "submitting", "converted", "abandoned"]),
   items: z.array(z.object({
-    product_id: z.string().uuid(),
+    product_id: catalogId,
     quantity: z.union([z.number(), z.string()]),
     commercial_source: z.unknown(),
   })),
@@ -47,7 +49,7 @@ const rowSchema = z.object({
   total_amount: z.union([z.number(), z.string()]), status: z.enum(["prepared", "sent", "accepted", "rejected", "archived"]), sent_at: z.string().nullable(), accepted_at: z.string().nullable(), created_at: z.string(),
   product_requirements: z.array(z.object({
     line_type: z.string(),
-    product_id: z.string().uuid().nullable().optional(),
+    product_id: catalogId.nullable().optional(),
     quantity: z.union([z.number(), z.string()]).optional(),
   }).passthrough()),
   estimate: z.union([estimateSchema, z.array(estimateSchema).length(1)]),

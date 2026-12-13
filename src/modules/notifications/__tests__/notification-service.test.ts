@@ -45,6 +45,26 @@ describe("NotificationService", () => {
     await expect(service.getSummary("user-1")).rejects.toBeInstanceOf(NotificationAccessError);
   });
 
+  it("uses one server-scoped selection mutation and rejects unbounded requests", async () => {
+    const repository = createRepository();
+    const service = new NotificationService(repository, createAccess());
+    await service.updateSelection("user-1", [notification.id, notification.id], "hide");
+    expect(repository.updateSelection).toHaveBeenCalledWith("company-1", [notification.id], "hide");
+    await expect(service.updateSelection("user-1", Array(51).fill(notification.id), "read")).rejects.toThrow();
+    expect(repository.updateSelection).toHaveBeenCalledOnce();
+  });
+
+  it("keeps recommendation visibility independent of channel choices and rejects mandatory opt-outs", async () => {
+    const repository = createRepository();
+    const service = new NotificationService(repository, createAccess());
+    await service.setPreference("user-1", "commercial", "related_product", false);
+    expect(repository.setPreference).toHaveBeenCalledWith("company-1", "commercial", "related_product", false);
+    await expect(service.setPreference("user-1", "finance", "in_app", false)).rejects.toThrow();
+    await expect(service.setPreference("user-1", "orders", "limit_daily", true)).rejects.toThrow();
+    await expect(service.setPreference("user-1", "products", "related_product", true)).rejects.toThrow();
+    expect(repository.setPreference).toHaveBeenCalledOnce();
+  });
+
   it("does not perform entity lookups per notification", async () => {
     const repository = createRepository();
     vi.mocked(repository.getSummary).mockResolvedValue({
@@ -63,6 +83,7 @@ function createRepository(): NotificationRepository {
     getSummary: vi.fn().mockResolvedValue({ unreadCount: 1, items: [notification] }),
     list: vi.fn(),
     markRead: vi.fn(),
+    updateSelection: vi.fn(),
     markAllRead: vi.fn().mockResolvedValue({
       affectedCount: 1,
       unreadCount: 0,

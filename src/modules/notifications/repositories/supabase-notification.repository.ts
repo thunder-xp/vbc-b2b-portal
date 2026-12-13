@@ -4,13 +4,16 @@ import { z } from "zod";
 
 import { createClient } from "@/src/lib/supabase/server";
 
+import { OPPORTUNITY_TYPES } from "../../commercial-opportunities/types";
 import { PARTNER_NOTIFICATION_GROUPS } from "../domain/event-catalog";
 import type { NotificationRepository } from "./notification.repository";
 import type {
   NotificationListFilter,
   NotificationPage,
   NotificationPreference,
-  NotificationDeliveryMode,
+  NotificationChoice,
+  NotificationSelectionOperation,
+  NotificationSelectionResult,
   NotificationSummary,
   MarkAllNotificationsReadResult,
 } from "../types";
@@ -18,6 +21,9 @@ import type {
 const itemSchema = z.object({
   id: z.string().uuid(),
   eventCode: z.string().min(1),
+  // Catalog keys imported from 1C need not use the RFC UUID version/variant bits.
+  productId: z.guid().nullish(),
+  productName: z.string().nullish(),
   eventGroup: z.enum(PARTNER_NOTIFICATION_GROUPS),
   severity: z.enum(["critical", "warning", "information", "success"]),
   mandatory: z.boolean(),
@@ -35,14 +41,20 @@ const summarySchema = z.object({
   unreadCount: z.number().int().nonnegative(),
   items: z.array(itemSchema),
 });
-const pageSchema = z.object({
-  items: z.array(itemSchema),
+const pageSchema = summarySchema.extend({
   nextCursor: z.object({
     occurredAt: z.string(),
     id: z.string().uuid(),
   }).nullable(),
 });
+const selectionSchema = z.object({
+  ids: z.array(z.string().uuid()).max(50),
+  unreadCount: z.number().int().nonnegative(),
+  markedAt: z.string(),
+});
 const preferencesSchema = z.array(z.object({
+  limitDaily: z.boolean(),
+  disabledOpportunities: z.array(z.enum(OPPORTUNITY_TYPES)),
   eventGroup: z.enum(PARTNER_NOTIFICATION_GROUPS),
   inAppEnabled: z.boolean(),
   emailEnabled: z.boolean(),
@@ -76,10 +88,10 @@ export class SupabaseNotificationRepository implements NotificationRepository {
 
   async list(companyId: string, filter: NotificationListFilter): Promise<NotificationPage> {
     const client = await createClient();
-    const { data, error } = await client.rpc("list_partner_notifications", {
+    const { data, error } = await client.rpc("list_partner_notifications_v2", {
       p_company_id: companyId,
       p_event_group: filter.eventGroup ?? null,
-      p_unread_only: filter.unreadOnly ?? false,
+      p_read: filter.read ?? null,
       p_cursor_occurred_at: filter.cursor?.occurredAt ?? null,
       p_cursor_id: filter.cursor?.id ?? null,
       p_page_size: filter.pageSize ?? 20,
@@ -94,6 +106,22 @@ export class SupabaseNotificationRepository implements NotificationRepository {
       p_company_id: companyId,
       p_notification_id: notificationId,
     });
+  }
+
+  async updateSelection(
+    companyId: string,
+    ids: string[],
+    operation: NotificationSelectionOperation,
+  ): Promise<NotificationSelectionResult> {
+    const client = await createClient();
+    const { data, error } = await client.rpc("update_partner_notification_selection", {
+      p_company_id: companyId,
+      p_ids: ids,
+      p_operation: operation,
+    });
+    const parsed = selectionSchema.safeParse(data);
+    if (error || !parsed.success) throw new NotificationRepositoryError(error?.code);
+    return parsed.data;
   }
 
   async markAllRead(companyId: string): Promise<MarkAllNotificationsReadResult> {
@@ -115,7 +143,7 @@ export class SupabaseNotificationRepository implements NotificationRepository {
 
   async getPreferences(companyId: string): Promise<NotificationPreference[]> {
     const client = await createClient();
-    const { data, error } = await client.rpc("get_partner_notification_preferences", {
+    const { data, error } = await client.rpc("get_partner_notification_preferences_v2", {
       p_company_id: companyId,
     });
     const parsed = preferencesSchema.safeParse(data);
@@ -126,15 +154,15 @@ export class SupabaseNotificationRepository implements NotificationRepository {
   async setPreference(
     companyId: string,
     eventGroup: NotificationPreference["eventGroup"],
-    deliveryMode: NotificationDeliveryMode,
+    choice: NotificationChoice,
+    enabled: boolean,
   ): Promise<void> {
     const client = await createClient();
-    const { error } = await client.rpc("set_partner_notification_preference", {
+    const { error } = await client.rpc("set_partner_notification_choice", {
       p_company_id: companyId,
       p_event_group: eventGroup,
-      p_in_app_enabled: !["products", "documents"].includes(eventGroup) || deliveryMode !== "off",
-      p_email_enabled: false,
-      p_delivery_mode: deliveryMode,
+      p_choice: choice,
+      p_enabled: enabled,
     });
     if (error) throw new NotificationRepositoryError(error.code);
   }

@@ -23,7 +23,7 @@ import type {
   PartnerWorkspaceContextService,
 } from "./workspace-context.service";
 import type { CommercialOpportunity, CommercialOpportunityRepository } from "../../commercial-opportunities";
-import { enrichOpportunityProductReferences, opportunityProductReferenceIds } from "../../commercial-opportunities/services";
+import { enrichOpportunityProductReferences, opportunityProductReferenceIds, withRelevantOffers } from "../../commercial-opportunities/services";
 import type { CommercialCampaignRepository } from "../../commercial-campaigns/repositories/commercial-campaign.repository";
 import type { DocumentRepository } from "../../documents/repositories";
 import type { PartnerDocumentListItem } from "../../documents/types";
@@ -356,11 +356,26 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       new: newCandidates,
       popular: popularCandidates,
     });
-    const opportunityCandidates = sessionOrderByPriority(
-      opportunityPage.items.filter((item) => item.product),
+    const featuredEstimate = estimateSalesOpportunities[0];
+    const continuationItems = dashboard.continuationItems.filter((item) => {
+      if (item.kind === "estimate") {
+        return context.capabilities.canViewEstimates && context.capabilities.canCreateCommercialProposal
+          && item.id !== featuredEstimate?.estimateId;
+      }
+      if (item.kind === "cart") {
+        return context.capabilities.productCard.canAddToOrder && item.positionCount > 0
+          && featuredEstimate?.type !== "resume_checkout";
+      }
+      return true;
+    }).map(toContinuation);
+    const continuationCount = continuationItems.filter((item) => item.kind !== "purchasing_list").length;
+    const opportunityLimit = Math.min(4, 5 - continuationCount - Number(Boolean(featuredEstimate)));
+    const opportunityCandidates = sessionOrder(
+      withRelevantOffers(opportunityPage.items, campaignPage.items).filter((item) => item.product),
       loginGeneration,
       "opportunities",
-    ).slice(0, 4);
+    ).sort((left, right) => opportunityGroup(left) - opportunityGroup(right)
+      || left.priority - right.priority).slice(0, opportunityLimit);
     const candidates = uniqueCandidates([
       ...reorderCandidates,
       ...discoveryCandidates.map((item) => item.candidate),
@@ -432,7 +447,7 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
     });
 
     logDashboardShortage("previous_purchases", reorderProducts.length, 5);
-    logDashboardShortage("opportunities", opportunities.length, 4);
+    logDashboardShortage("opportunities", opportunities.length, opportunityLimit);
     logDashboardShortage("discovery", discoveryProducts.length, 6);
     logDashboardShortage("special_offers", specialOfferProducts.length, 5);
 
@@ -482,7 +497,7 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       quickActions: buildQuickActions(
         context.capabilities.navigation,
       ),
-      continuationItems: dashboard.continuationItems.map(toContinuation),
+      continuationItems,
       reorderProducts,
       reorderProductTotalCount: selections?.previousCandidateCount ?? reorderProducts.length,
       discoveryProducts,
@@ -938,7 +953,7 @@ function toContinuation(
     return {
       id: item.id,
       kind: item.kind,
-      title: item.name || "Черновик сметы",
+      title: item.name || "",
       detail: `${item.positionCount} позиций`,
       updatedAt: item.updatedAt,
       href: `/cabinet/estimates/${item.id}`,
@@ -1096,13 +1111,9 @@ function sessionOrder<T extends { id: string }>(
   });
 }
 
-function sessionOrderByPriority<T extends { id: string; priority: number }>(
-  items: readonly T[],
-  loginGeneration: string,
-  scope: string,
-): T[] {
-  const sessionRanked = sessionOrder(items, loginGeneration, scope);
-  return sessionRanked.sort((left, right) => left.priority - right.priority);
+function opportunityGroup(item: CommercialOpportunity): number {
+  if (item.type === "watched_product_back_in_stock" || item.type === "relevant_product_arrival_confirmed") return 0;
+  return item.offer ? 1 : 2;
 }
 
 function isCurrentlySellable(

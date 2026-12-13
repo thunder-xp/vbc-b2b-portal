@@ -12,7 +12,10 @@ import type {
   NotificationListFilter,
   NotificationPage,
   NotificationPreference,
-  NotificationDeliveryMode,
+  PartnerCommunicationPreference,
+  NotificationChoice,
+  NotificationSelectionOperation,
+  NotificationSelectionResult,
   NotificationSummary,
   MarkAllNotificationsReadResult,
 } from "../types";
@@ -61,6 +64,21 @@ export async function markNotificationReadAction(
     );
     revalidatePath("/cabinet/notifications");
     return success("Уведомление прочитано.", markedAt);
+  } catch (error) {
+    return failureFromError(error);
+  }
+}
+
+export async function updateNotificationSelectionAction(
+  ids: string[],
+  operation: NotificationSelectionOperation,
+): Promise<ActionResult<NotificationSelectionResult>> {
+  try {
+    const result = await createNotificationService().updateSelection(
+      await getAuthenticatedUserId(), ids, operation,
+    );
+    revalidatePath("/cabinet/notifications");
+    return success("Уведомления обновлены.", result);
   } catch (error) {
     return failureFromError(error);
   }
@@ -119,9 +137,7 @@ export async function dismissNotificationAction(
   }
 }
 
-export async function getNotificationPreferencesAction(): Promise<
-  ActionResult<NotificationPreference[]>
-> {
+export async function getNotificationPreferencesAction(): Promise<ActionResult<PartnerCommunicationPreference[]>> {
   try {
     return success(
       "Настройки загружены.",
@@ -134,13 +150,15 @@ export async function getNotificationPreferencesAction(): Promise<
 
 export async function setNotificationPreferenceAction(
   eventGroup: NotificationPreference["eventGroup"],
-  deliveryMode: NotificationDeliveryMode,
+  choice: NotificationChoice,
+  enabled: boolean,
 ): Promise<ActionResult<null>> {
   try {
     await createNotificationService().setPreference(
       await getAuthenticatedUserId(),
       eventGroup,
-      deliveryMode,
+      choice,
+      enabled,
     );
     revalidatePath("/cabinet/notifications/settings");
     return success("Настройки сохранены.", null);

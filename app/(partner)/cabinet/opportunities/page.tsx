@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 import { BehaviorViewEvent } from "@/src/modules/behavior-analytics/components";
 import { listCommercialOpportunitiesAction } from "@/src/modules/commercial-opportunities/actions";
 import { OpportunityCard } from "@/src/modules/commercial-opportunities/components";
+import { OpportunityImpressions } from "@/src/modules/commercial-opportunities/components/OpportunityImpressions";
 import { opportunityPresentationVariant } from "@/src/modules/commercial-opportunities/presentation";
 import type { CommercialOpportunityFilter } from "@/src/modules/commercial-opportunities/types";
 import { getPartnerWorkspaceContextAction } from "@/src/modules/partner-cabinet/actions";
@@ -70,6 +71,7 @@ export default async function OpportunitiesPage({
   const wideOpportunities = allWideOpportunities.slice((presentationPage - 1) * 2, presentationPage * 2);
   const companyId = contextResult.success ? contextResult.data.companyId : null;
   const userId = contextResult.success ? contextResult.data.userId : null;
+  const canRepeat = contextResult.success && contextResult.data.capabilities.productCard.canAddToOrder;
 
   return (
     <div className="min-w-0 space-y-3">
@@ -79,6 +81,11 @@ export default async function OpportunitiesPage({
         resultCount={result.data.totalCount}
         route="/cabinet/opportunities"
         sourceSurface="opportunity_center"
+      />
+      <OpportunityImpressions
+        key={`${filter}:${presentationPage}`}
+        opportunities={[...compactOpportunities, ...wideOpportunities].map(item => item.opportunity)}
+        route="/cabinet/opportunities"
       />
       <nav
         aria-label={copy.opportunitiesFilters}
@@ -97,9 +104,13 @@ export default async function OpportunitiesPage({
             {item.label}
           </Link>
         ))}
+        {canRepeat && <Link className="ml-auto inline-flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm font-semibold text-emerald-800 underline-offset-2 hover:underline"
+          href="/cabinet/repeat-purchase" prefetch={false}>
+          {locale === "ro" ? "Produsele mele" : "Мои товары"}
+        </Link>}
       </nav>
       {result.data.items.length ? (
-        <div className="flex flex-col gap-3 xl:grid xl:grid-cols-[minmax(17rem,1fr)_minmax(0,2fr)] xl:items-start" data-opportunity-grid>
+        <div className={`flex flex-col gap-3 ${compactOpportunities.length && wideOpportunities.length ? "xl:grid xl:grid-cols-[minmax(17rem,1fr)_minmax(0,2fr)] xl:items-start" : ""}`} data-opportunity-grid>
           <div className="contents xl:flex xl:flex-col xl:gap-3" data-opportunity-lane="compact">
           {compactOpportunities.map(({ opportunity, businessOrder }) => (
             <div className="order-[var(--business-order)] xl:order-none" key={opportunity.id} style={{ "--business-order": businessOrder } as CSSProperties}>

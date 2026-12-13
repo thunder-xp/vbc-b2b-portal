@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 const migration = readFileSync(
   resolve(
-    "supabase/migrations/20260904143846_related_product_opportunities.sql",
+    "supabase/migrations/20260904150056_related_product_opportunities.sql",
   ),
   "utf8",
 );
@@ -158,7 +158,8 @@ describe("high-confidence related-product opportunities", () => {
     expect(dashboardService).toContain(
       'filter: "all", limit: 12, offset: 0',
     );
-    expect(dashboardView).toContain("opportunities.slice(0, 4)");
+    expect(dashboardService).toContain(".slice(0, opportunityLimit)");
+    expect(dashboardView).toContain("<OpportunityCard");
     expect(dashboardService).not.toContain("product_relations");
     expect(dashboardService).not.toContain("partner_order_history");
   });
@@ -166,11 +167,11 @@ describe("high-confidence related-product opportunities", () => {
   it("reuses the canonical cart action with quantity one and factual RU/RO copy", () => {
     expect(card).toContain("CatalogQuantityCartAction");
     expect(card).toContain('opportunity.type === "related_product"');
-    expect(card).toContain("if (relatedProduct) router.refresh()");
+    expect(card).toContain('successEventName="opportunity_added_to_cart"');
     expect(card).toContain('related_product: "Дополняющий товар"');
     expect(card).toContain('related_product: "Produs complementar"');
-    expect(card).toContain("Подобран как дополнение к");
-    expect(card).toContain("Selectat ca produs complementar pentru");
+    expect(card).toContain("Дополнение к");
+    expect(card).toContain("Completează");
   });
 
   it("does not introduce a second engine, live integration, AI, or browser eligibility", () => {
