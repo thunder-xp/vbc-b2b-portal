@@ -38,31 +38,92 @@ body {
   line-height: 1.35;
 }
 
-/* Partner operations use the same square geometry as the public retail shell. */
-[data-partner-portal] :where([class*="rounded"]) {
-  border-radius: 0 !important;
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/inter/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-[data-partner-portal] :where([data-partner-radius="semantic"], input[type="radio"]) {
-  border-radius: 9999px !important;
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/inter/inter-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0;
 }
 
-[data-partner-page-header] {
-  margin-block: 0 !important;
-  border-bottom: 0 !important;
-  padding-block: 0 !important;
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/inter/inter-cyrillic-wght-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 
-[data-partner-page-header] h1 {
-  position: absolute !important;
-  width: 1px !important;
-  height: 1px !important;
-  padding: 0 !important;
-  margin: -1px !important;
-  overflow: hidden !important;
-  clip: rect(0, 0, 0, 0) !important;
-  white-space: nowrap !important;
-  border: 0 !important;
+[data-partner-portal] {
+  --font-app-sans: Inter, system-ui, sans-serif;
+  --partner-card: 12px;
+  --partner-control: 8px;
+  --partner-green: #087443;
+  --partner-line: #e4e8e7;
+  --partner-muted: #52605c;
+  --color-emerald-700: var(--partner-green);
+  --color-emerald-800: #075c35;
+  --color-emerald-50: #ecf8f2;
+  --color-zinc-200: var(--partner-line);
+  --color-zinc-600: var(--partner-muted);
+  font-family: var(--font-app-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  background-color: #fafbfc;
+  color: #101725;
+}
+
+[data-partner-page-header] h1,
+[data-partner-portal] :where(main h1) {
+  font-size: clamp(24px, 1.7vw, 26px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+[data-partner-portal] :where(main h2) {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+[data-partner-portal] :where(main article, main section, [data-dashboard-rail] > div, main div.rounded-lg.bg-white.border, [data-product-card]):where([class*="rounded"], .border) {
+  border-radius: var(--partner-card);
+}
+
+[data-partner-portal] :where(button, select, input:not([type="radio"],[type="checkbox"]), a[class*="rounded"]):not(.rounded-full, [data-partner-radius="semantic"], [data-quantity-stepper-control], .rounded-none, .rounded-l-lg, .rounded-r-lg) {
+  border-radius: var(--partner-control);
+}
+
+[data-partner-portal] :where(main [class~="text-[10px]"], main [class~="text-[11px]"]) {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+[data-partner-portal] main article {
+  border-radius: var(--partner-card);
+  box-shadow: none;
+}
+
+[data-partner-header] :where(button[aria-haspopup], [data-testid="partner-header-actions"] > a) {
+  border-color: transparent;
+}
+
+[data-partner-portal] [data-partner-header-search] {
+  max-width: 46rem;
 }
 
 [data-partner-page-header] p {

@@ -11,7 +11,7 @@ const DashboardIcon = partnerNavigationIcons.dashboard;
 export function PartnerPageBreadcrumbs({ locale }: { locale: PartnerLocale }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  if (!pathname) return null;
+  if (!pathname || pathname === "/cabinet") return null;
   const breadcrumbs = resolvePartnerBreadcrumbs(pathname, searchParams, locale);
 
   return (

@@ -13,7 +13,7 @@
 }
 
 [role="group"] input.quantity[data-quantity-stepper-control] {
-  --partner-control-height: 48px;
+  --partner-control-height: 44px;
   --partner-control-padding-start: 0;
   --partner-control-padding-end: 0;
   appearance: textfield;

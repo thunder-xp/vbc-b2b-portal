@@ -54,7 +54,8 @@ async function renderCartPage() {
 
   const cart = result.data;
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-4">
+      <h1>{copy.cart}</h1>
       <CartManager key={`manager-${cart.id ?? "empty"}`} />
       {cart.lines.length === 0 ? (
         <div className="rounded-lg border border-dashed border-zinc-300 bg-white p-8 text-center">

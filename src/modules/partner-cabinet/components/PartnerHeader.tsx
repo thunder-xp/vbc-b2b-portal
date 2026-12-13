@@ -18,7 +18,7 @@ export function PartnerHeader({ context, mobileNavigation }: { context: PartnerW
   const quickProductCopy = getQuickProductCopy(context.locale);
   const { cartAvailable, catalogAvailable, quickProductAvailable } = productNavigationAccess(context.navigation);
   return (
-    <header className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-zinc-200 bg-white px-4 py-2 lg:px-8" data-partner-header>
+    <header className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-zinc-200 bg-white px-4 py-2 lg:px-6" data-partner-header>
       <div className="flex min-w-0 items-center gap-3 lg:hidden">{mobileNavigation}</div>
       {quickProductAvailable ? <div className="order-3 col-span-2 flex min-w-0 items-center gap-2 lg:hidden">
         <Link className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-md border border-emerald-700 bg-emerald-50 px-3 text-sm font-semibold text-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600" href="/cabinet/quick-order" prefetch={false}><Search aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{quickProductCopy.entry}</span></Link>

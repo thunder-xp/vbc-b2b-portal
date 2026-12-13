@@ -75,6 +75,7 @@ export default async function OpportunitiesPage({
 
   return (
     <div className="min-w-0 space-y-3">
+      <h1>{copy.opportunitiesTitle}</h1>
       <BehaviorViewEvent
         dedupeKey={`opportunities:${filter}:${page}`}
         eventName="opportunities_opened"

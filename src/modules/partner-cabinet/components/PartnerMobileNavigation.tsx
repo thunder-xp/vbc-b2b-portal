@@ -66,7 +66,7 @@ export function PartnerMobileNavigation({
       </button>
       <dialog
         aria-label={t("shell.workspaceNavigation")}
-        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[85vw] overflow-hidden border-0 bg-zinc-950 p-0 backdrop:bg-zinc-950/40"
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[85vw] overflow-hidden border-0 bg-white p-0 backdrop:bg-zinc-950/40"
         id={dialogId}
         onCancel={close}
         onClick={(event) => { if (event.target === event.currentTarget) close(); }}

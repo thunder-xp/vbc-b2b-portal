@@ -4,6 +4,7 @@ import { ChevronRight, Minus, Plus, RefreshCw, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { AddToCartButton } from "../../orders/components/AddToCartButton";
 import { listPreviouslyPurchasedProductsAction } from "../../orders/actions/previously-purchased-products.action";
 import type { RepeatOrderSummaryDto } from "../../orders/services/quick-reorder.service";
 import type { PreviouslyPurchasedProductDto } from "../../orders/services/order-history.service";
@@ -29,6 +30,7 @@ type CommerceProduct = QuickProductSearchResultDto | PreviouslyPurchasedProductD
 type PreviousPage = { items: PreviouslyPurchasedProductDto[]; totalCount: number };
 
 export function MobileQuickProductCommerce({
+  canAddToOrder = false,
   canSelectProducts,
   locale,
   previouslyPurchased = { items: [], totalCount: 0 },
@@ -39,6 +41,7 @@ export function MobileQuickProductCommerce({
   initialKitId = null,
   savedKits = [],
 }: {
+  canAddToOrder?: boolean;
   canSelectProducts: boolean;
   locale: PartnerLocale;
   previouslyPurchased?: PreviousPage;
@@ -225,7 +228,7 @@ export function MobileQuickProductCommerce({
         {query.trim().length === 1 && <p className="mt-2 text-xs text-zinc-600" role="status">{copy.minQuery}</p>}
       </div>
 
-      {!query.trim() ? <PreviouslyPurchasedSection canSelectProducts={canSelectProducts} copy={copy} feedback={feedback} items={previouslyPurchased.items} locale={locale} onAdd={addProduct} onOpenAll={() => void openAllPrevious()} onQuantity={updateQuantity} quantities={quantities} selectedQuantity={selectedQuantity} totalCount={previouslyPurchased.totalCount} /> : null}
+      {!query.trim() ? <PreviouslyPurchasedSection canAddToOrder={canAddToOrder} canSelectProducts={canSelectProducts} copy={copy} feedback={feedback} items={previouslyPurchased.items} locale={locale} onAdd={addProduct} onOpenAll={() => void openAllPrevious()} onQuantity={updateQuantity} quantities={quantities} selectedQuantity={selectedQuantity} totalCount={previouslyPurchased.totalCount} /> : null}
 
       {!query.trim() ? <RepeatOrderSelectionSection
         canSelectProducts={canSelectProducts}
@@ -252,7 +255,7 @@ export function MobileQuickProductCommerce({
             <RefreshCw aria-hidden className="size-4" />{copy.retry}
           </button>
         </div>}
-        {results.map((product) => <ProductCard canSelectProducts={canSelectProducts} copy={copy} feedback={feedback[product.id]} key={product.id} loading={loading} locale={locale} onAdd={addProduct} onQuantity={updateQuantity} product={product} quantity={quantities[product.id] ?? 1} selectedQuantity={selectedQuantity(product.id)} />)}
+        {results.map((product) => <ProductCard canAddToOrder={canAddToOrder} canSelectProducts={canSelectProducts} copy={copy} feedback={feedback[product.id]} key={product.id} loading={loading} locale={locale} onAdd={addProduct} onQuantity={updateQuantity} product={product} quantity={quantities[product.id] ?? 1} selectedQuantity={selectedQuantity(product.id)} />)}
       </div>
 
       {previousOpen ? <div className="fixed inset-0 z-50 bg-black/45" role="presentation">
@@ -267,7 +270,7 @@ export function MobileQuickProductCommerce({
         }}>
           <header className="flex shrink-0 items-center justify-between border-b border-zinc-200 bg-white px-4 py-3"><div><h2 className="font-semibold text-zinc-950">{copy.purchasedBefore}</h2><p className="text-xs text-zinc-500">{previouslyPurchased.totalCount} {copy.productsShort}</p></div><button aria-label={copy.closePurchased} className="inline-flex size-11 items-center justify-center rounded-md text-zinc-600" onClick={() => setPreviousOpen(false)} ref={previousCloseRef} type="button"><X aria-hidden="true" className="size-5" /></button></header>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3" data-testid="previously-purchased-list">
-            {previousLoading ? <p className="py-8 text-center text-sm text-zinc-500">{copy.searching}</p> : expandedPrevious.map((product) => <ProductCard canSelectProducts={canSelectProducts} copy={copy} feedback={feedback[product.id]} key={product.id} locale={locale} onAdd={addProduct} onQuantity={updateQuantity} product={product} quantity={quantities[product.id] ?? 1} selectedQuantity={selectedQuantity(product.id)} />)}
+            {previousLoading ? <p className="py-8 text-center text-sm text-zinc-500">{copy.searching}</p> : expandedPrevious.map((product) => <ProductCard canAddToOrder={canAddToOrder} canSelectProducts={canSelectProducts} copy={copy} feedback={feedback[product.id]} key={product.id} locale={locale} onAdd={addProduct} onQuantity={updateQuantity} product={product} quantity={quantities[product.id] ?? 1} selectedQuantity={selectedQuantity(product.id)} />)}
           </div>
         </section>
       </div> : null}
@@ -275,7 +278,8 @@ export function MobileQuickProductCommerce({
   );
 }
 
-function PreviouslyPurchasedSection({ canSelectProducts, copy, feedback, items, locale, onAdd, onOpenAll, onQuantity, quantities, selectedQuantity, totalCount }: {
+function PreviouslyPurchasedSection({ canAddToOrder, canSelectProducts, copy, feedback, items, locale, onAdd, onOpenAll, onQuantity, quantities, selectedQuantity, totalCount }: {
+  canAddToOrder?: boolean;
   canSelectProducts: boolean;
   copy: ReturnType<typeof getQuickProductCopy>;
   feedback: Record<string, string>;
@@ -292,13 +296,14 @@ function PreviouslyPurchasedSection({ canSelectProducts, copy, feedback, items, 
   return <section aria-labelledby="previously-purchased-title" className="space-y-3" data-testid="previously-purchased-section">
     <div className="flex items-end justify-between gap-3"><div><h2 className="text-base font-semibold text-zinc-950" id="previously-purchased-title">{copy.purchasedBefore}</h2><p className="text-xs text-zinc-500">{copy.purchasedBeforeHint}</p></div>{totalCount > 1 ? <button className="inline-flex min-h-11 shrink-0 items-center rounded-md px-2 text-sm font-semibold text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600" onClick={onOpenAll} type="button">{copy.showAll}</button> : null}</div>
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5" data-testid="previously-purchased-grid">
-      {items.slice(0, 5).map((product, index) => <div className={index === 0 ? "min-w-0" : index === 1 ? "hidden min-w-0 md:block" : "hidden min-w-0 xl:block"} data-previous-card-index={index} key={product.id}><ProductCard canSelectProducts={canSelectProducts} compact copy={copy} feedback={feedback[product.id]} locale={locale} onAdd={onAdd} onQuantity={onQuantity} product={product} quantity={quantities[product.id] ?? 1} selectedQuantity={selectedQuantity(product.id)} /></div>)}
+      {items.slice(0, 5).map((product, index) => <div className={index === 0 ? "min-w-0" : index === 1 ? "hidden min-w-0 md:block" : "hidden min-w-0 xl:block"} data-previous-card-index={index} key={product.id}><ProductCard canAddToOrder={canAddToOrder} canSelectProducts={canSelectProducts} compact copy={copy} feedback={feedback[product.id]} locale={locale} onAdd={onAdd} onQuantity={onQuantity} product={product} quantity={quantities[product.id] ?? 1} selectedQuantity={selectedQuantity(product.id)} /></div>)}
     </div>
     <div className="text-xs font-semibold text-zinc-600" data-testid="previously-purchased-remainder">{totalCount > 1 ? <span className="inline-flex rounded-full border border-zinc-200 bg-white px-2 py-1 md:hidden">+{Math.max(0, totalCount - 1)} {copy.productsShort}</span> : null}{totalCount > 2 ? <span className="hidden rounded-full border border-zinc-200 bg-white px-2 py-1 md:inline-flex xl:hidden">+{Math.max(0, totalCount - 2)} {copy.productsShort}</span> : null}{totalCount > 5 ? <span className="hidden rounded-full border border-zinc-200 bg-white px-2 py-1 xl:inline-flex">+{totalCount - 5} {copy.productsShort}</span> : null}</div>
   </section>;
 }
 
-function ProductCard({ canSelectProducts, compact = false, copy, feedback, loading = false, locale, onAdd, onQuantity, product, quantity, selectedQuantity }: {
+function ProductCard({ canAddToOrder, canSelectProducts, compact = false, copy, feedback, loading = false, locale, onAdd, onQuantity, product, quantity, selectedQuantity }: {
+  canAddToOrder?: boolean;
   canSelectProducts: boolean;
   compact?: boolean;
   copy: ReturnType<typeof getQuickProductCopy>;
@@ -334,28 +339,38 @@ function ProductCard({ canSelectProducts, compact = false, copy, feedback, loadi
       stock={product.commercialView?.stock}
     />
     <div className="space-y-2 p-3">
-      <div className={`grid gap-2 ${compact ? "grid-cols-[8.75rem_minmax(0,1fr)] xl:grid-cols-1" : "grid-cols-[8.75rem_minmax(0,1fr)]"}`}>
-        <div aria-label={copy.quantity} className="grid grid-cols-[3rem_minmax(0,1fr)_3rem] items-center" role="group">
-          <button aria-label={copy.decrease} className="inline-flex h-12 w-12 items-center justify-center rounded-l-lg border border-zinc-300 bg-zinc-50 text-zinc-800 active:bg-zinc-200 disabled:opacity-40"
+      <div className={`grid gap-2 ${compact ? "grid-cols-[8rem_minmax(0,1fr)] xl:grid-cols-1" : "grid-cols-[8rem_minmax(0,1fr)]"}`}>
+        <div aria-label={copy.quantity} className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center" role="group">
+          <button aria-label={copy.decrease} className="inline-flex h-11 w-11 items-center justify-center rounded-l-lg border border-zinc-300 bg-zinc-50 text-zinc-800 active:bg-zinc-200 disabled:opacity-40"
             disabled={quantity <= 1} onClick={() => onQuantity(product.id, quantity - 1)} type="button">
             <Minus aria-hidden className="size-4" />
           </button>
           <input aria-label={copy.quantity}
-            className={`${styles.quantity} h-12 min-w-0 border-y border-zinc-300 bg-white text-center text-base font-semibold tabular-nums outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-600`}
+            className={`${styles.quantity} h-11 min-w-0 border-y border-zinc-300 bg-white text-center text-base font-semibold tabular-nums outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-600`}
             data-quantity-stepper-control inputMode="numeric" max={LIVE_COMMERCE_SELECTION_MAX_QUANTITY} min={1}
             onChange={(event) => onQuantity(product.id, Number(event.target.value))}
             onFocus={(event) => event.currentTarget.select()} pattern="[0-9]*" type="number" value={quantity} />
-          <button aria-label={copy.increase} className="inline-flex h-12 w-12 items-center justify-center rounded-r-lg border border-zinc-300 bg-zinc-50 text-zinc-800 active:bg-zinc-200 disabled:opacity-40"
+          <button aria-label={copy.increase} className="inline-flex h-11 w-11 items-center justify-center rounded-r-lg border border-zinc-300 bg-zinc-50 text-zinc-800 active:bg-zinc-200 disabled:opacity-40"
             disabled={quantity >= LIVE_COMMERCE_SELECTION_MAX_QUANTITY} onClick={() => onQuantity(product.id, quantity + 1)} type="button">
             <Plus aria-hidden className="size-4" />
           </button>
         </div>
-        <button className="inline-flex h-12 w-full min-w-0 items-center justify-center gap-1 rounded-lg bg-emerald-700 px-2 text-sm font-semibold text-white active:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:bg-zinc-300 disabled:text-zinc-600"
-          disabled={loading || !canSelectProducts || !priced} onClick={() => onAdd(product)}
-          title={!canSelectProducts || !priced ? copy.unavailableAction : undefined} type="button">
-          <Plus aria-hidden className="size-4 shrink-0" />{copy.add}
-        </button>
+        {canAddToOrder && priced ? (
+          <AddToCartButton
+            origin={{ route: "/cabinet/quick-order", sourceSurface: history ? "previously_purchased" : "quick_order" }}
+            productId={product.id}
+            selectedQuantity={loading ? null : quantity}
+          />
+        ) : (
+          <Link className="inline-flex min-h-11 items-center justify-center rounded-lg border border-emerald-700 px-2 text-sm font-semibold text-emerald-800" href={productHref} prefetch={false}>
+            {locale === "ro" ? "Detalii" : "Подробнее"}
+          </Link>
+        )}
       </div>
+      {canSelectProducts && priced && <button className="inline-flex min-h-10 items-center gap-1 text-[13px] font-medium text-zinc-600 hover:text-emerald-800"
+        disabled={loading} onClick={() => onAdd(product)} type="button">
+        <Plus aria-hidden className="size-4" />{copy.add}
+      </button>}
       <div aria-live="polite" className="flex flex-wrap items-center justify-between gap-x-2 text-xs font-medium text-emerald-800 empty:hidden">
         {selectedQuantity > 0 && <span className="font-semibold">{copy.inSelection}: {selectedQuantity} {copy.units}</span>}
         {feedback && <span>{feedback}</span>}

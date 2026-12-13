@@ -25,9 +25,11 @@ describe("B2B product-card compact action contract", () => {
     expect(action).toContain('className="h-11 min-h-11 w-full');
     expect(action).toContain("data-product-card-quantity");
     expect(action).toContain("style={{ height: 44, minHeight: 44 }}");
-    expect(action).toContain("h-11 min-h-11 min-w-0");
-    expect(action).toContain("data-product-card-primary-action");
-    expect(action).toContain("getQuickSelectionLabel(locale)");
+    const button = read("src/modules/orders/components/AddToCartButton.tsx");
+    expect(button).toContain("h-11 min-h-11 min-w-0");
+    expect(button).toContain("data-product-card-primary-action");
+    expect(action).toContain("<AddToCartButton");
+    expect(action).not.toContain("emitLiveCommerceSelectionAdd");
   });
 
   it("retains the underlying estimate and purchasing-list implementations outside the card", () => {

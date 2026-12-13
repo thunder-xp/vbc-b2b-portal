@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronRight, FileText, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { ProductCard } from "../../catalog/components/ProductCard";
@@ -30,28 +30,33 @@ export function OperationalDashboard({
   const available = workspace.capabilities.navigation.filter((item) => item.availability === "available" && item.href);
   const href = (key: (typeof available)[number]["key"]) => available.find((item) => item.key === key)?.href;
   const quickLinks = [
-    { icon: partnerNavigationIcons.catalog_full, href: href("catalog"), label: locale === "ro" ? "Catalog" : "Каталог" },
-    { icon: partnerNavigationIcons.cart, href: href("cart"), label: locale === "ro" ? "Coșurile mele" : "Мои корзины" },
-    { icon: partnerNavigationIcons.products_group, href: href("orders") && href("catalog") && selectionFullHref(periods.repeat), label: locale === "ro" ? "Produsele mele" : "Мои товары" },
-    { icon: partnerNavigationIcons.proposals, href: href("proposals"), label: locale === "ro" ? "Devize și oferte" : partnerText(locale, "nav.group.estimates") },
+    { hint: locale === "ro" ? "Caută echipamente" : "Найти оборудование", icon: partnerNavigationIcons.catalog_full, href: href("catalog"), label: locale === "ro" ? "Catalog" : "Каталог" },
+    { hint: locale === "ro" ? "Continuă achiziția" : "Продолжить закупку", icon: partnerNavigationIcons.cart, href: href("cart"), label: locale === "ro" ? "Coșurile mele" : "Мои корзины" },
+    { hint: locale === "ro" ? "Repetă achiziția" : "Повторить покупку", icon: RefreshCw, href: href("orders") && href("catalog") && selectionFullHref(periods.repeat), label: locale === "ro" ? "Produsele mele" : "Мои товары" },
+    { hint: locale === "ro" ? "Pregătește oferta" : "Подготовить предложение", icon: FileText, href: href("proposals"), label: locale === "ro" ? "Devize și oferte" : partnerText(locale, "nav.group.estimates") },
   ];
   return (
     <div className={styles.dashboard} data-operational-dashboard>
       <div className={styles.workspace} data-dashboard-workspace>
+        <header className="min-w-0">
+          <h1>{locale === "ro" ? "Spațiul tău de lucru" : "Ваше рабочее пространство"}</h1>
+          <p className="mt-1 text-sm text-zinc-600">{locale === "ro" ? "Instrumente pentru selecție, achiziții și pregătirea ofertelor" : "Инструменты для подбора, закупки и подготовки предложений"}</p>
+        </header>
         {quickLinks.some((item) => item.href) ? (
           <nav aria-label={locale === "ro" ? "Acces rapid" : "Быстрый доступ"} className={styles.shortcuts}>
-            {quickLinks.map(({ href, icon: Icon, label }) => href ? (
+            {quickLinks.map(({ href, icon: Icon, label, hint }) => href ? (
               <DashboardTrackedLink
-                className="group flex min-h-16 min-w-0 items-center gap-2 rounded-lg border border-zinc-200 bg-white p-2.5 text-sm font-semibold leading-tight text-zinc-900 transition-colors hover:border-emerald-500 hover:text-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-700"
+                className="group grid min-w-0 content-start items-start gap-1 rounded-xl border border-zinc-200 bg-white text-[15px] font-semibold leading-tight text-zinc-900 transition-colors hover:border-emerald-500 hover:text-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-700"
                 eventName="dashboard_quick_action_clicked"
                 href={href}
                 key={href}
                 sourceSurface="dashboard_shortcuts"
               >
-                <span className="grid size-9 shrink-0 place-items-center rounded-md bg-emerald-50 text-emerald-800 group-hover:bg-emerald-100">
-                  <Icon aria-hidden="true" className="size-5" />
+                <Icon aria-hidden="true" className="size-6 text-emerald-700 sm:size-7" />
+                <span>{label}</span>
+                <span className="flex items-center justify-between gap-1 text-[13px] font-normal leading-snug text-zinc-600">
+                  {hint}<ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 sm:block" />
                 </span>
-                {label}
               </DashboardTrackedLink>
             ) : null)}
           </nav>
@@ -149,17 +154,18 @@ export function discoveryProductVisibilityClass(index: number): string {
 function ContinueWork({ locale, workspace }: { locale: PartnerLocale; workspace: WorkspaceHomeDto }) {
   const continuations = workspace.continuationItems?.filter((item) => item.kind !== "purchasing_list") ?? [];
   if (!continuations.length) return null;
-  const linkClass = "flex min-h-16 min-w-0 items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 text-sm font-semibold text-emerald-900 hover:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-700";
+  const linkClass = "flex min-h-16 min-w-0 items-center gap-3 rounded-lg border border-zinc-100 bg-white px-3 py-2 text-sm font-semibold text-zinc-900 hover:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-700";
   return (
     <section aria-labelledby="continue-work" data-dashboard-section="priority-work">
       <h2 className="mb-2 text-lg font-semibold text-zinc-950" id="continue-work">{locale === "ro" ? "Continuă lucrul" : "Продолжить работу"}</h2>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-2">
         {continuations.map((item) => item.kind === "cart"
           ? <DashboardCartContinuation className={linkClass} key={item.id} locale={locale} />
           : <DashboardTrackedLink className={linkClass} key={item.id} href={item.href} eventName="dashboard_continue_work_clicked" sourceSurface="dashboard_estimate">
-            <span className="min-w-0">
-              <span className="block truncate text-xs text-zinc-600">{item.title || partnerText(locale, "dashboard.draft")}</span>
-              {partnerText(locale, "dashboard.prepareProposal")}
+            <FileText aria-hidden className="size-10 shrink-0 rounded-lg bg-emerald-50 p-2 text-emerald-700" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{item.title || partnerText(locale, "dashboard.draft")}</span>
+              <span className="text-[13px] font-normal text-zinc-600">{partnerText(locale, "dashboard.prepareProposal")}</span>
             </span>
             <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
           </DashboardTrackedLink>)}

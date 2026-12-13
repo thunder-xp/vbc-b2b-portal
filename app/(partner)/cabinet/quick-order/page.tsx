@@ -15,6 +15,7 @@ export default async function QuickOrderPage({ searchParams }: { searchParams?: 
     searchParams,
   ]);
   return <MobileQuickProductCommerce
+    canAddToOrder={Boolean(workspaceResult.success && workspaceResult.data.capabilities.productCard.canAddToOrder)}
     canSelectProducts={Boolean(workspaceResult.success && (
       workspaceResult.data.capabilities.productCard.canAddToOrder
       || workspaceResult.data.capabilities.canCreateCommercialProposal

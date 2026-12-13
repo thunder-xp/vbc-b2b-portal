@@ -57,7 +57,7 @@ export function PartnerLayout({
         initialCollapsed={Boolean(context.sidebarCollapsed)}
         navigation={context.navigation}
       />
-      <div className="transition-[padding] duration-150 lg:pl-72 lg:group-data-[sidebar-collapsed=true]/partner-shell:pl-20" data-partner-main-shell>
+      <div className="transition-[padding] duration-150 lg:pl-64 lg:group-data-[sidebar-collapsed=true]/partner-shell:pl-20" data-partner-main-shell>
         <PartnerHeader
           context={context}
           mobileNavigation={(
@@ -68,7 +68,7 @@ export function PartnerLayout({
             />
           )}
         />
-        <main className={`${styles.tableStandard} ${formStyles.formStandard} ${selectionStyles.selectionStandard} ${feedbackStyles.feedbackStandard} px-4 py-4 lg:px-8`} data-partner-content>{children}</main>
+        <main className={`${styles.tableStandard} ${formStyles.formStandard} ${selectionStyles.selectionStandard} ${feedbackStyles.feedbackStandard} px-4 py-4 lg:px-6`} data-partner-content>{children}</main>
       </div>
     </div>
     </LiveCommerceSelectionProvider>

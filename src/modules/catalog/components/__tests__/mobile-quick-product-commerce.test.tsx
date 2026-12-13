@@ -72,12 +72,12 @@ describe("mobile quick product commerce", () => {
     expect(input.parentElement?.querySelector("svg")).toHaveClass("left-3", "top-1/2", "-translate-y-1/2");
   });
 
-  it("isolates full-height drawer scrolling and shares quantity state and 48px steppers", () => {
+  it("isolates full-height drawer scrolling and shares quantity state and 44px steppers", () => {
     const previous = [1, 2].map(index => ({ ...pricedProduct, id: `previous-${index}`, purchaseCount: 2, totalQuantity: 4, lastQuantity: 2, lastPurchasedAt: "2026-08-12T10:00:00Z", repeatPurchaseDue: false }));
     render(<MobileQuickProductCommerce canSelectProducts locale="ru" previouslyPurchased={{ items: previous, totalCount: 2 }} />);
     const input = within(screen.getByTestId("previously-purchased-section")).getAllByRole("spinbutton")[0];
     expect(input).toHaveAttribute("data-quantity-stepper-control");
-    expect(input).toHaveClass("h-12");
+    expect(input).toHaveClass("h-11");
     fireEvent.change(input, { target: { value: "7" } });
     const showAll = screen.getByRole("button", { name: "Показать все" });
     showAll.focus();
@@ -175,6 +175,18 @@ describe("mobile quick product commerce", () => {
     expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(Array(2).fill("/api/catalog/quick-search?q=400540"));
   });
 
+  it("keeps purchasing permission separate from selection access", async () => {
+    vi.useRealTimers();
+    const user = userEvent.setup();
+    const { rerender } = render(<MobileQuickProductCommerce canSelectProducts locale="ru" />);
+    await user.type(screen.getByRole("searchbox"), "400540");
+    await screen.findByText("$50.60");
+    expect(screen.queryByRole("button", { name: "В корзину" })).toBeNull();
+    rerender(<MobileQuickProductCommerce canSelectProducts canAddToOrder locale="ru" />);
+    expect(screen.getByRole("button", { name: "В корзину" })).toBeEnabled();
+    expect(screen.queryByText("В набор")).toBeNull();
+  });
+
   it("adds the visible quantity to the shared selection and keeps search ready", async () => {
     vi.useRealTimers();
     const user = userEvent.setup();
@@ -185,7 +197,7 @@ describe("mobile quick product commerce", () => {
     await user.type(input, "400540");
     await screen.findByText("$50.60");
     await user.click(screen.getByRole("button", { name: "Увеличить количество" }));
-    await user.click(screen.getByRole("button", { name: "В набор" }));
+    await user.click(screen.getByRole("button", { name: "В подборку" }));
 
     expect(added).toHaveBeenCalledOnce();
     expect((added.mock.calls[0]?.[0] as CustomEvent).detail).toMatchObject({ product: { id: "product-1", sku: "400540" }, quantity: 2 });
@@ -195,7 +207,7 @@ describe("mobile quick product commerce", () => {
     expect(screen.queryByRole("link", { name: "Открыть каталог и категории" })).not.toBeInTheDocument();
 
     fireEvent.paste(input, { clipboardData: { getData: () => "400540" } });
-    expect(screen.getByRole("button", { name: "В набор" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "В подборку" })).toBeEnabled();
     expect(fetch).toHaveBeenCalledOnce();
     window.removeEventListener("novotech:live-selection-add", added);
   });
@@ -204,10 +216,11 @@ describe("mobile quick product commerce", () => {
     vi.useRealTimers();
     vi.stubGlobal("fetch", vi.fn(() => fetchResponse([{ ...pricedProduct, commercialView: { ...pricedProduct.commercialView, partnerPrice: null, partnerPriceMdl: null } }])));
     const user = userEvent.setup();
-    render(<MobileQuickProductCommerce canSelectProducts locale="ro" />);
+    render(<MobileQuickProductCommerce canAddToOrder canSelectProducts locale="ro" />);
     await user.type(screen.getByRole("searchbox", { name: "Caută produs după cod sau model" }), "400540");
     expect(await screen.findByText("Preț indisponibil")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "În selecție" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "În coș" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Adaugă la selecție" })).not.toBeInTheDocument();
   });
 
   it("shows RETAIL MDL alone when MSRP USD is missing", async () => {
@@ -225,7 +238,7 @@ describe("mobile quick product commerce", () => {
     expect(pricing).toHaveTextContent(/1\s332 MDL/);
     expect(pricing).not.toHaveTextContent("$75.00");
     expect(screen.getByText("В наличии: 492 шт.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "В набор" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "В подборку" })).toBeEnabled();
   });
 
   it("shows MSRP USD separately while preserving the truthful missing-RETAIL state in Romanian", async () => {
@@ -235,7 +248,7 @@ describe("mobile quick product commerce", () => {
       commercialView: { ...pricedProduct.commercialView, retailPriceMdl: null },
     }])));
     const user = userEvent.setup();
-    render(<MobileQuickProductCommerce canSelectProducts locale="ro" />);
+    render(<MobileQuickProductCommerce canAddToOrder canSelectProducts locale="ro" />);
     await user.type(screen.getByRole("searchbox"), "400540");
 
     const pricing = await screen.findByTestId("quick-search-pricing");
@@ -260,7 +273,7 @@ describe("mobile quick product commerce", () => {
     await user.type(screen.getByRole("searchbox"), "400540");
 
     expect(await screen.findByText("Розничная цена не указана")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "В набор" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "В подборку" })).toBeEnabled();
     expect(screen.getByRole("spinbutton", { name: "Количество" })).toHaveValue(1);
   });
 

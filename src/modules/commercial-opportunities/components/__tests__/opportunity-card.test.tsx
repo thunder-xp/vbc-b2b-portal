@@ -59,10 +59,10 @@ describe("OpportunityCard", () => {
     render(<OpportunityCard opportunity={base} />);
     expect(screen.getByText("Вы покупаете регулярно")).toBeInTheDocument();
     expect(screen.getByText("Последняя покупка — 32 дня назад. Обычно: 2 шт.")).toBeInTheDocument();
-    const primary = screen.getByRole("button", { name: "В набор" });
+    const primary = screen.getByRole("button", { name: "В корзину" });
     const dismiss = screen.getByRole("button", { name: /Не показывать/ });
     expect(primary).toHaveAttribute("data-action-level", "primary");
-    expect(primary).toHaveClass("min-h-11", "bg-emerald-700", "text-xs", "font-semibold");
+    expect(primary).toHaveClass("min-h-11", "bg-emerald-700", "text-sm", "font-semibold");
     expect(dismiss).toHaveAttribute("data-action-level", "icon");
     expect(dismiss).toHaveClass("size-11", "border-zinc-300", "bg-white");
     const tooltip = screen.getAllByRole("tooltip").find((item) => item.textContent === "Не показывать");
@@ -131,7 +131,7 @@ describe("OpportunityCard", () => {
       "В сравнение",
       "Не показывать: Camera",
     ]);
-    expect(screen.getByRole("button", { name: "В набор" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "В корзину" })).toBeInTheDocument();
   });
 
   it("renders only the permitted price serialized by the server", () => {
@@ -140,7 +140,7 @@ describe("OpportunityCard", () => {
     expect(screen.queryByText("Розничная цена")).not.toBeInTheDocument();
     expect(screen.queryByText("Ваша цена")).not.toBeInTheDocument();
     expect(screen.getByText("Цена уточняется")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "В набор" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "В корзину" })).not.toBeInTheDocument();
   });
 
   it("uses natural Romanian repeat language and a controlled quantity suggestion", () => {
@@ -167,21 +167,21 @@ describe("OpportunityCard", () => {
     expect(screen.getByRole("spinbutton", { name: "Cantitatea produsului" })).toHaveValue(1);
   });
 
-  it("adds a governed related product to the shared working selection without a server mutation", async () => {
-    const added = vi.fn();
-    window.addEventListener("novotech:live-selection-add", added);
+  it("sends a related product straight to the cart without refreshing the page", async () => {
     const user = userEvent.setup();
+    addToCartActionMock.mockResolvedValueOnce({ success: true, data: 1 });
     render(<OpportunityCard opportunity={related} />);
-
-    await user.click(screen.getByRole("button", { name: "В набор" }));
-    await user.click(screen.getByRole("button", { name: "В набор" }));
-
-    expect(added).toHaveBeenCalledTimes(2);
-    expect((added.mock.calls[0]?.[0] as CustomEvent).detail).toMatchObject({ product: { id: related.product!.id }, quantity: 1 });
-    expect(addToCartActionMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "В корзину" }));
+    expect(addToCartActionMock).toHaveBeenCalledWith(related.product!.id, 1, null);
     expect(routerRefresh).not.toHaveBeenCalled();
-    expect(screen.queryByText("В подборке")).not.toBeInTheDocument();
-    window.removeEventListener("novotech:live-selection-add", added);
+    expect(screen.queryByText("В набор")).not.toBeInTheDocument();
+  });
+
+  it("respects purchase permission and confirmed partner pricing", () => {
+    const { rerender } = render(<OpportunityCard opportunity={base} canAddToOrder={false} />);
+    expect(screen.queryByRole("button", { name: "В корзину" })).not.toBeInTheDocument();
+    rerender(<OpportunityCard opportunity={{ ...base, product: { ...base.product!, partnerPrice: null } }} />);
+    expect(screen.queryByRole("button", { name: "В корзину" })).not.toBeInTheDocument();
   });
 
   it("links only a resolved structured source product to its canonical PDP", () => {
@@ -200,15 +200,20 @@ describe("OpportunityCard", () => {
     expect(screen.getByRole("link", { name: "DH-IPC-HFW2531SP-S-0280B-S2" })).toHaveAttribute("href", "/cabinet/catalog/dh-ipc-hfw2531sp-s-0280b-s2");
   });
 
-  it("keeps an existing Cart line visible while allowing it into a separate working selection", () => {
+  it("keeps the existing cart line indicator when adding more units", () => {
     render(<OpportunityCard opportunity={{ ...base, product: { ...base.product!, alreadyInCart: true } }} />);
     expect(screen.getByText("Уже в корзине")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "В набор" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "В корзину" })).toBeInTheDocument();
   });
 
   it("does not offer an unavailable repeat product as an actionable purchase", () => {
     render(<OpportunityCard opportunity={{ ...base, product: { ...base.product!, availableQuantity: 0 } }} />);
-    expect(screen.queryByRole("button", { name: "В набор" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "В корзину" })).not.toBeInTheDocument();
+  });
+
+  it.each([1, null])("keeps a priced product eligible for server confirmation when stock is %s", (availableQuantity) => {
+    render(<OpportunityCard opportunity={{ ...base, type: "watched_product_back_in_stock", product: { ...base.product!, availableQuantity } }} />);
+    expect(screen.getByRole("button", { name: "В корзину" })).toBeEnabled();
   });
 
   it("shows low stock as factual availability context", () => {
@@ -218,6 +223,7 @@ describe("OpportunityCard", () => {
 
   it("renders confirmed arrival without relying on color", () => {
     const { container } = render(<OpportunityCard opportunity={{ ...base, type: "relevant_product_arrival_confirmed", reasonCode: "confirmed_arrival", reasonMetadata: { expectedDate: "2026-08-17", expectedQuantity: 140 }, secondaryReasons: ["repeat_purchase", "relevant_merchandising"], product: { ...base.product!, availableQuantity: 0, expectedArrivalDate: "2026-08-17", expectedArrivalQuantity: 140 } }} />);
+    expect(screen.getByRole("button", { name: "В корзину" })).toBeEnabled();
     expect(screen.getByText(/Поступление 140 шт/)).toBeInTheDocument();
     expect(screen.getByText("Поступление")).toBeInTheDocument();
     expect(container.querySelector('[data-opportunity-status]')).toHaveTextContent("Ожидается поступление");
