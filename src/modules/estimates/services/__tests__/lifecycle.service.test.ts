@@ -137,6 +137,23 @@ describe("EstimateLifecycleService", () => {
     }));
   });
 
+  it("selects only persisted product identities and rejects duplicate, foreign or non-product lines", async () => {
+    const { service, cart, estimates, aggregate } = makeDependencies(2);
+    vi.mocked(estimates.findAggregateById).mockResolvedValue({
+      ...aggregate, items: [...aggregate.items, { ...aggregate.items[0]!, id: "another", productId: "product-2", quantity: 4 }],
+    });
+    const cartId = "22222222-2222-4222-8222-222222222222";
+    const add = (lineIds: string[]) => service.addEquipmentToCart("user-1", "estimate-1", null, 3, cartId, { cartId, lineIds });
+    for (const lines of [[], ["item-1"], ["foreign"], ["item-0", "item-0"]]) {
+      await expect(add(lines)).rejects.toBeInstanceOf(InvalidStateError);
+    }
+    expect(cart.mergeEstimateProducts).not.toHaveBeenCalled();
+    await add(["another"]);
+    expect(cart.mergeEstimateProducts).toHaveBeenCalledWith("user-1", expect.objectContaining({
+      cartId, lines: [expect.objectContaining({ lineId: "another", productId: "product-2", quantity: 4 })],
+    }));
+  });
+
   it("uses the persisted archived estimate directly when no immutable proposal exists", async () => {
     const dependencies = makeDependencies();
     const archivedEstimate = {

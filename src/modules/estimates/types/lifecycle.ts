@@ -57,7 +57,7 @@ export type EstimateVersionListItemDto = {
   pdfDocumentId: string | null;
   pdfStatus: "queued" | "generating" | "ready" | "failed" | null;
   deliveries: ProposalDeliverySummaryDto[];
-  deliveryDefaults?: { recipientName: string; subject: string; message: string };
+  deliveryDefaults?: { recipientName: string; subject: string; message: string; locale?: import("./delivery").ProposalDeliveryLocale };
 };
 
 export type EstimateWorkflowDto = {
@@ -175,6 +175,7 @@ export type EstimateGuidedStateDto = {
 
 export type EstimateCartConversionSummary = {
   cartId: string;
+  addedProducts?: number;
   totalLines: number;
   catalogLines: number;
   fullyAvailable: number;
@@ -190,6 +191,7 @@ export type EstimateCartConversionSummary = {
 
 export type EstimateOrderConversionClassification =
   | "ORDERABLE"
+  | "PRICE_UNAVAILABLE"
   | "NON_ORDERABLE_WORK"
   | "EXTERNAL_NOMENCLATURE"
   | "PRODUCT_UNAVAILABLE"
@@ -220,7 +222,14 @@ export type EstimateOrderConversionLineDto = {
   expectedArrivalDate: string | null;
 };
 
+export type EstimateCartSelection = {
+  cartId: string | null;
+  newCartName?: string;
+  lineIds: string[];
+};
+
 export type EstimateOrderConversionPreviewDto = {
+  suggestedCartName?: string;
   estimateId: string;
   versionId: string | null;
   estimateRevision: number;

@@ -3,7 +3,8 @@
 import { Archive, Copy, Download, ExternalLink, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { recordBehaviorInteraction } from "../../behavior-analytics/components";
 
 import { ConfirmationDialog, IconActionTooltip } from "../../platform-ui";
 import { getEstimatesCopy, usePartnerLocale } from "../../partner-locale";
@@ -27,10 +28,17 @@ export function EstimateListActions({ estimateId, revision, archived, canDeleteA
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const copying = useRef(false);
   const duplicate = () => startTransition(async () => {
-    const result = await duplicateEstimateAction(estimateId);
-    setMessage(result.success ? copy.operationSucceeded : copy.operationFailed);
-    if (result.success) router.push(`/cabinet/estimates/${result.data.estimateId}`);
+    if (copying.current) return;
+    copying.current = true;
+    const result = await duplicateEstimateAction(estimateId).catch(() => null);
+    if (!result?.success) {
+      copying.current = false;
+      return setMessage(copy.operationFailed);
+    }
+    recordBehaviorInteraction({ eventName: "estimate_created", sourceSurface: "estimate_copy", route: "/cabinet/estimates" });
+    router.push(`/cabinet/estimates/${result.data.estimateId}`);
   });
   const archive = () => startTransition(async () => {
     setArchiveError(null);

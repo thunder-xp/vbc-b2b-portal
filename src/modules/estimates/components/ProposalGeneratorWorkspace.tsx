@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useSyncExternalStore, useTransition } from "react";
 
 import { ActionFeedback, actionClassName, FormField } from "../../platform-ui";
+import { recordBehaviorInteraction } from "../../behavior-analytics/components";
 import { getProposalGeneratorCopy, usePartnerLocale, type ProposalGeneratorCopy } from "../../partner-locale";
 import { createGeneratedEstimateAction, generateProposalDraftAction, recordProposalGuidedProgressAction, reviewProposalCctvAction } from "../actions/proposal-generator.actions";
 import { GENERATOR_SECTIONS, summarizeGeneratorPricing, type GeneratorRequirement } from "../services/proposal-generator";
@@ -68,6 +69,7 @@ export function ProposalGeneratorWorkspace({ currencies }: { currencies: string[
 
   const chooseMode = (value: GeneratorMode | null) => {
     reviewRevision.current += 1; setReviewPending(false); setReviewFailed(false);
+    if (value === "description") setGuidedDraft(undefined);
     setSelectedMode(value); setSession(null); setRequirements([]); setCompatibility(null); setMessage(null); setCreatePanelOpen(false);
     if (value) window.sessionStorage.setItem("novotech-proposal-generator-mode", value);
     else window.sessionStorage.removeItem("novotech-proposal-generator-mode");
@@ -87,7 +89,10 @@ export function ProposalGeneratorWorkspace({ currencies }: { currencies: string[
         requestKey: creationKey.current, requirements,
       });
       setMessage(result.success ? null : copy.operationFailed);
-      if (result.success) router.push(`/cabinet/estimates/${result.data.estimateId}?generatorSession=${session.id}`);
+      if (result.success) {
+        recordBehaviorInteraction({ eventName: "estimate_created", route: "/cabinet/estimates/generator", sourceSurface: "proposal_generator" });
+        router.push(`/cabinet/estimates/${result.data.estimateId}?generatorSession=${session.id}`);
+      }
     } catch {
       setMessage(copy.createFailed);
     }
@@ -110,6 +115,17 @@ export function ProposalGeneratorWorkspace({ currencies }: { currencies: string[
     <GeneratorHeader copy={copy} description={copy.descriptionHint} title={copy.descriptionTitle} />
     <section className="space-y-5 border-y border-zinc-200 bg-white px-4 py-6 sm:px-6">
       <button className={actionClassName.secondary} onClick={() => chooseMode(null)} type="button"><ChevronLeft className="size-4" />{copy.chooseMethod}</button>
+      <fieldset disabled={pending}>
+        <legend className="mb-2 text-sm font-medium">{copy.editableExamples}</legend>
+        <div className="flex flex-wrap gap-2">
+          {[[copy.intercom, copy.intercomExample], [guidedCopy.network, copy.networkExample]].map(([label, example]) =>
+            <button className={actionClassName.secondary} key={label} type="button"
+              disabled={Boolean(requirement.trim()) && requirement !== copy.intercomExample && requirement !== copy.networkExample}
+              onClick={() => { setRequirement(example); setMessage(null); generationKey.current = crypto.randomUUID(); }}>
+              {label}
+            </button>)}
+        </div>
+      </fieldset>
       <FormField helperText={copy.needDescriptionHint} label={copy.needDescription} required>{(props) => <textarea {...props} className="min-h-40 w-full resize-y rounded-md border border-zinc-300 bg-white p-3 text-sm outline-none focus:border-emerald-600 focus-visible:ring-2 focus-visible:ring-emerald-200" maxLength={4000} onChange={(event) => { setRequirement(event.target.value); generationKey.current = crypto.randomUUID(); }} placeholder={copy.needPlaceholder} value={requirement} />}</FormField>
       {message && <ActionFeedback kind="error" message={message} />}
       <button className={actionClassName.primary} disabled={pending || requirement.trim().length < 10 || !currencies.length} onClick={generate} type="button"><WandSparkles className="size-4" />{pending ? copy.generating : copy.generateDraft}</button>

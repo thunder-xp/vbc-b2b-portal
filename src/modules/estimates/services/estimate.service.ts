@@ -11,7 +11,6 @@ import {
 import { MembershipStatus } from "../../access-control/types";
 import type { CatalogService } from "../../catalog/services";
 import { isDefaultProductDescription } from "../../catalog/services/product-description-summary";
-import { rankQuickProductResults } from "../../catalog/services/quick-product-search";
 import type { PricingInventoryService } from "../../pricing-inventory/services";
 import { evaluateFreshness } from "../../integration/freshness";
 import type { AddEstimateLineInput, EstimateRepository, ExternalNomenclatureItemType, ExternalNomenclatureRecord, PartnerNomenclatureRecord, SaveEstimateCommercialInput } from "../repositories";
@@ -70,6 +69,7 @@ export type EstimateLineDto = {
   externalDemand?: import("../types").ExternalDemandState | null;
   imageUrl?: string | null;
   currentStock?: string | null;
+  currentPartnerPrice?: string | null;
   currentAvailableQuantity?: number | null;
   currentStockStatus?: "in_stock" | "low_stock" | "out_of_stock" | "expected" | "unknown" | null;
   productUnavailable?: boolean;
@@ -340,7 +340,7 @@ export interface EstimateService {
   createDraftWithProduct(userId: string, input: CreateEstimateWithProductCommand): Promise<{ estimateId: string; repeated: boolean }>;
   createDraftWithProducts(userId: string, input: CreateEstimateWithProductsCommand): Promise<{ estimateId: string; repeated: boolean }>;
   createFromPurchasingList(userId: string, input: { listId: string; name: string; requestKey: string; items: Array<{ itemId: string; productId: string; quantity: number }> }): Promise<{ estimateId: string; repeated: boolean; added: number; skipped: number }>;
-  getDetail(userId: string, estimateId: string): Promise<EstimateDetailDto>;
+  getDetail(userId: string, estimateId: string, options?: { currentPrices: boolean }): Promise<EstimateDetailDto>;
   saveDraft(userId: string, estimateId: string, input: SaveEstimateCommand): Promise<EstimateDetailDto>;
   saveCommercialDraft(userId: string, estimateId: string, input: SaveEstimateCommercialCommand): Promise<EstimateDetailDto>;
   addSection(userId: string, estimateId: string, expectedRevision: number, insertion: EstimateSectionInsertion): Promise<EstimateDetailDto>;
@@ -352,6 +352,7 @@ export interface EstimateService {
   updateLine(userId: string, estimateId: string, itemId: string, expectedRevision: number, input: { description: string; unit: EstimateUnit; quantity: number; sellingUnitPrice: number }): Promise<EstimateDetailDto>;
   removeLine(userId: string, estimateId: string, itemId: string, expectedRevision: number): Promise<EstimateDetailDto>;
   removeLines(userId: string, estimateId: string, itemIds: string[], expectedRevision: number): Promise<EstimateDetailDto>;
+  copyLines(userId: string, estimateId: string, itemIds: string[], expectedRevision: number, requestKey: string): Promise<EstimateDetailDto>;
   archive(userId: string, estimateId: string, expectedRevision: number): Promise<void>;
   deleteArchived(userId: string, estimateId: string, expectedRevision: number, requestKey: string): Promise<void>;
 }
@@ -667,7 +668,8 @@ export class DefaultEstimateService implements EstimateService {
     const commercialResolvedAt = performance.now();
     const commercialByProduct = new Map(commercial.map((view) => [view.productId, view]));
     const dto: EstimateProductPickerDto = {
-      products: rankQuickProductResults(input.search ?? "", result.products).map((product) => {
+      // The authorized partner page already ranks models, SKUs and attributes through Search 2.0.
+      products: result.products.map((product) => {
         const view = commercialByProduct.get(product.id);
         return {
           id: product.id,
@@ -756,7 +758,6 @@ export class DefaultEstimateService implements EstimateService {
     const currencies = await this.pricingInventoryService.listAvailableCurrencyCodes?.(userId) ?? [];
     const normalized = normalizeMetadata(input);
     const finalCustomerId = input.finalCustomerId ? normalizeUuid(input.finalCustomerId, "Выберите заказчика.") : null;
-    if (!finalCustomerId) throw new InvalidStateError("Выберите или создайте заказчика.");
     if (!currencies.includes(normalized.currencyCode)) {
       throw new InvalidStateError("Estimate currency is not available in published commercial data.");
     }
@@ -819,13 +820,13 @@ export class DefaultEstimateService implements EstimateService {
     return { ...result, added: lines.length, skipped: normalizedItems.length - lines.length };
   }
 
-  async getDetail(userId: string, estimateId: string): Promise<EstimateDetailDto> {
+  async getDetail(userId: string, estimateId: string, options?: { currentPrices: boolean }): Promise<EstimateDetailDto> {
     const companyId = await this.resolveCompany(userId, VIEW_PERMISSION);
     const [aggregate, canViewPartnerPrice] = await Promise.all([
       this.repository.findAggregateById(normalizeId(estimateId)),
       this.canViewPartnerPrice(userId, companyId),
     ]);
-    return this.projectDetailForCompany(userId, aggregate, companyId, canViewPartnerPrice);
+    return this.projectDetailForCompany(userId, aggregate, companyId, canViewPartnerPrice, options?.currentPrices);
   }
 
   async createDraftWithProduct(userId: string, input: CreateEstimateWithProductCommand): Promise<{ estimateId: string; repeated: boolean }> {
@@ -840,7 +841,6 @@ export class DefaultEstimateService implements EstimateService {
     await this.permissionService.ensurePermission(userId, companyId, PRICING_PERMISSION);
     const normalized = normalizeMetadata(input);
     const finalCustomerId = input.finalCustomerId ? normalizeUuid(input.finalCustomerId, "Выберите заказчика.") : null;
-    if (!finalCustomerId) throw new InvalidStateError("Выберите или создайте заказчика.");
     const currencies = await this.pricingInventoryService.listAvailableCurrencyCodes?.(userId) ?? [];
     if (!currencies.includes(normalized.currencyCode)) throw new InvalidStateError("Estimate currency is not available in published commercial data.");
     const lines = await this.buildProductLines(userId, { companyId, currencyCode: normalized.currencyCode }, input.selections);
@@ -861,14 +861,19 @@ export class DefaultEstimateService implements EstimateService {
     return this.projectDetailForCompany(userId, aggregate, companyId, canViewPartnerPrice);
   }
 
-  private async projectDetailForCompany(userId: string, aggregate: EstimateAggregate | null, companyId: string, canViewPartnerPrice: boolean): Promise<EstimateDetailDto> {
+  private async projectDetailForCompany(userId: string, aggregate: EstimateAggregate | null, companyId: string, canViewPartnerPrice: boolean, currentPrices = false): Promise<EstimateDetailDto> {
     if (!aggregate || aggregate.estimate.companyId !== companyId) throw new NotFoundError("Estimate was not found.");
     const productIds = [...new Set(aggregate.items.flatMap((item) => item.productId ? [item.productId] : []))];
     const references = new Map<string, Awaited<ReturnType<NonNullable<CatalogService["getProductReferencesByIds"]>>>[number]>();
     const images = new Map<string, string | null>();
     const unavailable = new Set<string>();
+    // Load the current partner quote alongside stock once when opening the editor.
+    // Autosave keeps the stock-only projection and the saved cost basis.
+    const includePrices = currentPrices && canViewPartnerPrice;
     const stockPromise = (productIds.length
-      ? this.pricingInventoryService.getProductStockViews?.(userId, productIds) ?? Promise.resolve([])
+      ? includePrices
+        ? this.pricingInventoryService.getProductCommercialViews(userId, productIds)
+        : this.pricingInventoryService.getProductStockViews?.(userId, productIds) ?? Promise.resolve([])
       : Promise.resolve([])).catch(() => {
         // Optional live presentation must not turn a committed Save into a false failure.
         console.warn({ event: "estimate_stock_projection_unavailable", estimateId: aggregate.estimate.id, productCount: productIds.length });
@@ -877,18 +882,19 @@ export class DefaultEstimateService implements EstimateService {
     if (productIds.length && this.catalogService.getProductReferencesByIds) {
       const products = await this.catalogService.getProductReferencesByIds(userId, productIds);
       products.forEach((product) => { images.set(product.productId, product.thumbnail); references.set(product.productId, product); });
-      products.filter(product => product.publicationState !== "published").forEach(product => unavailable.add(product.productId));
+      productIds.filter(id => references.get(id)?.publicationState !== "published").forEach(id => unavailable.add(id));
     } else if (productIds.length) {
       const products = await this.catalogService.getProductsByIds(userId, productIds);
       products.forEach((product) => images.set(product.id, product.imageUrl));
     }
-    const stocks = new Map((await stockPromise).map(item => [item.productId, item.stock]));
+    const stocks = new Map((await stockPromise).map(item => [item.productId, item]));
     const detail = projectEstimateDetail(
       toCommercialDetail(aggregate, images),
       canViewPartnerPrice,
     );
     return { ...detail, lines: detail.lines.map(line => {
       const reference = line.productId ? references.get(line.productId) : null;
+      const current = line.productId ? stocks.get(line.productId) : null;
       const description = line.lineType === "product" && reference?.descriptionSummary && isDefaultProductDescription(line.description, line.productName)
         ? reference.descriptionSummary
         : line.description;
@@ -896,9 +902,14 @@ export class DefaultEstimateService implements EstimateService {
       productName: reference?.name ?? line.productName ?? null,
       productSlug: reference?.slug ?? null,
       description,
-      currentStock: line.productId ? stocks.get(line.productId)?.label ?? null : null,
-      currentAvailableQuantity: line.productId ? stocks.get(line.productId)?.exactAvailableQuantity ?? null : null,
-      currentStockStatus: line.productId ? stocks.get(line.productId)?.status ?? null : null,
+      ...(includePrices && line.productId ? {
+        currentPartnerPrice: current && "partnerPrice" in current && !unavailable.has(line.productId)
+          ? current.partnerPrice?.formattedAmount ?? null
+          : null,
+      } : {}),
+      currentStock: current?.stock?.label ?? null,
+      currentAvailableQuantity: current?.stock?.exactAvailableQuantity ?? null,
+      currentStockStatus: current?.stock?.status ?? null,
       productUnavailable: line.productId ? unavailable.has(line.productId) : false,
     }; }) };
   }
@@ -985,7 +996,14 @@ export class DefaultEstimateService implements EstimateService {
     const estimate = await this.ensureDraft(userId, estimateId, PRICING_PERMISSION, expectedRevision);
     const lines = await this.buildProductLines(userId, estimate, selections);
     await this.addLinesSafely(estimateId, expectedRevision, lines, insertion);
-    return this.getDetail(userId, estimateId);
+    const detail = await this.getDetail(userId, estimateId);
+    if (detail.commercialMode === "retail_only") return detail;
+    const prices = new Map(lines.map(line => [line.productId, line.sourceUnitPrice !== null && line.sourceCurrencyCode
+      ? formatMoney(line.sourceUnitPrice, line.sourceCurrencyCode)
+      : null]));
+    return { ...detail, lines: detail.lines.map(line => line.productId && prices.has(line.productId)
+      ? { ...line, currentPartnerPrice: prices.get(line.productId) }
+      : line) };
   }
 
   private async buildProductLines(userId: string, estimate: Pick<Estimate, "companyId" | "currencyCode">, selections: Array<{ productId: string; quantity: number }>): Promise<AddEstimateLineInput[]> {
@@ -1157,6 +1175,24 @@ export class DefaultEstimateService implements EstimateService {
     return this.getDetail(userId, estimateId);
   }
 
+  async copyLines(userId: string, estimateId: string, itemIds: string[], expectedRevision: number, requestKey: string): Promise<EstimateDetailDto> {
+    const companyId = await this.resolveCompany(userId, PRICING_PERMISSION);
+    await this.permissionService.ensurePermission(userId, companyId, MANAGE_PERMISSION);
+    const target = await this.repository.findById(normalizeId(estimateId));
+    if (!target || target.companyId !== companyId) throw new NotFoundError("Estimate was not found.");
+    if (target.status !== "draft") throw new InvalidStateError("Only draft estimates can be changed.");
+    if (!itemIds.length || itemIds.length > 100) throw new InvalidStateError("Select between 1 and 100 estimate lines.");
+    const ids = itemIds.map(id => normalizeUuid(id, "Позиция сметы некорректна."));
+    if (new Set(ids).size !== ids.length) throw new InvalidStateError("Позиции сметы не должны повторяться.");
+    try {
+      // The locked RPC checks the replay ledger before the revision, including after a lost response.
+      await this.repository.copyLines(target.id, ids, normalizeRevision(expectedRevision), normalizeUuid(requestKey, "Ключ копирования некорректен."));
+    } catch (error) {
+      handleRepositoryConflict(error);
+    }
+    return this.getDetail(userId, target.id);
+  }
+
   async archive(userId: string, estimateId: string, expectedRevision: number): Promise<void> {
     await this.resolveCompany(userId, VIEW_PERMISSION);
     try {
@@ -1302,9 +1338,9 @@ export class DefaultEstimateService implements EstimateService {
       expectedRevision: input.expectedRevision,
       settings: {
         ...metadata,
-        finalCustomerId: input.finalCustomerId
-          ? normalizeUuid(input.finalCustomerId, "Выберите заказчика.")
-          : aggregate.estimate.finalCustomerId ?? null,
+        finalCustomerId: input.finalCustomerId === undefined
+          ? aggregate.estimate.finalCustomerId ?? null
+          : input.finalCustomerId === null ? null : normalizeUuid(input.finalCustomerId, "Выберите заказчика."),
         currencyRate: currencyChanged ? oldToNewRate : aggregate.estimate.currencyRate,
         currencyRateEffectiveDate: currencyChanged ? rateSnapshot!.effectiveDate : aggregate.estimate.currencyRateEffectiveDate,
         vatMode,
@@ -1419,40 +1455,23 @@ export function projectEstimateDetail(
   canViewPartnerPrice: boolean,
 ): EstimateDetailDto {
   if (canViewPartnerPrice) return detail;
-  const {
-    currencyRate: _currencyRate,
-    currencyRateEffectiveDate: _currencyRateEffectiveDate,
-    ...safeDetail
-  } = detail;
-  const {
-    grossProfit: _grossProfit,
-    profitIncompleteLineCount: _profitIncompleteLineCount,
-    overallMarginPercent: _overallMarginPercent,
-    ...safeTotals
-  } = detail.totals;
-
+  const safeDetail = { ...detail, totals: { ...detail.totals } };
+  delete safeDetail.currencyRate;
+  delete safeDetail.currencyRateEffectiveDate;
+  delete safeDetail.totals.grossProfit;
+  delete safeDetail.totals.profitIncompleteLineCount;
+  delete safeDetail.totals.overallMarginPercent;
   return {
     ...safeDetail,
     commercialMode: "retail_only",
-    totals: safeTotals,
-    lines: detail.lines.map((line) => {
-      const {
-        sourcePrice: _sourcePrice,
-        sourceCurrencyCode: _sourceCurrencyCode,
-        sourceSnapshotAt: _sourceSnapshotAt,
-        internalCostUnitPrice: _internalCostUnitPrice,
-        convertedCostUnitPrice: _convertedCostUnitPrice,
-        exchangeRate: _exchangeRate,
-        exchangeRateEffectiveDate: _exchangeRateEffectiveDate,
-        markupPercent: _markupPercent,
-        marginPercent: _marginPercent,
-        ...safeLine
-      } = line;
-      return {
-        ...safeLine,
-        pricingMode: "direct",
-        pricingInputValue: line.sellingUnitPrice,
-      };
+    lines: detail.lines.map(line => {
+      const safeLine = { ...line };
+      for (const field of [
+        "sourcePrice", "currentPartnerPrice", "sourceCurrencyCode", "sourceSnapshotAt",
+        "internalCostUnitPrice", "convertedCostUnitPrice", "exchangeRate", "exchangeRateEffectiveDate",
+        "markupPercent", "marginPercent",
+      ] as const) delete safeLine[field];
+      return { ...safeLine, pricingMode: "direct", pricingInputValue: line.sellingUnitPrice };
     }),
   };
 }

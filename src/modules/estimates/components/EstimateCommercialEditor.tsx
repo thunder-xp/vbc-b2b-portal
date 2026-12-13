@@ -28,6 +28,7 @@ import {
   formatPartnerDate,
   formatPartnerDateTime,
   formatPartnerMoney,
+  estimateUnitLabel,
   estimateWorkNameForLocale,
   partnerText,
   usePartnerLocale,
@@ -36,18 +37,30 @@ import {
 } from "../../partner-locale";
 import {
   checkEstimateCommercialStateAction,
+  copyEstimateLinesAction,
   archiveEstimateAction,
   removeEstimateLineAction,
+  removeEstimateLinesAction,
   saveEstimateCommercialAction,
 } from "../actions/estimate.actions";
 import { canonicalEstimateWorkName } from "../estimate-work-labels";
 import {
   calculateEstimateCommercials,
+  describeEstimateCosts,
   convertMoney,
   EstimateCalculationError,
   profitCostBasisForLineType,
   resolveCurrencyRate,
 } from "../services/commercial-calculation";
+import {
+  applyBulkDiscount,
+  applyBulkMarkup,
+  bulkMoveTargets,
+  moveBulkLines,
+  resetBulkToPartnerPrice,
+  updateBulkQuantity,
+  type EstimateBulkResult,
+} from "../services/estimate-bulk-operations";
 import { deriveEstimateDraftReadiness } from "../services/draft-readiness";
 import {
   deriveEstimateEditorWarnings,
@@ -82,6 +95,7 @@ import {
 } from "./EstimateLinePicker";
 import { EstimateWorkflowPanel } from "./EstimateWorkflowPanel";
 import { EstimateQuickAdd } from "./EstimateQuickAdd";
+import { EstimateBulkToolbar } from "./EstimateBulkToolbar";
 import { estimateStockQuantity } from "./estimate-stock-label";
 import {
   canonicalEstimatePdfFileName,
@@ -159,6 +173,8 @@ export function EstimateCommercialEditor({
   const [commercialCheck, setCommercialCheck] =
     useState<EstimateCommercialCheckDto | null>(null);
   const [checkedLineIds, setCheckedLineIds] = useState<Set<string>>(new Set());
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const copyRequest = useRef<{ signature: string; key: string } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saveState, setSaveState] = useState<"saved" | "dirty" | "saving" | "error">("saved");
   const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
@@ -170,6 +186,8 @@ export function EstimateCommercialEditor({
     useState<EstimatePdfReadyDetail | null>(null);
   const draftRef = useRef(draft);
   const estimateRef = useRef(estimate);
+  const hasHadProducts = useRef(estimate.lines.some(line => line.lineType === "product"));
+  const duplicating = useRef(false);
   const dirtyRef = useRef(dirty);
   const savePromiseRef = useRef<Promise<EstimateDetailDto | null> | null>(null);
   const mobileActionsTriggerRef = useRef<HTMLButtonElement>(null);
@@ -188,6 +206,7 @@ export function EstimateCommercialEditor({
   const isDraft = estimate.status === "draft";
   const controlsDisabled = !isDraft || pending || inserting;
   const retailOnly = estimate.commercialMode === "retail_only";
+  const allowSelection = isDraft && workflow.permissions.canManage;
   const latestProposal = workflow.versions[0] ?? null;
 
   const preview = useMemo(() => {
@@ -230,8 +249,8 @@ export function EstimateCommercialEditor({
       };
     }
   }, [copy.loadError, draft]);
+  const calculatedById = useMemo(() => new Map(preview.value?.lines.map((line) => [line.id, line]) ?? []), [preview.value]);
   const draftReadiness = useMemo(() => {
-    const calculatedById = new Map(preview.value?.lines.map((line) => [line.id, line]) ?? []);
     return deriveEstimateDraftReadiness({
       applicable: isDraft && (estimate.lifecycleStatus ?? "draft") === "draft",
       dirty,
@@ -254,7 +273,7 @@ export function EstimateCommercialEditor({
         pdfStatus: latestProposal.pdfStatus,
       } : null,
     });
-  }, [dirty, draft.currencyCode, draft.lines, estimate.lifecycleStatus, estimate.revision, isDraft, latestProposal, preview, workflow.permissions.canManage]);
+  }, [calculatedById, dirty, draft.currencyCode, draft.lines, estimate.lifecycleStatus, estimate.revision, isDraft, latestProposal, preview, workflow.permissions.canManage]);
   const summaryWarnings = useMemo(
     () => deriveEstimateEditorWarnings(draft.lines, commercialCheck, preview.value?.lines ?? []),
     [commercialCheck, draft.lines, preview.value?.lines],
@@ -330,7 +349,12 @@ export function EstimateCommercialEditor({
     setMessage(null);
   };
   const acceptServer = (next: EstimateDetailDto, nextMessage: string) => {
-    const acceptedDraft = toDraft(next);
+    if (!hasHadProducts.current && next.lines.some(line => line.lineType === "product")) {
+      hasHadProducts.current = true;
+      recordBehaviorInteraction({ eventName: "estimate_product_added", route: "/cabinet/estimates/detail", sourceSurface: "estimate_first_product" });
+    }
+    const acceptedDraft = toDraft(next, draftRef.current);
+    setSelectedIds(new Set());
     estimateRef.current = next;
     draftRef.current = acceptedDraft;
     dirtyRef.current = false;
@@ -351,11 +375,15 @@ export function EstimateCommercialEditor({
     after?: () => void,
   ) =>
     startTransition(async () => {
-      const result = await operation();
-      if (result.success) {
-        acceptServer(result.data, result.message);
-        after?.();
-      } else setMessage(result.message);
+      try {
+        const result = await operation();
+        if (result.success) {
+          acceptServer(result.data, copy.operationSucceeded);
+          after?.();
+        } else setMessage(locale === "ro" ? copy.operationFailed : result.message);
+      } catch {
+        setMessage(copy.operationFailed);
+      }
     });
 
   const persistDraft = useCallback((): Promise<EstimateDetailDto | null> => {
@@ -392,7 +420,7 @@ export function EstimateCommercialEditor({
     setSaveState("saving");
     const request = saveEstimateCommercialAction(currentEstimate.id, payload).then((result) => {
       if (!result.success) {
-        setMessage(result.message);
+        setMessage(locale === "ro" ? copy.operationFailed : result.message);
         setSaveState("error");
         return null;
       }
@@ -402,13 +430,13 @@ export function EstimateCommercialEditor({
         ? current
         : (canonicalTargetSectionId(result.data.sections, "equipment") ?? ""));
       if (draftRef.current === snapshot) {
-        const acceptedDraft = toDraft(result.data);
+        const acceptedDraft = toDraft(result.data, snapshot);
         draftRef.current = acceptedDraft;
         dirtyRef.current = false;
         setDraft(acceptedDraft);
         setDirty(false);
         setSaveState("saved");
-        setMessage(result.message);
+        setMessage(null);
       } else {
         setSaveState("dirty");
       }
@@ -422,7 +450,7 @@ export function EstimateCommercialEditor({
     });
     savePromiseRef.current = request;
     return request;
-  }, [copy.operationFailed, currencyChangePolicy, setMessage]);
+  }, [copy.operationFailed, currencyChangePolicy, locale, setMessage]);
   const save = () => {
     if (!preview.value) {
       setMessage(preview.error);
@@ -468,6 +496,7 @@ export function EstimateCommercialEditor({
     sectionId: string,
     mode: EstimateLinePickerMode,
   ) => {
+    setSelectedIds(new Set());
     setTargetSectionId(sectionId);
     setPickerMode(mode === "external" ? mode : null);
     requestAnimationFrame(() =>
@@ -489,6 +518,23 @@ export function EstimateCommercialEditor({
     draft.sections,
     "equipment",
   );
+  const costs = useMemo(() => {
+    if (retailOnly || !preview.value) return null;
+    const equipment = presentationSections.find(section => section.config.key === "equipment");
+    const hasWorks = draft.lines.some(line => line.lineType === "service");
+    return describeEstimateCosts(equipment?.lines ?? [], calculatedById, preview.value, hasWorks);
+  }, [calculatedById, draft.lines, presentationSections, preview.value, retailOnly]);
+  const applySelection = (result: EstimateBulkResult) => {
+    if (result.changedCount) update(current => ({ ...current, lines: result.lines }));
+    if (result.skippedCount) setMessage(copy.skippedRows.replace("{count}", String(result.skippedCount)));
+  };
+  const copySelection = () => {
+    const ids = [...selectedIds];
+    const signature = JSON.stringify([estimate.id, estimate.revision, ids]);
+    if (copyRequest.current?.signature !== signature) copyRequest.current = { signature, key: crypto.randomUUID() };
+    const requestKey = copyRequest.current.key;
+    mutate(() => copyEstimateLinesAction(estimate.id, ids, estimate.revision, requestKey), () => { copyRequest.current = null; });
+  };
   const insertionSection = presentationSections.find(section => section.targetSectionId === targetSectionId);
   const insertionGroup = insertionSection?.config.defaultMode === "service" ? "works" : insertionSection?.config.key ?? "equipment";
   const runDraftPrimaryAction = (readiness: EstimateDraftReadinessDto) => {
@@ -620,7 +666,7 @@ export function EstimateCommercialEditor({
   }, [closeMobileActions, mobileActionsOpen]);
 
   const undoChanges = () => {
-    const restored = toDraft(estimateRef.current);
+    const restored = toDraft(estimateRef.current, draftRef.current);
     draftRef.current = restored;
     dirtyRef.current = false;
     setDraft(restored);
@@ -629,11 +675,18 @@ export function EstimateCommercialEditor({
     closeActionMenus();
   };
   const duplicateEstimate = () => {
+    if (duplicating.current) return;
+    duplicating.current = true;
     closeActionMenus();
     startTransition(async () => {
-      const result = await duplicateEstimateAction(estimate.id);
-      setMessage(result.message);
-      if (result.success) router.push(`/cabinet/estimates/${result.data.estimateId}`);
+      const result = await duplicateEstimateAction(estimate.id).catch(() => null);
+      setMessage(result?.message ?? copy.operationFailed);
+      if (!result?.success) {
+        duplicating.current = false;
+        return;
+      }
+      recordBehaviorInteraction({ eventName: "estimate_created", sourceSurface: "estimate_copy", route: "/cabinet/estimates/detail" });
+      router.push(`/cabinet/estimates/${result.data.estimateId}`);
     });
   };
   const archiveEstimate = () => {
@@ -830,7 +883,30 @@ export function EstimateCommercialEditor({
             </button> : null}
           </div>
         </div>
-        {isDraft && insertionSection && targetSectionId ? <div className="mt-2 min-w-0 space-y-2" data-testid="estimate-composition-lane">
+        {allowSelection && selectedIds.size ? (
+          <EstimateBulkToolbar
+            selectedCount={selectedIds.size}
+            lineCount={draft.lines.length}
+            sections={bulkMoveTargets(presentationSections, selectedIds).map(section => ({
+              id: section.targetSectionId!,
+              name: section.customName ?? sectionName(section.config.key, copy),
+            }))}
+            dirty={dirty}
+            disabled={controlsDisabled}
+            showConfidentialControls={!retailOnly && draft.lines.some(line => selectedIds.has(line.id) && line.lineType === "product")}
+            onQuantity={value => applySelection(updateBulkQuantity(draft.lines, selectedIds, value))}
+            onDiscount={value => applySelection(applyBulkDiscount(draft.lines, selectedIds, value))}
+            onMarkup={value => applySelection(applyBulkMarkup(draft.lines, selectedIds, value))}
+            onResetPrice={() => applySelection(resetBulkToPartnerPrice(draft.lines, selectedIds))}
+            onMove={sectionId => {
+              applySelection(moveBulkLines(draft.lines, selectedIds, sectionId));
+              setSelectedIds(new Set());
+            }}
+            onCopy={copySelection}
+            onRemove={() => mutate(() => removeEstimateLinesAction(estimate.id, [...selectedIds], estimate.revision))}
+            onClear={() => setSelectedIds(new Set())}
+          />
+        ) : isDraft && insertionSection && targetSectionId ? <div className="mt-2 min-w-0 space-y-2" data-testid="estimate-composition-lane">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <div role="group" aria-label={locale === "ro" ? "Secțiunea destinație" : "Раздел добавления"} className="flex rounded-md border border-zinc-200 bg-zinc-50 p-0.5">
               {([
@@ -886,6 +962,7 @@ export function EstimateCommercialEditor({
             </Field>
             <div className="min-w-0 max-w-full" data-testid="estimate-customer-field">
             <FinalCustomerPicker
+              optional
               disabled={controlsDisabled}
               initialName={draft.customerName}
               onChange={(customer) =>
@@ -1030,6 +1107,23 @@ export function EstimateCommercialEditor({
                 key={canonical.key}
               >
                 <div className="flex min-h-14 items-center gap-2 border-b border-zinc-200 px-3 py-2">
+                  {allowSelection && sectionLines.length > 0 && (
+                    <input type="checkbox" className="size-4 shrink-0 accent-emerald-700" disabled={controlsDisabled}
+                      aria-label={`${copy.selectSection} · ${localizedSectionName}`}
+                      checked={sectionLines.every(line => selectedIds.has(line.id))}
+                      onChange={event => {
+                        const checked = event.target.checked;
+                        setSelectedIds(current => {
+                          const next = new Set(current);
+                          for (const line of sectionLines) {
+                            if (checked) next.add(line.id);
+                            else next.delete(line.id);
+                          }
+                          return next;
+                        });
+                      }}
+                    />
+                  )}
                   <button
                     aria-expanded={!isCollapsed}
                     aria-label={`${isCollapsed ? copy.expandSection : copy.collapseSection}: ${localizedSectionName}`}
@@ -1080,9 +1174,7 @@ export function EstimateCommercialEditor({
                     <div className="divide-y divide-zinc-100">
                       {sectionLines.length ? (
                         sectionLines.map((line) => {
-                          const calculated = preview.value?.lines.find(
-                            (item) => item.id === line.id,
-                          );
+                          const calculated = calculatedById.get(line.id);
                           const productName = line.productName ?? line.description;
                           const displayedDescription = line.lineType === "service"
                             ? estimateWorkNameForLocale(line.description, locale)
@@ -1102,7 +1194,8 @@ export function EstimateCommercialEditor({
                                 className={`${isWorksSection ? "grid-cols-[minmax(0,1fr)_2.75rem] xl:grid-cols-[minmax(0,1fr)_4.5rem_6.5rem_6rem_2.75rem]" : "grid-cols-[3rem_minmax(0,1fr)_2.75rem] xl:grid-cols-[3rem_minmax(0,1fr)_6rem_4.5rem_6.5rem_6rem_2.75rem]"} grid items-start gap-2`}
                                 data-testid="estimate-line-grid"
                               >
-                                {!isWorksSection ? <div className="flex size-12 items-center justify-center overflow-hidden rounded border border-zinc-200 bg-zinc-50">
+                                {!isWorksSection ? <div className="relative flex size-12 items-center justify-center overflow-hidden rounded border border-zinc-200 bg-zinc-50">
+                                  {allowSelection && <input type="checkbox" aria-label={`${copy.selectRow} ${line.position}`} className="absolute left-0 top-0 z-[1] size-4 rounded-sm bg-white accent-emerald-700" disabled={controlsDisabled} checked={selectedIds.has(line.id)} onChange={() => setSelectedIds(current => toggleSet(current, line.id))} />}
                                   {line.lineType === "product" ||
                                   line.lineType === "external" ? (
                                     <ProductLineThumbnail
@@ -1135,11 +1228,17 @@ export function EstimateCommercialEditor({
                                     <div className="mt-1 flex min-h-4 flex-wrap items-center gap-2">
                                       <span className={lineTypeTone(line.lineType)}>{lineTypeLabel(line.lineType, copy)}</span>
                                       {line.sku ? <span className="text-[10px] text-zinc-500">SKU {line.sku}</span> : null}
+                                      {!retailOnly && <span className="text-[11px] font-medium text-zinc-700">
+                                        {copy.currentPurchase} · {line.productUnavailable ? "—" : line.currentPartnerPrice ?? "—"}
+                                      </span>}
                                     </div>
                                     {line.description && line.description !== productName ? <p className={`${expandedDescriptions.has(line.id) ? "whitespace-normal" : "line-clamp-1"} mt-1 min-w-0 text-xs leading-4 text-zinc-600`} title={line.description}>{line.description}</p> : null}
                                   </div>
                                 ) : (
+                                  <div className="flex min-w-0 items-center gap-2">
+                                  {allowSelection && isWorksSection && <input type="checkbox" aria-label={`${copy.selectRow} ${line.position}`} className="size-4 shrink-0 accent-emerald-700" disabled={controlsDisabled} checked={selectedIds.has(line.id)} onChange={() => setSelectedIds(current => toggleSet(current, line.id))} />}
                                   <Field
+                                    className="flex-1"
                                     label={copy.position}
                                     labelClassName="xl:sr-only"
                                   >
@@ -1164,6 +1263,7 @@ export function EstimateCommercialEditor({
                                       {line.sku ? <span className="text-[10px] text-zinc-500">SKU {line.sku}</span> : null}
                                     </div>
                                   </Field>
+                                  </div>
                                 )}
                                 {!isWorksSection ? <p className={`col-span-3 flex items-center gap-2 rounded px-2 py-1 text-xs xl:col-span-1 xl:min-h-11 ${stockTone.container} ${stockTone.text}`} data-testid="estimate-line-stock">{line.lineType === "product" ? <><span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${stockTone.indicator}`} /><span>{estimateStockQuantity({ stockStatus: line.productUnavailable ? "out_of_stock" : line.currentStockStatus, availableQuantity: line.currentAvailableQuantity })}</span></> : "—"}</p> : null}
                                 <div className={`${isWorksSection ? "col-span-2" : "col-span-3"} grid grid-cols-3 gap-2 xl:contents`}>
@@ -1214,7 +1314,12 @@ export function EstimateCommercialEditor({
                                       }
                                       value={line.pricingInputValue}
                                     />
-                                    {line.lineType === "product" && calculated?.markupPercent !== null && calculated?.markupPercent !== undefined ? (
+                                    {line.pricingMode !== "direct" && calculated?.sellingUnitPrice != null && (
+                                      <span className="mt-1 block text-[11px] font-medium text-zinc-700">
+                                        {copy.calculatedSellingPrice.replace("{value}", money(calculated.sellingUnitPrice, draft.currencyCode, locale))}
+                                      </span>
+                                    )}
+                                    {!retailOnly && line.lineType === "product" && line.pricingMode !== "markup" && calculated?.markupPercent !== null && calculated?.markupPercent !== undefined ? (
                                       <span className={`mt-1 block text-[11px] font-medium leading-4 ${calculated.markupPercent < 0 ? "text-red-700" : "text-zinc-500"}`} data-negative-markup={calculated.markupPercent < 0 ? "true" : undefined}>
                                         {copy.markupValue.replace("{value}", formatPercent(calculated.markupPercent, locale))}
                                       </span>
@@ -1269,7 +1374,10 @@ export function EstimateCommercialEditor({
                                           value={line.description}
                                         />
                                       </Field> : null}
-                                      {line.lineType === "product" && line.convertedCostUnitPrice && line.convertedCostUnitPrice > 0 ? <Field label={copy.pricingMethod}>
+                                      {!retailOnly && line.lineType === "product" && line.convertedCostUnitPrice != null && (
+                                        <p className="text-xs text-zinc-600">{copy.purchaseBasis} · {money(line.convertedCostUnitPrice, draft.currencyCode, locale)}</p>
+                                      )}
+                                      {!retailOnly && line.lineType === "product" && line.convertedCostUnitPrice && line.convertedCostUnitPrice > 0 ? <Field label={copy.pricingMethod}>
                                         <select
                                           className={`${inputClass} w-full`}
                                           disabled={controlsDisabled}
@@ -1301,7 +1409,7 @@ export function EstimateCommercialEditor({
                                           }
                                           value={line.unit}
                                         >
-                                          {units.map((unit) => <option key={unit} value={unit}>{unitLabel(unit, locale)}</option>)}
+                                          {units.map((unit) => <option key={unit} value={unit}>{estimateUnitLabel(unit, locale)}</option>)}
                                         </select>
                                       </Field>
                                       <Field label={copy.lineDiscount}>
@@ -1384,7 +1492,7 @@ export function EstimateCommercialEditor({
             }}
             preview={preview.value}
             sections={presentationSections}
-            showProfit={!retailOnly}
+            costs={costs}
             warnings={summaryWarnings}
             vatMode={draft.vatMode}
             vatRatePercent={draft.vatRatePercent}
@@ -1793,7 +1901,7 @@ function Summary({
   onCurrencyChange,
   preview,
   sections,
-  showProfit,
+  costs,
   warnings,
   vatMode,
   vatRatePercent,
@@ -1807,7 +1915,7 @@ function Summary({
   onCurrencyChange: (currency: string) => void;
   preview: ReturnType<typeof calculateEstimateCommercials> | null;
   sections: PresentationSection[];
-  showProfit: boolean;
+  costs: ReturnType<typeof describeEstimateCosts> | null;
   warnings: EstimateEditorWarning[];
   vatMode: EstimateVatMode;
   vatRatePercent: number;
@@ -1837,7 +1945,19 @@ function Summary({
           {availableCurrencies.map((code) => <option key={code} value={code}>{code}</option>)}
         </select>
       </div>
-      <div className="mt-4 space-y-2 tabular-nums">
+      <div className="mt-3 space-y-1.5 tabular-nums">
+        {costs && (
+          <div className="space-y-1 border-b border-zinc-200 pb-2 text-xs">
+            <div className="flex justify-between gap-2">
+              <span className="text-zinc-600">{copy.equipmentPurchase}</span>
+              <span>{costs.equipmentPurchase == null ? "—" : displayMoney(costs.equipmentPurchase)}</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-zinc-600">{copy.equipmentMarkup}</span>
+              <span>{costs.equipmentMarkup == null ? "—" : formatPercent(costs.equipmentMarkup, locale)}</span>
+            </div>
+          </div>
+        )}
         {sections.map((section) => (
           <div
             className="flex justify-between gap-3 text-sm"
@@ -1847,11 +1967,15 @@ function Summary({
               className="min-w-0 truncate text-zinc-500"
               title={section.customName ?? sectionName(section.config.key, copy)}
             >
-              {section.customName ?? sectionName(section.config.key, copy)}
+              {section.customName ?? (section.config.key === "equipment" ? copy.equipmentSale : sectionName(section.config.key, copy))}
             </span>
             <span className="shrink-0">{displayMoney(section.total)}</span>
           </div>
         ))}
+        <div className="flex justify-between gap-3 text-sm">
+          <span className="text-zinc-500">{copy.additionalServices}</span>
+          <span className="shrink-0">{displayMoney(preview?.chargesTotal ?? 0)}</span>
+        </div>
         <div className="flex justify-between gap-3 border-t border-zinc-200 pt-2 text-sm">
           <span className="text-zinc-500">{copy.totalDiscount}</span>
           <span>{displayMoney(totalDiscount)}</span>
@@ -1877,23 +2001,27 @@ function Summary({
             {copy.incompletePricing}
           </p>
         )}
-        {showProfit ? <div className="mt-4 grid grid-cols-2 rounded-md border border-emerald-100 bg-emerald-50 px-3 py-3 text-emerald-950 tabular-nums" data-testid="estimate-summary-profit">
-          <div className="min-w-0 pr-3">
-            <p className="flex items-center gap-1.5 text-xs font-medium"><CircleDollarSign className="size-4 shrink-0 text-emerald-700" />{copy.myProfit}</p>
-            <p className={`mt-1 truncate text-base font-semibold ${preview?.grossProfit !== null && preview?.grossProfit !== undefined && preview.grossProfit < 0 ? "text-red-700" : "text-emerald-800"}`}>
-              {preview?.grossProfit === null || preview?.grossProfit === undefined ? "—" : displayMoney(preview.grossProfit)}
-            </p>
+        {costs && (costs.unverifiedCost ? (
+          <p className="mt-2 text-xs leading-4 text-zinc-600">{copy.unverifiedCost}</p>
+        ) : (
+          <div className="mt-3 grid grid-cols-2 rounded-md border border-emerald-100 bg-emerald-50 p-2 text-emerald-950 tabular-nums" data-testid="estimate-summary-profit">
+            <div className="min-w-0 pr-2">
+              <p className="flex items-center gap-1 text-xs font-medium"><CircleDollarSign className="size-4 shrink-0 text-emerald-700" />{copy.myProfit}</p>
+              <p className={`mt-1 break-words text-base font-semibold ${costs.grossProfit != null && costs.grossProfit < 0 ? "text-red-700" : "text-emerald-800"}`}>
+                {costs.grossProfit == null ? "—" : displayMoney(costs.grossProfit)}
+              </p>
+            </div>
+            <div className="min-w-0 border-l border-emerald-200 pl-2">
+              <p className="text-xs font-medium">{copy.profitability}</p>
+              <p className={`mt-1 text-base font-semibold ${costs.grossMargin != null && costs.grossMargin < 0 ? "text-red-700" : "text-emerald-800"}`}>
+                {costs.grossMargin == null ? "—" : formatPercent(costs.grossMargin, locale)}
+              </p>
+            </div>
+            {preview?.profitIncompleteLineCount ? <p className="col-span-2 mt-1 text-xs text-amber-800">
+              {copy.profitIncomplete.replace("{count}", String(preview.profitIncompleteLineCount))}
+            </p> : null}
           </div>
-          <div className="min-w-0 border-l border-emerald-200 pl-3">
-            <p className="text-xs font-medium">{copy.profitability}</p>
-            <p className={`mt-1 text-base font-semibold ${preview?.overallMarginPercent !== null && preview?.overallMarginPercent !== undefined && preview.overallMarginPercent < 0 ? "text-red-700" : "text-emerald-800"}`}>
-              {preview?.overallMarginPercent === null || preview?.overallMarginPercent === undefined ? "—" : `${preview.overallMarginPercent.toFixed(1)}%`}
-            </p>
-          </div>
-          {preview?.profitIncompleteLineCount ? <p className="mt-1 text-xs text-amber-800">
-            {copy.profitIncomplete.replace("{count}", String(preview.profitIncompleteLineCount))}
-          </p> : null}
-        </div> : null}
+        ))}
       </div>
       {warnings.length ? <div className="mt-4 border-t border-amber-200 pt-3" data-testid="estimate-summary-warnings">
         <p className="text-xs font-semibold uppercase tracking-wide text-amber-900">{copy.quoteWarnings}</p>
@@ -2075,7 +2203,8 @@ function NumberInput({
     />
   );
 }
-function toDraft(estimate: EstimateDetailDto): Draft {
+function toDraft(estimate: EstimateDetailDto, previous?: Draft): Draft {
+  const currentPrices = new Map(previous?.lines.map(line => [line.productId, line.currentPartnerPrice]));
   const vatMode: EstimateVatMode =
     estimate.vatMode === "included"
       ? "included"
@@ -2102,7 +2231,9 @@ function toDraft(estimate: EstimateDetailDto): Draft {
         discountPercent,
       }),
     ),
-    lines: estimate.lines.map((item) => ({ ...item })),
+    lines: estimate.lines.map(item => estimate.commercialMode !== "retail_only" && item.productId && item.currentPartnerPrice === undefined
+      ? { ...item, currentPartnerPrice: currentPrices.get(item.productId) }
+      : { ...item }),
     charges: estimate.charges.map((item) => ({ ...item })),
   };
 }
@@ -2175,17 +2306,6 @@ function sectionAddLabel(
     : key === "installation_materials"
       ? copy.addMaterials
       : copy.addWork;
-}
-function unitLabel(unit: EstimateUnit, locale: "ru" | "ro") {
-  const labels: Record<EstimateUnit, [string, string]> = {
-    pcs: ["шт.", "buc."],
-    hour: ["час", "oră"],
-    meter: ["метр", "metru"],
-    set: ["комплект", "set"],
-    visit: ["выезд", "deplasare"],
-    service: ["услуга", "serviciu"],
-  };
-  return labels[unit][locale === "ro" ? 1 : 0];
 }
 function canonicalTargetSectionId(
   sections: Draft["sections"],

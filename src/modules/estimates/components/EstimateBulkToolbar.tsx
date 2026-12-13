@@ -1,13 +1,15 @@
 "use client";
 
-import { BadgePercent, FolderInput, PackageCheck, Trash2 } from "lucide-react";
+import { Copy, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { getEstimatesCopy, usePartnerLocale } from "../../partner-locale";
 
-const inputClass = "h-9 min-w-0 rounded-md border border-zinc-300 bg-white px-2 text-sm outline-none focus:border-emerald-600 focus-visible:ring-2 focus-visible:ring-emerald-200";
-const buttonClass = "inline-flex h-9 items-center justify-center gap-2 rounded-md border border-zinc-300 bg-white px-3 text-sm font-semibold text-zinc-700 outline-none hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-45";
+const inputClass = "h-11 min-w-0 rounded-md border border-zinc-300 bg-white px-2 text-sm focus-visible:outline-emerald-700 sm:h-9";
+const buttonClass = "inline-flex min-h-11 items-center justify-center gap-1 rounded-md border border-zinc-300 bg-white px-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 focus-visible:outline-emerald-700 disabled:opacity-45 sm:min-h-9";
 
-export function EstimateBulkToolbar({ selectedCount, sections, dirty, disabled, showConfidentialControls = true, onMarkup, onDiscount, onMove, onQuantity, onResetPrice, onRemove, onClear }: {
+export function EstimateBulkToolbar({ selectedCount, lineCount, sections, dirty, disabled, showConfidentialControls = true, onMarkup, onDiscount, onMove, onQuantity, onResetPrice, onCopy, onRemove, onClear }: {
+  lineCount: number;
+  onCopy: () => void;
   selectedCount: number;
   sections: Array<{ id: string; name: string }>;
   dirty: boolean;
@@ -22,29 +24,53 @@ export function EstimateBulkToolbar({ selectedCount, sections, dirty, disabled, 
   onClear: () => void;
 }) {
   const copy = getEstimatesCopy(usePartnerLocale());
-  const [markup, setMarkup] = useState(0);
-  const [discount, setDiscount] = useState(0);
-  const [quantity, setQuantity] = useState(1);
-  const [sectionId, setSectionId] = useState(sections[0]?.id ?? "");
+  const [operation, setOperation] = useState("quantity");
   if (!selectedCount) return null;
+  const canCopy = selectedCount <= 100 && lineCount + selectedCount <= 500;
+  const selectedOperation = (operation === "move" && !sections.length)
+    || (!showConfidentialControls && (operation === "markup" || operation === "reset"))
+    ? "quantity" : operation;
 
-  return <section aria-label={copy.selectedActions} className="sticky top-[4.5rem] z-10 border-y border-emerald-200 bg-emerald-50 p-3 shadow-sm">
-    <div className="flex flex-wrap items-center gap-2">
-      <strong className="mr-2 text-sm text-emerald-900">{copy.selectedCount}: {selectedCount}</strong>
-      {showConfidentialControls ? <><label className="flex items-center gap-1 text-xs">{copy.markup}<input aria-label={copy.selectedMarkup} className={`${inputClass} w-20`} min="0" onChange={(event) => setMarkup(Number(event.target.value))} step="0.01" type="number" value={markup} /></label>
-      <button aria-label={copy.applyMarkup} className={buttonClass} disabled={disabled} onClick={() => onMarkup(markup)} type="button"><BadgePercent className="size-4" />{copy.apply}</button></> : null}
-      <label className="flex items-center gap-1 text-xs">{copy.lineDiscount}<input aria-label={copy.selectedDiscount} className={`${inputClass} w-20`} min="0" onChange={(event) => setDiscount(Number(event.target.value))} step="0.01" type="number" value={discount} /></label>
-      <button aria-label={copy.selectedDiscount} className={buttonClass} disabled={disabled} onClick={() => onDiscount(discount)} type="button">{copy.apply}</button>
-      <label className="flex items-center gap-1 text-xs">{copy.quantity}<input aria-label={copy.selectedQuantity} className={`${inputClass} w-20`} min="0.001" onChange={(event) => setQuantity(Number(event.target.value))} step="0.001" type="number" value={quantity} /></label>
-      <button aria-label={copy.updateQuantity} className={buttonClass} disabled={disabled} onClick={() => onQuantity(quantity)} type="button">{copy.update}</button>
-    </div>
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-      <select aria-label={copy.selectedSection} className={inputClass} onChange={(event) => setSectionId(event.target.value)} value={sectionId}>{sections.map((section) => <option key={section.id} value={section.id}>{section.name}</option>)}</select>
-      <button className={buttonClass} disabled={disabled || !sectionId} onClick={() => onMove(sectionId)} type="button"><FolderInput className="size-4" />{copy.move}</button>
-      {showConfidentialControls ? <button className={buttonClass} disabled={disabled} onClick={onResetPrice} type="button"><PackageCheck className="size-4" />{copy.currentPartnerPrice}</button> : null}
-      <button className={`${buttonClass} text-red-700`} disabled={disabled || dirty} onClick={onRemove} title={dirty ? copy.saveOrUndoFirst : undefined} type="button"><Trash2 className="size-4" />{copy.remove}</button>
-      <button className={buttonClass} onClick={onClear} type="button">{copy.clearSelection}</button>
-    </div>
-    <p className="mt-2 text-xs text-emerald-900">{copy.bulkChangesHint}</p>
+  return <section aria-label={copy.selectedActions} className="flex flex-wrap items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-2">
+    <strong className="text-xs text-emerald-900">{copy.selectedCount} · {selectedCount}</strong>
+    <button className={buttonClass} type="button" disabled={disabled || dirty || !canCopy} onClick={onCopy} title={dirty ? copy.saveOrUndoFirst : undefined}>
+      <Copy className="size-4" />{copy.copyRows}
+    </button>
+    <button className={`${buttonClass} text-red-700`} type="button" disabled={disabled || dirty || selectedCount > 100} onClick={() => {
+      if (window.confirm(copy.confirmDeleteRows)) onRemove();
+    }} title={dirty ? copy.saveOrUndoFirst : undefined}><Trash2 className="size-4" />{copy.remove}</button>
+    <button className={buttonClass} aria-label={copy.clearSelection} title={copy.clearSelection} onClick={onClear} disabled={disabled} type="button"><X className="size-4" /></button>
+    <form className="flex min-w-0 flex-1 basis-72 flex-wrap items-center gap-1" onSubmit={(event) => {
+      event.preventDefault();
+      const value = new FormData(event.currentTarget).get("value");
+      switch (selectedOperation) {
+        case "quantity": return onQuantity(Number(value));
+        case "markup": return onMarkup(Number(value));
+        case "discount": return onDiscount(Number(value));
+        case "move": return onMove(String(value));
+        case "reset": return onResetPrice();
+      }
+    }}>
+      <select aria-label={copy.selectedActions} className={`${inputClass} flex-1`} disabled={disabled} onChange={(event) => setOperation(event.target.value)} value={selectedOperation}>
+        <option value="quantity">{copy.quantity}</option>
+        {showConfidentialControls && <option value="markup">{copy.markup}</option>}
+        <option value="discount">{copy.lineDiscount}</option>
+        {sections.length > 0 && <option value="move">{copy.move}</option>}
+        {showConfidentialControls && <option value="reset">{copy.useEstimateCost}</option>}
+      </select>
+      {selectedOperation === "move" ? (
+        <select aria-label={copy.selectedSection} className={`${inputClass} flex-1`} disabled={disabled} name="value" required>
+          {sections.map((section) => <option key={section.id} value={section.id}>{section.name}</option>)}
+        </select>
+      ) : selectedOperation !== "reset" ? (
+        <input aria-label={selectedOperation === "quantity" ? copy.selectedQuantity : selectedOperation === "markup" ? copy.selectedMarkup : copy.selectedDiscount}
+          className={`${inputClass} w-20`} disabled={disabled} key={selectedOperation} name="value" required type="number"
+          min={selectedOperation === "quantity" ? "0.001" : "0"}
+          max={selectedOperation === "quantity" ? "999999" : selectedOperation === "discount" ? "99.9999" : undefined}
+          step={selectedOperation === "quantity" ? "0.001" : selectedOperation === "discount" ? "0.0001" : "0.01"} />
+      ) : null}
+      <button className={buttonClass} disabled={disabled} type="submit">{copy.apply}</button>
+    </form>
+    {!canCopy && <p className="text-xs text-amber-900">{copy.copyLimit}</p>}
   </section>;
 }

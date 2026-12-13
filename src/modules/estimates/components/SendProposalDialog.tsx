@@ -47,7 +47,7 @@ export function SendProposalDialog({
   initialOpen?: boolean;
   triggerLabel?: string;
   triggerTone?: "primary" | "secondary";
-  defaults?: { recipientName: string; subject: string; message: string };
+  defaults?: { recipientName: string; subject: string; message: string; locale?: "ru" | "ro" };
 }) {
   const locale = usePartnerLocale();
   const copy = getEstimatesCopy(locale);
@@ -119,7 +119,7 @@ export function SendProposalDialog({
           recipientName: customer?.displayName ?? defaults?.recipientName ?? "",
           subject: String(formData.get("subject") ?? defaults?.subject ?? ""),
           message: String(formData.get("message") ?? defaults?.message ?? ""),
-          locale: formData.get("locale") === "ro" ? "ro" : "ru",
+          locale: defaults?.locale ?? (formData.get("locale") === "ro" ? "ro" : "ru"),
           expirationDays: Number(formData.get("expirationDays") ?? 14),
           attachPdf: true,
           idempotencyKey: idempotencyKeyRef.current,
@@ -199,7 +199,7 @@ export function SendProposalDialog({
                 <Field label={copy.subject}><input className={input} defaultValue={defaults?.subject ?? `${copy.commercialProposal} ${proposalNumber}`} maxLength={200} name="subject" required /></Field>
                 <Field label={copy.message}><textarea className={`${input} min-h-24 py-2`} defaultValue={defaults?.message} maxLength={4000} name="message" /></Field>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label={copy.emailLanguage}><select className={input} defaultValue={locale} name="locale"><option value="ru">{copy.russian}</option><option value="ro">Română</option></select></Field>
+                  <Field label={copy.emailLanguage}><select className={input} defaultValue={defaults?.locale ?? locale} disabled={Boolean(defaults?.locale)} name="locale"><option value="ru">{copy.russian}</option><option value="ro">Română</option></select></Field>
                   <Field label={copy.linkValidity}><select className={input} defaultValue="14" name="expirationDays">{[7, 14, 30].map((days) => <option key={days} value={days}>{days} {copy.days}</option>)}</select></Field>
                 </div>
               </div>

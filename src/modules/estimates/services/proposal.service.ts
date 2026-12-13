@@ -8,7 +8,10 @@ import { isDefaultProductDescription } from "../../catalog/services/product-desc
 import { companyLogoUrl } from "../../partner-cabinet/services/company-logo-url";
 import { ProposalSettingsConflictError, ProposalSettingsUnavailableError, type EstimateRepository, type ProposalRepository } from "../repositories";
 import type { CustomerProposalDto, Estimate, GeneratedEstimateDocument, ProposalSettings, ProposalTemplate } from "../types";
-import { canonicalEstimateWorkName } from "../estimate-work-labels";
+import { estimateWorkNameForLocale, getEstimatesCopy } from "../../partner-locale/estimates-copy";
+import { isPartnerLocale, type PartnerLocale } from "../../partner-locale/locale";
+import { localizeProposalSettings, proposalTemplatePhrase } from "../../partner-locale/proposal-document-copy";
+import { CURRENT_PROPOSAL_SCHEMA } from "./proposal-presentation";
 import { CANONICAL_ESTIMATE_SECTIONS, estimateSectionPresentationName, resolveCanonicalLineSectionKey } from "./estimate-sections";
 
 const VIEW_PERMISSION = "estimates.view";
@@ -37,10 +40,7 @@ export const DEFAULT_PROPOSAL_SETTINGS: ProposalSettings = {
   senderDisplayName: "",
   title: "Коммерческое предложение",
   introduction: "Предлагаем решение для вашего проекта на следующих условиях.",
-  deliveryTerms: "Срок поставки согласовывается после подтверждения заказа.",
-  paymentTerms: "Условия оплаты согласовываются сторонами.",
-  warrantyTerms: "Гарантия предоставляется в соответствии с условиями производителя.",
-  validityText: "Предложение действительно в течение срока, указанного в смете.",
+  deliveryTerms: "", paymentTerms: "", warrantyTerms: "", validityText: "", showTerms: false,
   installationNotes: "", exclusions: "", customerNote: "", footerNote: "",
   showProductImages: true, showSku: true, showProductName: true, showDescription: true, showHeadingGreeting: true,
   showUnitPrice: true, showLineDiscount: true,
@@ -53,6 +53,7 @@ export class DefaultProposalService {
     private readonly proposalRepository: ProposalRepository,
     private readonly companyAccessService: CompanyAccessService,
     private readonly permissionService: PermissionService,
+    private readonly readLocale: () => Promise<PartnerLocale> = async () => "ru",
   ) {}
 
   async preparePreview(userId: string, estimateId: string, permission = VIEW_PERMISSION): Promise<ProposalPreviewDto> {
@@ -67,7 +68,7 @@ export class DefaultProposalService {
     }
 
     const productIds = aggregate.items.flatMap((item) => item.productId ? [item.productId] : []);
-    const [templates, profile, productPresentation] = await Promise.all([
+    const [templates, profile, productPresentation, partnerLocale] = await Promise.all([
       this.proposalRepository.listTemplates(context.company.id),
       this.proposalRepository.getBranding(context.company.id),
       this.proposalRepository.getProductPresentation
@@ -75,6 +76,7 @@ export class DefaultProposalService {
         : this.proposalRepository.getProductImages(productIds).then((images) => new Map(
             [...images].map(([productId, imageUrl]) => [productId, { imageUrl, descriptionSummary: null, name: "" }]),
           )),
+      this.readLocale(),
     ]);
     const images = new Map([...productPresentation].map(([productId, presentation]) => [productId, presentation.imageUrl]));
     const enrichedAggregate = {
@@ -90,9 +92,14 @@ export class DefaultProposalService {
       }),
     };
     const stored = { templateId: aggregate.estimate.proposalTemplateId ?? null, settings: aggregate.estimate.proposalSettings ?? {} };
-    const normalizedTemplates = templates.map((template) => ({ ...template, configuration: normalizeSettings({ ...DEFAULT_PROPOSAL_SETTINGS, ...template.configuration }) }));
+    const locale = isPartnerLocale(stored.settings.locale) ? stored.settings.locale : partnerLocale;
+    const normalizedTemplates = templates.map((template) => ({
+      ...template,
+      name: template.isSystem ? proposalTemplatePhrase(template.name, partnerLocale) : template.name,
+      configuration: localizeProposalSettings(normalizeSettings(template.configuration), locale),
+    }));
     const selectedTemplate = normalizedTemplates.find((template) => template.id === stored.templateId) ?? normalizedTemplates.find((template) => template.key === "equipment_supply") ?? normalizedTemplates[0];
-    const settings = normalizeSettings({ ...DEFAULT_PROPOSAL_SETTINGS, ...selectedTemplate?.configuration, ...stored.settings });
+    const settings = localizeProposalSettings(normalizeSettings({ ...selectedTemplate?.configuration, ...stored.settings }), locale);
     const dto = prepareCustomerProposal({ aggregate: enrichedAggregate, settings, companyName: context.company.displayName, companyLogoUrl: companyLogoUrl(context.company.logoAssetPath ?? null), userName: context.user.fullName, userEmail: context.user.email, userPhone: context.user.phone, profile, images });
     console.info({
       event: "estimate_proposal_preview_prepared",
@@ -145,7 +152,7 @@ export class DefaultProposalService {
     const context = await this.resolveContext(userId, VIEW_PERMISSION);
     const version = await this.proposalRepository.findVersionProposal(normalizeId(versionId));
     if (!version || version.companyId !== context.company.id) throw new NotFoundError("Версия сметы не найдена.");
-    return { proposal: deepFreeze(version.proposal), estimateId: version.estimateId, versionId: normalizeId(versionId), versionNumber: version.versionNumber };
+    return { proposal: projectCustomerSnapshot(version.proposal), estimateId: version.estimateId, versionId: normalizeId(versionId), versionNumber: version.versionNumber };
   }
 
   async generateVersionPdf(userId: string, versionId: string): Promise<GeneratedEstimateDocument> {
@@ -156,7 +163,7 @@ export class DefaultProposalService {
     const version = await this.proposalRepository.findVersionProposal(normalizedVersionId);
     const versionResolvedAt = performance.now();
     if (!version || version.companyId !== context.company.id) throw new NotFoundError("Версия сметы не найдена.");
-    const preview = { proposal: deepFreeze(version.proposal), estimateId: version.estimateId, versionId: normalizedVersionId, versionNumber: version.versionNumber };
+    const preview = { proposal: projectCustomerSnapshot(version.proposal), estimateId: version.estimateId, versionId: normalizedVersionId, versionNumber: version.versionNumber };
     const document = await this.generatePreparedVersionPdfForCompany(context.company.id, preview);
     console.info({ event: "estimate_version_pdf_request_performance", estimateId: version.estimateId, versionId: normalizedVersionId, documentId: document.id, stageMs: { context: Math.round(contextResolvedAt - startedAt), snapshotRead: Math.round(versionResolvedAt - contextResolvedAt), fingerprintRenderAndStorage: Math.round(performance.now() - versionResolvedAt) }, durationMs: Math.round(performance.now() - startedAt), deployedCommitSha: process.env.VERCEL_GIT_COMMIT_SHA ?? null });
     return document;
@@ -169,7 +176,8 @@ export class DefaultProposalService {
 
   private async generatePreparedVersionPdfForCompany(companyId: string, preview: VersionProposalPreviewDto): Promise<GeneratedEstimateDocument> {
     const startedAt = performance.now();
-    const fingerprint = createHash("sha256").update(`version:${preview.versionId}:renderer:${PROPOSAL_PDF_RENDERER_VERSION}:${stableJson(preview.proposal)}`).digest("hex");
+    const rendererVersion = preview.proposal.schemaVersion === CURRENT_PROPOSAL_SCHEMA ? CURRENT_PROPOSAL_SCHEMA : PROPOSAL_PDF_RENDERER_VERSION;
+    const fingerprint = createHash("sha256").update(`version:${preview.versionId}:renderer:${rendererVersion}:${stableJson(preview.proposal)}`).digest("hex");
     let document = await this.proposalRepository.claimVersionGeneration({ versionId: preview.versionId, fingerprint });
     if (document.status === "ready" || document.status === "generating") return document;
     await this.proposalRepository.markGenerating(document.id);
@@ -226,15 +234,26 @@ function prepareCustomerProposal(input: {
   profile: Partial<import("../types").ProposalBranding> | null; images: Map<string, string | null>;
 }): CustomerProposalDto {
   const { estimate, sections, items, charges } = input.aggregate;
+  const locale = input.settings.locale ?? "ru";
+  const copy = getEstimatesCopy(locale);
+  const sectionNames = {
+    equipment: copy.equipment,
+    installation_materials: copy.installationMaterials,
+    installation_works: copy.installationWorks,
+    commissioning_works: copy.commissioningWorks,
+  };
+  const units = locale === "ro"
+    ? { pcs: "buc.", hour: "h", meter: "m", set: "set", visit: "vizită", service: "serviciu" }
+    : { pcs: "шт.", hour: "час", meter: "м", set: "компл.", visit: "выезд", service: "услуга" };
   const sectionById = new Map(sections.map((section) => [section.id, section]));
   const proposalLines = items.slice().sort((a, b) => a.position - b.position).map((item) => ({
     sectionKey: resolveCanonicalLineSectionKey(item.lineType, sectionById.get(item.sectionId) ?? null),
     position: item.position, lineType: item.lineType,
-    description: item.lineType === "service" ? canonicalEstimateWorkName(item.description) : item.description,
+    description: item.lineType === "service" ? estimateWorkNameForLocale(item.description, locale) : item.description,
     sku: item.skuSnapshot,
-    productName: item.productNameSnapshot,
+    productName: item.lineType === "service" && item.productNameSnapshot ? estimateWorkNameForLocale(item.productNameSnapshot, locale) : item.productNameSnapshot,
     imageUrl: item.productId ? normalizeProposalProductImageUrl(input.images.get(item.productId) ?? null) : null,
-    quantity: item.quantity, unitLabel: unitLabel(item.unit), unitPrice: item.sellingUnitPrice!,
+    quantity: item.quantity, unitLabel: units[item.unit] ?? item.unit, unitPrice: item.sellingUnitPrice!,
     lineDiscountPercent: item.lineDiscountPercent, lineTotal: item.lineTotal!,
   }));
   const sectionRows = CANONICAL_ESTIMATE_SECTIONS.map((section) => {
@@ -251,16 +270,21 @@ function prepareCustomerProposal(input: {
       lineDiscountPercent: line.lineDiscountPercent,
       lineTotal: line.lineTotal,
     }));
-    const name = estimateSectionPresentationName(
+    const persistedName = estimateSectionPresentationName(
       section.key,
       sections.find(persisted => persisted.systemKey === section.key)?.name,
     );
+    const name = persistedName === section.name ? sectionNames[section.key] : persistedName;
     return { name, subtotal: lines.reduce((sum, line) => sum + line.lineTotal, 0), lines };
   });
-  const customerCharges = charges.filter((charge) => charge.customerVisible).sort((a, b) => a.sortOrder - b.sortOrder).map((charge) => ({ description: charge.description, amount: charge.amount }));
+  const customerCharges = charges.filter((charge) => charge.customerVisible).sort((a, b) => a.sortOrder - b.sortOrder).map((charge) => ({
+    description: charge.description === getEstimatesCopy("ru")[charge.chargeType] || charge.description === getEstimatesCopy("ro")[charge.chargeType]
+      ? copy[charge.chargeType] : charge.description,
+    amount: charge.amount,
+  }));
   const generatedForDate = new Date().toISOString().slice(0, 10);
   return deepFreeze({
-    schemaVersion: "2026-09-15-v6" as const, estimateNumber: estimate.estimateNumber,
+    schemaVersion: CURRENT_PROPOSAL_SCHEMA, estimateNumber: estimate.estimateNumber,
     generatedForDate, validUntilDate: addUtcDays(generatedForDate, estimate.validityDays), customerName: estimate.customerName, projectName: estimate.projectName,
     currencyCode: estimate.currencyCode, vatMode: estimate.vatMode, vatRatePercent: estimate.vatRatePercent, settings: { ...input.settings },
     branding: { companyName: input.companyName, legalName: input.profile?.legalName ?? null, contactName: input.profile?.contactName ?? input.userName, phone: input.profile?.phone ?? input.userPhone, email: input.profile?.email ?? input.userEmail, website: input.profile?.website ?? null, fiscalInformation: input.profile?.fiscalInformation ?? null, address: input.profile?.address ?? null, logoUrl: normalizePortalImageUrl(input.profile?.logoUrl ?? null) ?? normalizePortalImageUrl(input.companyLogoUrl) },
@@ -276,7 +300,58 @@ export function normalizeSettings(input: Partial<ProposalSettings>): ProposalSet
   if (!title) throw new InvalidStateError("Укажите заголовок предложения.");
   const senderDisplayName = text("senderDisplayName", 120);
   if (/[<>]/.test(senderDisplayName)) throw new InvalidStateError("Название компании / бренда должно быть обычным текстом без разметки.");
-  return { senderDisplayName, title, introduction: text("introduction", 4000), deliveryTerms: text("deliveryTerms", 2000), paymentTerms: text("paymentTerms", 2000), warrantyTerms: text("warrantyTerms", 2000), validityText: text("validityText", 1000), installationNotes: text("installationNotes", 2000), exclusions: text("exclusions", 2000), customerNote: text("customerNote", 2000), footerNote: text("footerNote", 1000), showProductImages: flag("showProductImages"), showSku: flag("showSku"), showProductName: flag("showProductName"), showDescription: flag("showDescription"), showHeadingGreeting: flag("showHeadingGreeting"), showUnitPrice: flag("showUnitPrice"), showLineDiscount: flag("showLineDiscount"), showSectionSubtotals: flag("showSectionSubtotals"), showVatBreakdown: flag("showVatBreakdown"), showPartnerLogo: flag("showPartnerLogo") };
+  // Legacy settings held hard-coded boilerplate that was never published. Require an explicit
+  // new document edit before including conditions or making any warranty representation.
+  const showTerms = input.showTerms === true;
+  return {
+    ...(isPartnerLocale(input.locale) ? { locale: input.locale } : {}),
+    senderDisplayName, title, introduction: text("introduction", 4000), showTerms,
+    deliveryTerms: showTerms ? text("deliveryTerms", 2000) : "",
+    paymentTerms: showTerms ? text("paymentTerms", 2000) : "",
+    warrantyTerms: showTerms ? text("warrantyTerms", 2000) : "",
+    installationNotes: showTerms ? text("installationNotes", 2000) : "",
+    exclusions: showTerms ? text("exclusions", 2000) : "",
+    customerNote: showTerms ? text("customerNote", 2000) : "",
+    validityText: "", footerNote: text("footerNote", 1000),
+    showProductImages: flag("showProductImages"), showSku: flag("showSku"),
+    showProductName: flag("showProductName"), showDescription: flag("showDescription"),
+    showHeadingGreeting: flag("showHeadingGreeting"), showUnitPrice: flag("showUnitPrice"),
+    showLineDiscount: flag("showLineDiscount"), showSectionSubtotals: flag("showSectionSubtotals"),
+    showVatBreakdown: flag("showVatBreakdown"), showPartnerLogo: flag("showPartnerLogo"),
+  };
+}
+
+/** Stored JSON may predate the current types. Never forward unknown snapshot properties to actions or renderers. */
+export function projectCustomerSnapshot(source: CustomerProposalDto): CustomerProposalDto {
+  const branding = fields(source.branding, ["companyName", "legalName", "contactName", "phone", "email", "website", "fiscalInformation", "address", "logoUrl"]);
+  const settings = fields(source.settings, [
+    "locale", "showTerms", "senderDisplayName", "title", "introduction", "deliveryTerms", "paymentTerms", "warrantyTerms",
+    "validityText", "installationNotes", "exclusions", "customerNote", "footerNote", "showProductImages", "showSku", "showProductName",
+    "showDescription", "showHeadingGreeting", "showUnitPrice", "showLineDiscount", "showSectionSubtotals", "showVatBreakdown", "showPartnerLogo",
+  ]);
+  return deepFreeze({
+    ...fields(source, ["schemaVersion", "estimateNumber", "generatedForDate", "validUntilDate", "customerName", "projectName", "currencyCode", "vatMode", "vatRatePercent"]),
+    settings,
+    branding: { ...branding, logoUrl: normalizePortalImageUrl(branding.logoUrl) },
+    totals: fields(source.totals, ["subtotal", "discounts", "charges", "totalExcludingVat", "vat", "total"]),
+    charges: source.charges.map((charge) => fields(charge, ["description", "amount"])),
+    sections: source.sections.map((section) => ({
+      ...fields(section, ["name", "subtotal"]),
+      lines: section.lines.map((line) => ({
+        ...fields(line, ["position", "lineType", "description", "sku", "productName", "quantity", "unitLabel", "unitPrice", "lineDiscountPercent", "lineTotal"]),
+        imageUrl: normalizeProposalProductImageUrl(line.imageUrl),
+      })),
+    })),
+  });
+}
+
+function fields<T extends object, K extends keyof T>(source: T, keys: readonly K[]): Pick<T, K> {
+  const result = {} as Pick<T, K>;
+  for (const key of keys) {
+    const value = source[key];
+    if (value === null || typeof value === "number" || typeof value === "string" || typeof value === "boolean") result[key] = value;
+  }
+  return result;
 }
 
 export function stableJson(value: unknown): string {
@@ -285,7 +360,6 @@ export function stableJson(value: unknown): string {
   return JSON.stringify(value);
 }
 function normalizeId(value: string): string { const normalized = value.trim(); if (!normalized) throw new NotFoundError("Estimate was not found."); return normalized; }
-function unitLabel(unit: string): string { return ({ pcs: "шт.", hour: "час", meter: "м", set: "компл.", visit: "выезд", service: "услуга" } as Record<string, string>)[unit] ?? unit; }
 function normalizeProposalProductImageUrl(value: string | null): string | null {
   return normalizeProductImageUrl(value) ?? normalizePortalImageUrl(value);
 }

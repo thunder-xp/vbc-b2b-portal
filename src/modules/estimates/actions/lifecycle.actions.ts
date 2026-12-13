@@ -1,9 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 
 import { type ActionResult, failureFromError, success } from "../../access-control/actions/action-result";
-import type { EstimateCartConversionSummary, EstimateOrderConversionPreviewDto, EstimateRejectionReason, EstimateSentChannel, EstimateWorkflowDto, ProposalTemplate } from "../types";
+import type { EstimateCartConversionSummary, EstimateCartSelection, EstimateOrderConversionPreviewDto, EstimateRejectionReason, EstimateSentChannel, EstimateWorkflowDto, ProposalTemplate } from "../types";
 import { createEstimateLifecycleService, getAuthenticatedUserId } from "./service-factory";
 import { EstimateVersionConflictError } from "../repositories";
 
@@ -103,9 +104,9 @@ export async function saveEstimateAsTemplateAction(estimateId: string, name: str
   catch (error) { return failureFromError(error); }
 }
 
-export async function createEstimateFromCartAction(name: string, requestKey: string): Promise<ActionResult<{ estimateId: string }>> {
+export async function createEstimateFromCartAction(name: string, requestKey: string, cartId: string): Promise<ActionResult<{ estimateId: string }>> {
   try {
-    const result = await createEstimateLifecycleService().createEstimateFromCart(await getAuthenticatedUserId(), name, requestKey);
+    const result = await createEstimateLifecycleService().createEstimateFromCart(await getAuthenticatedUserId(), name, requestKey, z.string().uuid().parse(cartId));
     revalidatePath("/cabinet/estimates");
     return success("Смета создана. Корзина сохранена без изменений.", { estimateId: result.id });
   } catch (error) { return failureFromError(error); }
@@ -119,9 +120,15 @@ export async function getEstimateOrderConversionPreviewAction(estimateId: string
   } catch (error) { return failureFromError(error); }
 }
 
-export async function addEstimateEquipmentToCartAction(estimateId: string, versionId: string | null, expectedRevision: number, requestKey: string): Promise<ActionResult<EstimateCartConversionSummary>> {
+const cartSelection = z.object({
+  cartId: z.string().uuid().nullable(),
+  newCartName: z.string().optional(),
+  lineIds: z.array(z.string().uuid()).min(1).max(500),
+}).strict();
+
+export async function addEstimateEquipmentToCartAction(estimateId: string, versionId: string | null, expectedRevision: number, requestKey: string, selection: EstimateCartSelection): Promise<ActionResult<EstimateCartConversionSummary>> {
   try {
-    const result = await createEstimateLifecycleService().addEquipmentToCart(await getAuthenticatedUserId(), estimateId, versionId, expectedRevision, requestKey);
+    const result = await createEstimateLifecycleService().addEquipmentToCart(await getAuthenticatedUserId(), estimateId, versionId, expectedRevision, requestKey, cartSelection.parse(selection));
     revalidatePath("/cabinet/cart");
     return success("Оборудование добавлено в корзину по текущим ценам.", result);
   } catch (error) { return failureFromError(error); }

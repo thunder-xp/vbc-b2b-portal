@@ -47,21 +47,26 @@ export function summarizeGeneratorPricing(requirements: readonly GeneratorRequir
 }
 
 const SECTION_RULES: ReadonlyArray<{ key: EstimateSectionSystemKey; pattern: RegExp }> = [
-  { key: "commissioning_works", pattern: /настрой|конфиг|пусконалад|программир|тестирован/i },
-  { key: "installation_works", pattern: /монтаж|установ|проклад|демонтаж|подключен/i },
-  { key: "installation_materials", pattern: /кабел|короб|креп|разъ[её]м|коннектор|гофр|труб|лоток|материал/i },
+  { key: "commissioning_works", pattern: /настрой|конфиг|пусконалад|программир|тестирован|configurare|programare|testare|punere [îi]n func/i },
+  { key: "installation_works", pattern: /монтаж|установ|проклад|демонтаж|подключен|montaj|montare|instalare|pozare|conectare/i },
+  { key: "installation_materials", pattern: /кабел|короб|креп|разъ[её]м|коннектор|гофр|труб|лоток|материал|cablu|conector|materiale|tubulatur/i },
 ];
 
 export function generateRequirements(requirement: string): GeneratorRequirement[] {
-  const fragments = requirement.replace(/\r/g, "\n").split(/[\n,;:.]+/)
+  const fragments = requirement.replace(/(шт|ед|компл|buc)\.(?=\s+\p{L})/giu, "$1")
+    .split(/[\r\n;:]+|[.,](?!\d)/)
     .map((value) => value.trim()).filter((value) => value.length >= 2).slice(0, 30);
 
   return fragments.map((fragment, index) => {
-    const quantityMatch = fragment.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*(?:шт\.?|ед\.?|м\.?|компл\.?|час(?:а|ов)?\b)?/i);
+    // Product model numbers, megapixels and PoE port counts are specifications, not quantities.
+    const text = fragment.replace(/^[-–—\s]+/, "");
+    const leading = text.match(/^(\d+(?:[.,]\d+)?)(?!\s*(?:порт|porturi|mp\b|мп))\s*(?:шт|ед|м|компл|час(?:а|ов)?|buc|m|ore)?(?=\s|$)/i);
+    const quantityMatch = leading ?? text.match(/\s(\d+(?:[.,]\d+)?)\s*(?:шт|ед|м|компл|час(?:а|ов)?|buc|m|ore)$/i);
     const quantity = quantityMatch ? Math.max(0.01, Math.min(999999, Number(quantityMatch[1].replace(",", ".")))) : 1;
-    const description = fragment.replace(/^[-–—\s]+/, "").replace(/^\d+(?:[.,]\d+)?\s*(?:шт\.?|ед\.?|м\.?|компл\.?|час(?:а|ов)?\b)?\s*/i, "").trim() || fragment;
+    const description = text.slice(leading?.[0].length ?? 0).trim() || fragment;
     const sectionKey = SECTION_RULES.find((rule) => rule.pattern.test(description))?.key ?? "equipment";
-    const unit: EstimateUnit = /кабел|провод|гофр|труб|лоток/i.test(description) ? "meter" : /работ|монтаж|настрой|конфиг|установ|проклад/i.test(description) ? "service" : "pcs";
+    const unit: EstimateUnit = sectionKey === "installation_works" || sectionKey === "commissioning_works" || /работ/i.test(description)
+      ? "service" : /кабел|провод|гофр|труб|лоток|cablu|tubulatur/i.test(description) ? "meter" : "pcs";
     return { id: `requirement-${index + 1}`, sectionKey, description: description.slice(0, 500), quantity, unit, resolution: "unresolved", resolvedId: null, resolvedLabel: null };
   });
 }

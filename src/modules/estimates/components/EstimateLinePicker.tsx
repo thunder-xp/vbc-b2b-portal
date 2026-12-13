@@ -16,7 +16,7 @@ import type { EstimateSectionSystemKey } from "../types";
 import type { ExternalNomenclatureItemType } from "../repositories";
 import { ExternalNomenclaturePicker } from "./ExternalNomenclaturePicker";
 import { estimateStockLabel as pickerStockLabel } from "./estimate-stock-label";
-import { estimateWorkNameForLocale, getCatalogCopy, getEstimatesCopy, usePartnerLocale, type EstimatesCopy } from "../../partner-locale";
+import { estimateUnitLabel, estimateWorkNameForLocale, getCatalogCopy, getEstimatesCopy, usePartnerLocale, type EstimatesCopy } from "../../partner-locale";
 
 const inputClass = "min-h-11 min-w-0 rounded-md border border-zinc-300 bg-white px-2 text-sm outline-none focus:border-emerald-600 focus-visible:ring-2 focus-visible:ring-emerald-200 disabled:bg-zinc-100";
 const buttonClass = "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-zinc-300 bg-white px-3 text-sm font-semibold text-zinc-700 outline-none hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-45";
@@ -48,10 +48,10 @@ export function EstimateLinePicker({ estimate, services, onResult, disabled, mod
   const [pending, startTransition] = useTransition();
   const insertionRequest = useRef<{ signature: string; key: string } | null>(null);
   const filteredServices = useMemo(() => {
-    const query = serviceSearch.trim().toLocaleLowerCase("ru");
+    const query = serviceSearch.trim().toLocaleLowerCase(locale);
     const typed = services.filter((service) => service.workSectionKey === targetSectionKey);
-    return query ? typed.filter((service) => `${service.name} ${service.category}`.toLocaleLowerCase("ru").includes(query)) : typed;
-  }, [serviceSearch, services, targetSectionKey]);
+    return query ? typed.filter(service => `${estimateWorkNameForLocale(service.name, locale)} ${service.name} ${service.category}`.toLocaleLowerCase(locale).includes(query)) : typed;
+  }, [locale, serviceSearch, services, targetSectionKey]);
   const allProductsSelected =
     products.products.length > 0 &&
     products.products.every((product) => productSelection[product.id] !== undefined);
@@ -164,13 +164,13 @@ export function EstimateLinePicker({ estimate, services, onResult, disabled, mod
       <div className="max-h-80 divide-y divide-zinc-100 overflow-y-auto border-y border-zinc-200">{filteredServices.map((service) => {
         const selected = serviceSelection[service.id];
         return <div className="grid items-end gap-3 py-3 sm:grid-cols-[auto_minmax(12rem,1fr)_7rem_8rem]" key={service.id}>
-          <input aria-label={`${copy.select} ${service.name}`} checked={Boolean(selected)} onChange={(event) => setServiceSelection((current) => {
+          <input aria-label={`${copy.select} ${estimateWorkNameForLocale(service.name, locale)}`} checked={Boolean(selected)} onChange={(event) => setServiceSelection((current) => {
             if (event.target.checked) return { ...current, [service.id]: { quantity: 1, price: service.defaultSellingPrice ?? 0 } };
             const next = { ...current }; delete next[service.id]; return next;
           })} type="checkbox" />
-          <div><p className="text-sm font-semibold">{estimateWorkNameForLocale(service.name, locale)}</p><p className="text-xs text-zinc-500">{service.category} · {service.unitLabel}</p></div>
+          <div><p className="text-sm font-semibold">{estimateWorkNameForLocale(service.name, locale)}</p><p className="text-xs text-zinc-500">{estimateUnitLabel(service.defaultUnit, locale)}</p></div>
           <label className="text-xs">{copy.quantity}<input aria-label={`${copy.quantity} ${estimateWorkNameForLocale(service.name, locale)}`} className={`${inputClass} mt-1 w-full`} disabled={!selected} min="1" onChange={(event) => setServiceSelection((current) => ({ ...current, [service.id]: { ...current[service.id], quantity: Number(event.target.value) } }))} step="1" type="number" value={selected?.quantity ?? 1} /></label>
-          <label className="text-xs">{copy.price}<input aria-label={`${copy.price} ${service.name}`} className={`${inputClass} mt-1 w-full`} disabled={!selected} min="0" onChange={(event) => setServiceSelection((current) => ({ ...current, [service.id]: { ...current[service.id], price: Number(event.target.value) } }))} step="0.01" type="number" value={selected?.price ?? service.defaultSellingPrice ?? 0} /></label>
+          <label className="text-xs">{copy.price}<input aria-label={`${copy.price} ${estimateWorkNameForLocale(service.name, locale)}`} className={`${inputClass} mt-1 w-full`} disabled={!selected} min="0" onChange={(event) => setServiceSelection((current) => ({ ...current, [service.id]: { ...current[service.id], price: Number(event.target.value) } }))} step="0.01" type="number" value={selected?.price ?? service.defaultSellingPrice ?? 0} /></label>
         </div>;
       })}</div>
       <div className="flex justify-end"><button className="inline-flex min-h-11 items-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-45" disabled={disabled || pending || !Object.keys(serviceSelection).length} onClick={() => { const selections = Object.entries(serviceSelection).map(([serviceId, selection]) => ({ serviceId, quantity: selection.quantity, sellingUnitPrice: selection.price })); const insertion = { targetSectionId, requestKey: requestKeyFor({ targetSectionId, selections }) }; run((currentEstimate) => addEstimateServicesAction(currentEstimate.id, currentEstimate.revision, selections, insertion), "estimate_service_added"); }} type="button"><Wrench className="size-4" />{copy.addSelected} ({Object.keys(serviceSelection).length})</button></div>

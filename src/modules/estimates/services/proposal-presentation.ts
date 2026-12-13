@@ -1,6 +1,57 @@
+import { getEstimatesCopy } from "../../partner-locale/estimates-copy";
+import { partnerLocaleTag, type PartnerLocale } from "../../partner-locale/locale";
+import { getProposalDocumentCopy, PROPOSAL_TERM_FIELDS } from "../../partner-locale/proposal-document-copy";
 import type { CustomerProposalDto } from "../types";
 
 const MAX_VISIBLE_DESCRIPTION_LENGTH = 220;
+export const CURRENT_PROPOSAL_SCHEMA = "2026-12-13-v7";
+
+export function proposalLocale(proposal: CustomerProposalDto): PartnerLocale {
+  return proposal.schemaVersion === CURRENT_PROPOSAL_SCHEMA && proposal.settings.locale === "ro" ? "ro" : "ru";
+}
+
+export function proposalDeliveryDefaults(proposal: CustomerProposalDto) {
+  const locale = proposalLocale(proposal);
+  const copy = getEstimatesCopy(locale);
+  return {
+    locale: proposal.schemaVersion === CURRENT_PROPOSAL_SCHEMA ? locale : undefined,
+    recipientName: proposal.customerName ?? "",
+    subject: `${copy.commercialProposal} ${proposal.estimateNumber}`,
+    message: proposal.projectName ? `${copy.project}: ${proposal.projectName}` : "",
+  };
+}
+
+/** Web and PDF use the same snapshot. A viewer's language never reinterprets a sent document. */
+export function proposalPresentation(proposal: CustomerProposalDto) {
+  const current = proposal.schemaVersion === CURRENT_PROPOSAL_SCHEMA;
+  const locale = proposalLocale(proposal);
+  const tag = partnerLocaleTag(locale);
+  const copy = getEstimatesCopy(locale);
+  const labels = getProposalDocumentCopy(locale);
+  const money = new Intl.NumberFormat(tag, { style: "currency", currency: proposal.currencyCode, minimumFractionDigits: 2 }).format;
+  const number = new Intl.NumberFormat(tag, { maximumFractionDigits: 3 }).format;
+  const date = new Intl.DateTimeFormat(tag, { day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" });
+  const rate = proposal.vatRatePercent ? ` (${number(proposal.vatRatePercent)}%)` : "";
+  const vat = proposal.vatMode === "included" ? labels.vatIncluded + rate : proposal.vatMode === "separate" ? copy.vat + rate : null;
+  const customer = current ? [
+    { label: copy.customer, value: proposal.customerName },
+    { label: copy.project, value: proposal.projectName },
+  ].filter((row) => row.value) : [];
+  const terms = current && proposal.settings.showTerms ? PROPOSAL_TERM_FIELDS.flatMap((field) => {
+    const text = proposal.settings[field]?.trim();
+    return text ? [{ label: labels[field], text }] : [];
+  }) : [];
+  return {
+    current, locale, copy, labels, money, number, vat, customer, terms,
+    formatDate: (value: string) => date.format(new Date(`${value}T00:00:00Z`)),
+    subtotalLabel: (name: string) => `${copy.subtotal} ${name.trim().toLocaleLowerCase(tag)}`,
+    quantity: (line: CustomerProposalDto["sections"][number]["lines"][number]) =>
+      current && line.unitLabel ? `${number(line.quantity)} ${line.unitLabel}` : number(line.quantity),
+    sections: current ? proposal.sections.filter((section) => section.lines.length) : proposal.sections,
+  };
+}
+
+export type ProposalPresentation = ReturnType<typeof proposalPresentation>;
 
 export function effectiveProposalSenderDisplayName(proposal: CustomerProposalDto): string {
   return proposal.settings.senderDisplayName?.trim() || proposal.branding.companyName;
@@ -35,28 +86,10 @@ export function proposalLinePresentation(
   };
 }
 
-export function sectionSubtotalLabel(sectionName: string): string {
-  return `Итого за ${sectionName.trim().toLocaleLowerCase("ru-RU")}`;
-}
-
 export function proposalLineNumber(
   schemaVersion: CustomerProposalDto["schemaVersion"],
   sectionIndex: number,
   persistedPosition: number,
 ): number {
-  return schemaVersion === "2026-08-12-v4" || schemaVersion === "2026-09-14-v5" || schemaVersion === "2026-09-15-v6" ? sectionIndex + 1 : persistedPosition;
-}
-
-export function proposalVatLabels(proposal: CustomerProposalDto): {
-  excludingVat: string;
-  vat: string | null;
-} {
-  const rate = proposal.vatRatePercent ? ` (${formatNumber(proposal.vatRatePercent)}%)` : "";
-  if (proposal.vatMode === "included") return { excludingVat: "Итого без НДС", vat: `В том числе НДС${rate}` };
-  if (proposal.vatMode === "separate") return { excludingVat: "Итого без НДС", vat: `НДС${rate}` };
-  return { excludingVat: "Итого без НДС", vat: null };
-}
-
-function formatNumber(value: number): string {
-  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 }).format(value);
+  return schemaVersion === "2026-08-12-v4" || schemaVersion === "2026-09-14-v5" || schemaVersion === "2026-09-15-v6" || schemaVersion === CURRENT_PROPOSAL_SCHEMA ? sectionIndex + 1 : persistedPosition;
 }

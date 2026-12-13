@@ -511,6 +511,17 @@ export class SupabaseEstimateRepository implements EstimateRepository {
     if (error) throw mapRepositoryError(error.code);
   }
 
+  async copyLines(estimateId: string, itemIds: string[], expectedRevision: number, requestKey: string): Promise<void> {
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("copy_estimate_items", {
+      target_estimate_id: estimateId,
+      target_item_ids: itemIds,
+      expected_revision: expectedRevision,
+      target_request_key: requestKey,
+    });
+    if (error) throw mapRepositoryError(error.code);
+  }
+
   async archive(estimateId: string, expectedRevision: number): Promise<void> {
     const supabase = await createClient();
     const { error } = await supabase.rpc("archive_estimate", {

@@ -3,9 +3,11 @@
 import { AlertTriangle, CheckCircle2, Download, Eye, FilePlus2, Info, Plus, Save, Send, ShoppingCart, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 
 import { recordBehaviorInteraction } from "../../behavior-analytics/components";
+import { useCartWorkspace } from "../../orders/components/CartWorkspaceProvider";
 import { formatPartnerDateTime, formatPartnerMoney, getEstimatesCopy, usePartnerLocale, type EstimatesCopy } from "../../partner-locale";
 import { ConfirmationDialog } from "../../platform-ui";
 import { revokeProposalDeliveryAction } from "../actions/delivery.actions";
@@ -48,6 +50,13 @@ export function EstimateWorkflowPanel({ initialWorkflow, revision, initialPropos
   const [conversionPreview, setConversionPreview] = useState<EstimateOrderConversionPreviewDto | null>(null);
   const [rejectionReason, setRejectionReason] = useState<EstimateRejectionReason | "">("");
   const [conversionOpen, setConversionOpen] = useState(false);
+  const { workspace, copy: cartCopy } = useCartWorkspace();
+  const [destination, setDestination] = useState("");
+  const [projectName, setProjectName] = useState("");
+  const [selection, setSelection] = useState<Set<string>>(new Set());
+  const [conversionFailed, setConversionFailed] = useState(false);
+  const cartRequest = useRef<{ key: string; intent: string } | null>(null);
+  const converting = useRef(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [unsavedChanges, setUnsavedChanges] = useState(false);
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
@@ -98,21 +107,36 @@ export function EstimateWorkflowPanel({ initialWorkflow, revision, initialPropos
   const openConversion = () => {
     setConversionOpen(true);
     setConversionPreview(null);
+    setConversionFailed(false);
+    setDestination(workspace?.activeCartId ?? "");
     startTransition(async () => {
-      const result = await getEstimateOrderConversionPreviewAction(initialWorkflow.estimateId, cartVersionId, revision);
-      if (!result.success) {
+      const result = await getEstimateOrderConversionPreviewAction(initialWorkflow.estimateId, cartVersionId, revision).catch(() => null);
+      if (!result?.success) {
         setConversionOpen(false);
-        return setMessage(result.message || copy.operationFailed);
+        return setMessage(copy.operationFailed);
       }
       setMessage(null);
+      setProjectName(result.data.suggestedCartName ?? result.data.projectName ?? result.data.estimateNumber);
+      setSelection(availableSelection(result.data));
       setConversionPreview(result.data);
     });
   };
   const addToCart = () => startTransition(async () => {
-    if (!conversionPreview) return;
-    const requestKey = crypto.randomUUID();
-    const result = await addEstimateEquipmentToCartAction(initialWorkflow.estimateId, conversionPreview.versionId, conversionPreview.estimateRevision, requestKey);
-    if (!result.success) return setMessage(result.message || copy.operationFailed);
+    if (!conversionPreview || converting.current || !selection.size) return;
+    converting.current = true;
+    const target = {
+      ...(destination === "new" ? { cartId: null, newCartName: projectName.trim() } : { cartId: destination || null }),
+      lineIds: Array.from(selection).sort(),
+    };
+    const intent = JSON.stringify([initialWorkflow.estimateId, conversionPreview.versionId, conversionPreview.estimateRevision, target]);
+    if (cartRequest.current?.intent !== intent) cartRequest.current = { key: crypto.randomUUID(), intent };
+    const result = await addEstimateEquipmentToCartAction(initialWorkflow.estimateId, conversionPreview.versionId, conversionPreview.estimateRevision, cartRequest.current.key, target).catch(() => null);
+    converting.current = false;
+    if (!result?.success) return setConversionFailed(true);
+    cartRequest.current = null;
+    if (!result.data.repeated && (result.data.addedProducts ?? 0) > 0) {
+      recordBehaviorInteraction({ eventName: "product_added_to_cart", route: "/cabinet/estimates/detail", sourceSurface: "estimate_to_cart" });
+    }
     setMessage(null);
     setConversionResult(result.data);
     setConversionOpen(false);
@@ -122,7 +146,8 @@ export function EstimateWorkflowPanel({ initialWorkflow, revision, initialPropos
     if (!proposal || pdfPending) return;
     startPdfTransition(async () => {
       const result = await generateEstimateVersionPdfAction(proposal.id);
-      if (!result.success) return setMessage(copy.operationFailed);
+      if (!result.success || result.data.status === "failed") return setMessage(copy.operationFailed);
+      if (result.data.status !== "ready") return setMessage(copy.preparing);
       setGeneratedDocument(result.data);
       notifyEstimatePdfReady(result.data);
       setMessage(copy.pdfReady);
@@ -131,6 +156,9 @@ export function EstimateWorkflowPanel({ initialWorkflow, revision, initialPropos
   };
   const prepareProposal = () => startTransition(async () => {
     const result = await createEstimateVersionAction(initialWorkflow.estimateId, revision, requestKey, "");
+    if (result.success) {
+      recordBehaviorInteraction({ eventName: "proposal_generated", route: "/cabinet/estimates/detail", sourceSurface: "proposal_version" });
+    }
     setMessage(result.success ? copy.operationSucceeded : copy.operationFailed);
     if (result.success || result.errorCode === "ESTIMATE_VERSION_CONFLICT") {
       setRequestKey(crypto.randomUUID());
@@ -157,8 +185,24 @@ export function EstimateWorkflowPanel({ initialWorkflow, revision, initialPropos
     versionId={proposal.id}
   /> : null;
 
+  const stage = {
+    draft: copy.guidedDraft,
+    ready_to_send: copy.guidedReadyToSend,
+    awaiting_customer: copy.guidedAwaitingCustomer,
+    awaiting_customer_opened: copy.guidedOpened,
+    expired: copy.guidedExpired,
+    accepted_ready_to_order: copy.guidedAccepted,
+    resume_checkout: copy.guidedResumeCheckout,
+    accepted_already_converted: copy.guidedAlreadyConverted,
+    converted_to_order: copy.guidedConverted,
+    rejected: copy.guidedRejected,
+  }[guided.state];
+
   return <section className="mt-4 border-t border-zinc-200 pt-4" data-draft-readiness-state={draftGuide?.state} data-testid="estimate-guided-workflow" id="estimate-order-conversion">
-    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-zinc-500">{copy.actions}</p>
+    <div className="flex flex-wrap items-baseline justify-between gap-1">
+      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-zinc-500">{copy.actions}</p>
+      <p aria-label={copy.guidedCurrentState} className="text-xs font-medium text-zinc-700">{stage}</p>
+    </div>
     <div className="mt-3 grid gap-2" data-testid="estimate-sidebar-action-stack">
       {initialWorkflow.permissions.canConvert ? <button className={`${primary} w-full`} disabled={pending || unsavedChanges} onClick={openConversion} type="button"><ShoppingCart className="size-4" />{locale === "ru" ? "В корзину" : "În coș"}</button> : <button className={`${primary} w-full`} disabled type="button"><ShoppingCart className="size-4" />{locale === "ru" ? "В корзину" : "În coș"}</button>}
       <Link className={`${secondary} w-full`} href={proposalPreviewHref ?? `/cabinet/estimates/${initialWorkflow.estimateId}`} prefetch={false}><Eye className="size-4" />{copy.proposalPreview}</Link>
@@ -201,44 +245,86 @@ export function EstimateWorkflowPanel({ initialWorkflow, revision, initialPropos
 
     <div className="mt-4 flex gap-2 rounded-md bg-blue-50 px-3 py-2.5 text-xs leading-5 text-blue-900" data-testid="estimate-direct-cart-info"><Info className="mt-0.5 size-4 shrink-0 text-blue-700" /><p>{copy.directCartInfo}</p></div>
 
-    <ConfirmationDialog confirmDisabled={!conversionPreview || conversionPreview.orderableLineCount === 0} confirmLabel={locale === "ru" ? "В корзину" : "În coș"} consequence={copy.cartConversionConsequence} open={conversionOpen} onCancel={() => setConversionOpen(false)} onConfirm={addToCart} pending={pending} title={copy.orderCreation}>
-      {conversionPreview ? <OrderConversionReview copy={copy} locale={locale} preview={conversionPreview} /> : <p aria-live="polite" className="text-sm text-zinc-600">{copy.checkingOrder}</p>}
-    </ConfirmationDialog>
+    {conversionOpen && createPortal(<ConfirmationDialog
+      confirmDisabled={!conversionPreview || !selection.size || (destination === "new" && !projectName.trim()) || workspace?.carts.some((cart) => cart.submitting)}
+      confirmLabel={locale === "ru" ? "В корзину" : "În coș"}
+      consequence={copy.cartConversionConsequence}
+      open
+      onCancel={() => setConversionOpen(false)}
+      onConfirm={addToCart}
+      pending={pending}
+      title={copy.orderCreation}
+    >
+      {conversionPreview ? <fieldset className="min-w-0 space-y-3 text-sm" disabled={pending}>
+        <label className="block font-medium">
+          {cartCopy.destination}
+          <select className={`${input} mt-1 rounded-md`} onChange={(event) => setDestination(event.target.value)} value={destination}>
+            {!workspace?.carts.length && <option value="">{cartCopy.main}</option>}
+            {workspace?.carts.map((cart) => <option disabled={cart.submitting} key={cart.id} value={cart.id}>{cart.name ?? cartCopy.main} · {cart.positionCount} {cartCopy.positions}</option>)}
+            <option value="new">+ {cartCopy.create}</option>
+          </select>
+        </label>
+        {destination === "new" && <label className="block font-medium">
+          {cartCopy.name}
+          <input className={`${input} mt-1 rounded-md`} maxLength={80} onChange={(event) => setProjectName(event.target.value)} required value={projectName} />
+        </label>}
+        <OrderConversionReview copy={copy} locale={locale} preview={conversionPreview} selection={selection} setSelection={setSelection} />
+      </fieldset> : <p aria-live="polite" className="text-sm text-zinc-600">{copy.checkingOrder}</p>}
+      {conversionFailed && <p className="mt-2 text-sm text-red-700" role="alert">{copy.cartReviewAgain}</p>}
+    </ConfirmationDialog>, document.body)}
   </section>;
 }
 
-function OrderConversionReview({ copy, locale, preview }: { copy: EstimatesCopy; locale: "ru" | "ro"; preview: EstimateOrderConversionPreviewDto }) {
+function availableSelection(preview: EstimateOrderConversionPreviewDto) {
+  return new Set(preview.lines.filter((line) => line.classification === "ORDERABLE" && line.stockStatus === "FULLY_AVAILABLE").map((line) => line.lineId));
+}
+
+function OrderConversionReview({ copy, locale, preview, selection, setSelection }: {
+  copy: EstimatesCopy; locale: "ru" | "ro"; preview: EstimateOrderConversionPreviewDto;
+  selection: Set<string>; setSelection: (next: Set<string>) => void;
+}) {
   const excluded = preview.lines.filter((line) => line.classification !== "ORDERABLE");
-  const differences = preview.lines.filter((line) => line.classification === "ORDERABLE" && (line.priceChanged || line.stockStatus !== "FULLY_AVAILABLE"));
+  const products = preview.lines.filter((line) => line.classification === "ORDERABLE");
   return <div className="space-y-4 text-sm text-zinc-700" data-testid="estimate-order-conversion-preview">
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-      <dt className="text-zinc-500">{copy.conversionEstimate}</dt><dd className="truncate font-semibold text-zinc-950">{preview.estimateNumber}</dd>
-      <dt className="text-zinc-500">{copy.conversionCustomer}</dt><dd className="truncate">{preview.customerName ?? "—"}</dd>
-      <dt className="text-zinc-500">{copy.conversionCurrency}</dt><dd>{preview.currencyCode}</dd>
-    </dl>
-    <div className="rounded-md bg-emerald-50 px-3 py-2 text-emerald-950">
-      <p className="font-semibold">{copy.conversionToOrder}</p>
+    <div className="flex flex-wrap justify-between gap-1 rounded-md bg-emerald-50 px-3 py-2 text-emerald-950">
       <p>{copy.conversionOrderableSummary.replace("{lines}", String(preview.orderableLineCount)).replace("{units}", String(preview.orderableUnitCount))}</p>
+      <p className="font-semibold">{copy.cartSelected} · {selection.size}</p>
     </div>
+    {products.length > 0 && <>
+      <div className="flex flex-wrap gap-x-4 text-sm font-medium text-emerald-800">
+        <button className="min-h-10" onClick={() => setSelection(availableSelection(preview))} type="button">{copy.cartSelectAvailable}</button>
+        <button className="min-h-10" onClick={() => setSelection(new Set())} type="button">{copy.cartClearSelection}</button>
+      </div>
+      {preview.stockIssueCount > 0 && <p className="text-xs text-amber-800">{copy.cartDemandNotice}</p>}
+      <div className="max-h-[36dvh] space-y-2 overflow-y-auto">
+        {products.map((line) => <label className="flex cursor-pointer items-start gap-2" key={line.lineId}>
+          <input className="mt-3 size-5 shrink-0 accent-emerald-700" checked={selection.has(line.lineId)} onChange={(event) => {
+            const next = new Set(selection);
+            if (event.target.checked) next.add(line.lineId);
+            else next.delete(line.lineId);
+            setSelection(next);
+          }} type="checkbox" />
+          <ConversionLine copy={copy} line={line} locale={locale} />
+        </label>)}
+      </div>
+    </>}
     {excluded.length ? <div>
       <p className="font-semibold text-zinc-950">{copy.conversionExcluded}</p>
       <div className="mt-2 space-y-2">{excluded.map((line) => <ConversionLine copy={copy} key={line.lineId} line={line} locale={locale} />)}</div>
     </div> : null}
-    {differences.length ? <div>
-      <p className="font-semibold text-zinc-950">{copy.conversionChanged}</p>
-      <div className="mt-2 space-y-2">{differences.map((line) => <ConversionLine copy={copy} key={line.lineId} line={line} locale={locale} />)}</div>
-    </div> : <p className="text-zinc-600">{copy.conversionNoDifferences}</p>}
     <p className="text-xs text-zinc-500">{copy.cartConversionHint}</p>
   </div>;
 }
 
 function ConversionLine({ copy, line, locale }: { copy: EstimatesCopy; line: EstimateOrderConversionLineDto; locale: "ru" | "ro" }) {
-  return <div className="min-w-0 rounded-md border border-zinc-200 px-3 py-2" data-classification={line.classification}>
+  return <div className="min-w-0 flex-1 rounded-md border border-zinc-200 px-3 py-2" data-classification={line.classification}>
     <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <p className="min-w-0 break-words font-medium text-zinc-950">{line.sku ? `${line.sku} · ` : ""}{line.name}</p>
       <p className="shrink-0 text-xs text-zinc-500">{line.quantity} {line.unit}</p>
     </div>
-    <p className="mt-1 text-xs text-zinc-600">{conversionReason(copy, line)}</p>
+    <p className={`mt-1 text-xs ${line.stockStatus && line.stockStatus !== "FULLY_AVAILABLE" ? "text-amber-800" : "text-zinc-600"}`}>
+      {conversionReason(copy, line)} {line.classification === "ORDERABLE" && !line.priceChanged && moneyOrDash(line.currentUnitPrice, line.currentCurrencyCode, locale)}
+    </p>
     {line.priceChanged ? <p className="mt-1 text-xs text-amber-800">{copy.conversionPriceChange
       .replace("{before}", moneyOrDash(line.estimateUnitPrice, line.estimateCurrencyCode, locale))
       .replace("{after}", moneyOrDash(line.currentUnitPrice, line.currentCurrencyCode, locale))}</p> : null}
@@ -249,6 +335,7 @@ function conversionReason(copy: EstimatesCopy, line: EstimateOrderConversionLine
   if (line.classification === "NON_ORDERABLE_WORK") return copy.conversionWorkExcluded;
   if (line.classification === "EXTERNAL_NOMENCLATURE") return copy.conversionExternalExcluded;
   if (line.classification === "PRODUCT_UNAVAILABLE") return copy.conversionProductUnavailable;
+  if (line.classification === "PRICE_UNAVAILABLE") return copy.cartNoPrice;
   if (line.classification === "PRODUCT_INVALID" || line.classification === "CUSTOM_LINE") return copy.conversionInvalidExcluded;
   if (line.stockStatus === "PARTIAL_STOCK") return copy.conversionPartialStock.replace("{available}", String(line.availableQuantity ?? 0));
   if (line.stockStatus === "OUT_OF_STOCK") return line.expectedArrivalDate ? copy.conversionExpected.replace("{date}", line.expectedArrivalDate) : copy.conversionOutOfStock;

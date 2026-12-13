@@ -2,81 +2,93 @@
 
 import { Calculator } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { createEstimateFromCartAction } from "../actions/lifecycle.actions";
+import { useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
+
+import { recordBehaviorInteraction } from "../../behavior-analytics/components";
+import { useCartWorkspace } from "../../orders/components/CartWorkspaceProvider";
 import { getEstimatesCopy, usePartnerLocale } from "../../partner-locale";
+import { ConfirmationDialog } from "../../platform-ui";
+import { createEstimateFromCartAction } from "../actions/lifecycle.actions";
 
 export function CreateEstimateFromCartButton() {
   const router = useRouter();
   const copy = getEstimatesCopy(usePartnerLocale());
+  const { workspace, active, copy: cartCopy } = useCartWorkspace();
   const [open, setOpen] = useState(false);
+  const [cartId, setCartId] = useState("");
   const [name, setName] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [pending, startTransition] = useTransition();
-  return (
-    <div>
-      <button
-        className="inline-flex w-full items-center justify-center gap-2 border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold"
-        onClick={() => setOpen(true)}
-        type="button"
-      >
-        <Calculator className="size-4" />
-        {copy.fromCart}
-      </button>
-      {message && <p className="mt-2 text-xs text-red-700">{message}</p>}
-      {open && (
-        <div
-          aria-modal="true"
-          className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
-          role="dialog"
-        >
-          <form
-            className="w-full max-w-md bg-white p-5 shadow-xl"
-            onSubmit={(event) => {
-              event.preventDefault();
-              startTransition(async () => {
-                const result = await createEstimateFromCartAction(
-                  name,
-                  crypto.randomUUID(),
-                );
-                setMessage(result.success ? null : copy.createError);
-                if (result.success)
-                  router.push(`/cabinet/estimates/${result.data.estimateId}`);
-              });
-            }}
-          >
-            <h2 className="text-lg font-semibold">{copy.fromCartTitle}</h2>
-            <p className="mt-1 text-sm text-zinc-500">{copy.fromCartHint}</p>
-            <label className="mt-4 block text-sm font-medium">
-              {copy.name}
-              <input
-                autoFocus
-                className="mt-1 h-10 w-full border border-zinc-300 px-3"
-                maxLength={200}
-                onChange={(event) => setName(event.target.value)}
-                required
-                value={name}
-              />
-            </label>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                className="h-10 border border-zinc-300 px-4 text-sm font-semibold"
-                onClick={() => setOpen(false)}
-                type="button"
-              >
-                {copy.cancel}
-              </button>
-              <button
-                className="h-10 bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-45"
-                disabled={pending || !name.trim()}
-                type="submit"
-              >
-                {pending ? copy.creating : copy.createEstimate}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
-  );
+  const request = useRef<{ key: string; cartId: string; name: string } | null>(null);
+  const locked = useRef(false);
+  const carts = workspace?.carts.filter((cart) => !cart.submitting) ?? [];
+  const selected = carts.find((cart) => cart.id === cartId);
+
+  function chooseCart(id: string) {
+    setCartId(id);
+    setFailed(false);
+    setName(carts.find((cart) => cart.id === id)?.name ?? copy.fromCartTitle);
+  }
+
+  function create() {
+    if (locked.current || !selected || !name.trim()) return;
+    if (request.current?.cartId !== cartId || request.current.name !== name.trim()) {
+      request.current = { cartId, name: name.trim(), key: crypto.randomUUID() };
+    }
+    const intent = request.current;
+    locked.current = true;
+    setFailed(false);
+    startTransition(async () => {
+      const result = await createEstimateFromCartAction(intent.name, intent.key, intent.cartId).catch(() => null);
+      if (!result?.success) {
+        locked.current = false;
+        setFailed(true);
+        return;
+      }
+      // The cart import requires at least one authoritative product.
+      recordBehaviorInteraction({ eventName: "estimate_created", route: "/cabinet/estimates", sourceSurface: "project_cart" });
+      recordBehaviorInteraction({ eventName: "estimate_product_added", route: "/cabinet/estimates", sourceSurface: "estimate_first_product" });
+      setOpen(false);
+      router.push(`/cabinet/estimates/${result.data.estimateId}`);
+    });
+  }
+
+  return <>
+    <button
+      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold"
+      onClick={() => {
+        chooseCart((!active?.submitting && active?.positionCount ? active : carts.find((cart) => cart.positionCount) ?? carts[0])?.id ?? "");
+        setOpen(true);
+      }}
+      type="button"
+    >
+      <Calculator className="size-4" />
+      {copy.fromCart}
+    </button>
+    {open && createPortal(<ConfirmationDialog
+      confirmDisabled={!selected || !name.trim()}
+      confirmLabel={pending ? copy.creating : copy.createEstimate}
+      consequence={copy.fromCartHint}
+      onCancel={() => setOpen(false)}
+      onConfirm={create}
+      open
+      pending={pending}
+      title={copy.fromCartTitle}
+    >
+      {carts.length ? <fieldset className="space-y-3 text-sm font-medium" disabled={pending}>
+        <label className="block">
+          {cartCopy.choose}
+          <select className="mt-1 h-11 w-full rounded-md border border-zinc-300 bg-white px-3" onChange={(event) => chooseCart(event.target.value)} value={cartId}>
+            {carts.map((cart) => <option key={cart.id} value={cart.id}>{cart.name ?? cartCopy.main} · {cart.positionCount} {cartCopy.positions}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          {copy.name}
+          <input className="mt-1 h-11 w-full rounded-md border border-zinc-300 px-3" maxLength={200} onChange={(event) => setName(event.target.value)} required value={name} />
+        </label>
+      </fieldset> : <p className="text-sm">{copy.cartEmpty}</p>}
+      {failed && <p className="mt-2 text-sm text-red-700" role="alert">{selected?.positionCount === 0 ? copy.cartEmpty : copy.createError}</p>}
+    </ConfirmationDialog>, document.body)}
+  </>;
 }

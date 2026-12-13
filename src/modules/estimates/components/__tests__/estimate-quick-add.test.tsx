@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addEstimateProductsAction, searchEstimateProductsAction } from "../../actions/estimate.actions";
 import type { EstimateDetailDto, EstimateProductPickerDto } from "../../services";
 import { EstimateQuickAdd } from "../EstimateQuickAdd";
+import { PartnerLocaleProvider } from "../../../partner-locale";
 
 vi.mock("../../actions/estimate.actions", () => ({ addEstimateProductsAction: vi.fn(), addEstimateServicesAction: vi.fn(), searchEstimateProductsAction: vi.fn() }));
 const estimate = { id: "estimate-1", revision: 3, lines: [] } as unknown as EstimateDetailDto;
@@ -22,6 +23,24 @@ beforeEach(() => {
   vi.mocked(addEstimateProductsAction).mockResolvedValue({ success: true, data: { ...estimate, revision: 4 }, message: "saved", errorCode: null });
 });
 describe("continuous estimate Quick Add", () => {
+  it("searches governed work by its Romanian display name without querying products", async () => {
+    const user = userEvent.setup();
+    const services = [{ id: "s1", name: "Монтаж оборудования", description: null, defaultUnit: "pcs" as const, unitLabel: "шт.", defaultCost: null, defaultSellingPrice: 10, vatApplicable: true, category: "service", workSectionKey: "installation_works" as const }];
+    render(<PartnerLocaleProvider locale="ro"><EstimateQuickAdd estimate={estimate} services={services} sectionId="section-1" serviceMode serviceWorkSectionKey="installation_works" disabled={false} onResult={vi.fn()} onExternal={vi.fn()} onBatch={vi.fn()} /></PartnerLocaleProvider>);
+    await user.type(screen.getByRole("combobox"), "echipament");
+    expect(screen.getByRole("option", { name: /Montajul echipamentului/ })).toBeVisible();
+    expect(searchEstimateProductsAction).not.toHaveBeenCalled();
+  });
+
+  it("keeps the active Search 2.0 result when switching focus inside the picker and closes it for batch selection", async () => {
+    const { user } = setup();
+    await user.type(screen.getByRole("combobox"), "400691");
+    const exact = await screen.findByRole("option", { name: /Camera/ });
+    expect(exact).toHaveTextContent("Закупка сейчас · $50");
+    expect(searchEstimateProductsAction).toHaveBeenCalledExactlyOnceWith({ search: "400691", includeFacets: false });
+    await user.click(screen.getByRole("button", { name: "Выбрать несколько" }));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
   it("filters quick service choices by governed work destination and fails unknown closed", async () => {
     const services = [
       { id: "s1", name: "Монтаж камеры", description: null, defaultUnit: "pcs", unitLabel: "шт.", defaultCost: null, defaultSellingPrice: 10, vatApplicable: true, category: "service", workSectionKey: "installation_works" as const },

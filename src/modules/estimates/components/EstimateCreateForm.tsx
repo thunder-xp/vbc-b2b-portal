@@ -29,6 +29,7 @@ export function EstimateCreateForm({
   const workingSelection = useLiveCommerceSelection();
   const requestKey = useRef(crypto.randomUUID());
   const lineRequestKey = useRef(crypto.randomUUID());
+  const submitting = useRef(false);
 
   return (
     <form
@@ -39,38 +40,50 @@ export function EstimateCreateForm({
       }}
       onSubmit={(event) => {
         event.preventDefault();
+        if (submitting.current) return;
+        submitting.current = true;
         const form = new FormData(event.currentTarget);
         startTransition(async () => {
-          const baseInput = {
-            name: String(form.get("name") ?? "").trim() || copy.unnamed,
-            finalCustomerId,
-            projectName: String(form.get("projectName") ?? ""),
-            currencyCode: String(form.get("currencyCode") ?? ""),
-            validityDays: Number(form.get("validityDays")),
-            requestKey: requestKey.current,
-            lineRequestKey: lineRequestKey.current,
-          };
-          const result = fromWorkingSelection
-            ? await createEstimateFromSelectionAction({
-                ...baseInput,
-                selections: workingSelection.items.map((item) => ({ productId: item.id, quantity: item.quantity })),
-              })
-            : await createEstimateAction({
-            ...baseInput,
-            productId: initialProductId,
-            lineRequestKey: initialProductId ? lineRequestKey.current : null,
-          });
-          setMessageKind(result.success ? "success" : "error");
-          setMessage(result.success ? copy.operationSucceeded : `${copy.operationFailed} ${copy.savedValuesKept}`);
-          if (result.success) {
-            if (fromWorkingSelection) workingSelection.clear();
-            recordBehaviorInteraction({
-              eventName: "estimate_created",
-              route: "/cabinet/estimates/new",
-              sourceSurface: "estimate_create",
-            });
-            router.push(`/cabinet/estimates/${result.data.id}`);
+          try {
+            const baseInput = {
+              name: String(form.get("name") ?? "").trim() || copy.unnamed,
+              finalCustomerId,
+              projectName: String(form.get("projectName") ?? ""),
+              currencyCode: String(form.get("currencyCode") ?? ""),
+              validityDays: Number(form.get("validityDays")),
+              requestKey: requestKey.current,
+              lineRequestKey: lineRequestKey.current,
+            };
+            const result = fromWorkingSelection
+              ? await createEstimateFromSelectionAction({
+                  ...baseInput,
+                  selections: workingSelection.items.map((item) => ({ productId: item.id, quantity: item.quantity })),
+                })
+              : await createEstimateAction({
+                  ...baseInput,
+                  productId: initialProductId,
+                  lineRequestKey: initialProductId ? lineRequestKey.current : null,
+                });
+            setMessageKind(result.success ? "success" : "error");
+            setMessage(result.success ? copy.operationSucceeded : `${copy.operationFailed} ${copy.savedValuesKept}`);
+            if (result.success) {
+              if (fromWorkingSelection) workingSelection.clear();
+              recordBehaviorInteraction({
+                eventName: "estimate_created",
+                route: "/cabinet/estimates/new",
+                sourceSurface: "estimate_create",
+              });
+              if (fromWorkingSelection || initialProductId) {
+                recordBehaviorInteraction({ eventName: "estimate_product_added", sourceSurface: "estimate_first_product", route: "/cabinet/estimates/new" });
+              }
+              router.push(`/cabinet/estimates/${result.data.id}`);
+              return;
+            }
+          } catch {
+            setMessageKind("error");
+            setMessage(copy.operationFailed);
           }
+          submitting.current = false;
         });
       }}
     >
@@ -78,12 +91,6 @@ export function EstimateCreateForm({
         <p className="text-sm font-semibold text-emerald-950">{localeSummary(locale, workingSelection.items.length, workingSelection.items.reduce((sum, item) => sum + item.quantity, 0))}</p>
         {!workingSelection.hydrated || !workingSelection.items.length ? <p className="mt-1 text-sm text-amber-800">{locale === "ro" ? "Selecția este goală. Reveniți în catalog și adăugați produse." : "Подборка пуста. Вернитесь в каталог и добавьте товары."}</p> : null}
       </div> : null}
-      <div className="min-w-0 sm:col-span-2">
-        <FinalCustomerPicker
-          onChange={(customer) => setFinalCustomerId(customer?.id ?? null)}
-          value={finalCustomerId}
-        />
-      </div>
       <div className="sm:col-span-2">
         <Field
           label={`${copy.name} (${copy.optional})`}
@@ -91,11 +98,19 @@ export function EstimateCreateForm({
           placeholder={copy.unnamed}
         />
       </div>
-      <details className="rounded-md border border-zinc-200 bg-zinc-50 sm:col-span-2">
+      <details className="min-w-0 rounded-md border border-zinc-200 bg-zinc-50 sm:col-span-2">
         <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold text-zinc-700">
-          {copy.additionalSettings}
+          {locale === "ro" ? "Client, valută și termen de valabilitate" : "Заказчик, валюта и срок действия"}
+          <span className="ml-auto pl-2 text-emerald-700" aria-hidden="true">⌄</span>
         </summary>
         <div className="grid gap-3 border-t border-zinc-200 p-3 sm:grid-cols-2">
+          <div className="min-w-0 sm:col-span-2">
+            <FinalCustomerPicker optional onChange={(customer) => {
+              setFinalCustomerId(customer?.id ?? null);
+              requestKey.current = crypto.randomUUID();
+              lineRequestKey.current = crypto.randomUUID();
+            }} value={finalCustomerId} />
+          </div>
           <div className="sm:col-span-2">
             <Field
               label={copy.projectObject}
@@ -148,11 +163,14 @@ export function EstimateCreateForm({
       <div className="flex flex-wrap items-center gap-3 border-t border-zinc-200 pt-4 sm:col-span-2">
         <button
           className={actionClassName.primary}
-          disabled={pending || !currencies.length || !finalCustomerId || (fromWorkingSelection && (!workingSelection.hydrated || !workingSelection.items.length))}
+          disabled={pending || !currencies.length || (fromWorkingSelection && (!workingSelection.hydrated || !workingSelection.items.length))}
           type="submit"
         >
-          {pending ? copy.saving : initialProductId ? copy.create : copy.createAndContinue}
+          {pending ? copy.saving : initialProductId || fromWorkingSelection ? copy.create : copy.createAndContinue}
         </button>
+        {currencies.length > 0 && <span className="text-sm text-zinc-600">
+          {locale === "ro" ? "Puteți alege clientul mai târziu." : "Заказчика можно выбрать позже."}
+        </span>}
         {message && (
           <ActionFeedback
             kind={messageKind}

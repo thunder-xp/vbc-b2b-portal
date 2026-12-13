@@ -47,9 +47,20 @@ describe("accepted Estimate quote-to-order database boundary", () => {
     expect(revokeSql).toContain("from public, anon, authenticated");
   });
 
-  it("routes accepted snapshots through v3 and live draft/archive estimates through the universal v4 boundary", () => {
-    expect(cartRepository).toContain('input.versionId');
-    expect(cartRepository).toContain('rpc("transfer_accepted_estimate_to_cart_v3"');
-    expect(cartRepository).toContain('rpc("transfer_estimate_to_cart_v4"');
+  it("routes accepted snapshots and live estimates through one atomic checked Multi-Cart transfer", () => {
+    const transfer = readFileSync(join(process.cwd(), "supabase/migrations/20261213090000_estimate_project_carts.sql"), "utf8");
+    expect(cartRepository).toContain('rpc("transfer_estimate_to_project_cart"');
+    expect(cartRepository).toContain("target_version_id: input.versionId");
+    expect(cartRepository).toContain("target_cart_id: input.cartId");
+    expect(transfer).toContain("source.accepted_version_id is distinct from accepted.id");
+    expect(transfer).toContain("v.product_id = line.product_id and v.quantity = line.quantity");
+    expect(transfer).toContain("source.revision <> expected_estimate_revision");
+    expect(transfer).toContain("private.partner_base_price_context_v1");
+    expect(transfer).toContain("stock.freshness_state = 'authoritative'");
+    expect(transfer).toContain("private.lock_partner_cart_context");
+    expect(transfer).toContain("public.transfer_estimate_to_cart_v2(source.id, target_request_key, checked_items)");
+    expect(transfer).toContain("prior.summary->>'selectionHash' is distinct from fingerprint");
+    expect(transfer).toContain("from public, anon, authenticated, service_role");
+    expect(transfer).not.toMatch(/selling_unit_price|insert into public\.(partner_orders|cart_items)|submit_order/i);
   });
 });

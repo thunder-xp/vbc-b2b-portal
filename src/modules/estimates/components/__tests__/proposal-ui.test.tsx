@@ -227,8 +227,8 @@ describe("proposal UI", () => {
     expect(senderName).toHaveAttribute("maxlength", "120");
     expect(senderName).toHaveAttribute("placeholder", "Partner SRL");
     await user.type(senderName, "XVISION");
-    expect(screen.queryByRole("textbox", { name: "Условия поставки" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "Условия оплаты" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Условия поставки")).not.toBeVisible();
+    expect(screen.getByLabelText("Условия оплаты")).not.toBeVisible();
     for (const label of ["Артикулы SKU", "Наименование", "Описание", "Заголовок и обращение"]) expect(screen.getByRole("checkbox", { name: label })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Сохранить" }));
     expect(saveEstimateProposalSettingsAction).toHaveBeenCalledTimes(1);
@@ -270,6 +270,40 @@ describe("proposal UI", () => {
         showHeadingGreeting: false,
       }),
     }));
+  });
+
+  it("chooses a fixed document language and makes partner-entered conditions explicit", async () => {
+    vi.clearAllMocks();
+    const user = userEvent.setup();
+    vi.mocked(saveEstimateProposalSettingsAction).mockResolvedValue({ success: true, data: { revision: 4 }, message: "", errorCode: null });
+    render(<ProposalControls automaticSenderDisplayName="Partner SRL" canEditProposalPresentation estimateId="estimate-1"
+      initialSettings={{ ...settings, warrantyTerms: "", deliveryTerms: "", paymentTerms: "" }} revision={3}
+      selectedTemplateId={template.id} templates={[template]} />);
+    await user.click(screen.getByRole("button", { name: "Настройки оформления" }));
+    await user.selectOptions(screen.getByLabelText("Язык предложения"), "ro");
+    expect(screen.getByLabelText("Заголовок")).toHaveValue("Ofertă comercială");
+    await user.click(screen.getByText("Условия предложения"));
+    await user.type(screen.getByLabelText("Гарантия"), "Conform certificatului");
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    expect(saveEstimateProposalSettingsAction).toHaveBeenCalledWith("estimate-1", expect.objectContaining({
+      settings: expect.objectContaining({ locale: "ro", showTerms: true, warrantyTerms: "Conform certificatului" }),
+    }));
+  });
+
+  it("keeps the web proposal entirely in Romanian while preserving product identity and hiding empty sections", () => {
+    const base = proposal();
+    const html = renderToStaticMarkup(<ProposalDocument proposal={{
+      ...base, schemaVersion: "2026-12-13-v7",
+      settings: { ...base.settings, locale: "ro", title: "Ofertă comercială", introduction: "", showTerms: true, paymentTerms: "La livrare", deliveryTerms: "", warrantyTerms: "" },
+      sections: [
+        { name: "Echipamente", subtotal: 100, lines: [{ ...base.sections[0].lines[0], description: "IP67", unitLabel: "buc." }] },
+        { name: "Materiale", subtotal: 0, lines: [] },
+      ],
+    }} />);
+    for (const text of ['lang="ro"', "Ofertă comercială", "Customer", "Site", "Echipamente", "SKU 4000", "Dahua DHI-ARA11", "IP67", "1 buc.", "Valabilă până la", "Condiții de plată", "La livrare", "TVA (20%)", "De achitat"]) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toMatch(/[а-яё]|Materiale|Garanție/iu);
   });
 
   it("shows a localized stale-revision message without exposing database details", async () => {

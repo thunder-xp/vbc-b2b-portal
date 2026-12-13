@@ -1,8 +1,8 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { checkEstimateCommercialStateAction, removeEstimateLineAction, saveEstimateCommercialAction } from "../../actions/estimate.actions";
+import { addEstimateProductsAction, checkEstimateCommercialStateAction, copyEstimateLinesAction, removeEstimateLineAction, removeEstimateLinesAction, saveEstimateCommercialAction, searchEstimateProductsAction } from "../../actions/estimate.actions";
 import type { EstimateDetailDto } from "../../services";
 import type { EstimateWorkflowDto } from "../../types";
 import { PartnerLocaleProvider } from "../../../partner-locale";
@@ -18,6 +18,7 @@ vi.mock("../../actions/estimate.actions", () => ({
   addEstimateServicesAction: vi.fn(),
   addEstimateSectionAction: vi.fn(),
   checkEstimateCommercialStateAction: vi.fn(),
+  copyEstimateLinesAction: vi.fn(),
   removeEstimateLineAction: vi.fn(),
   removeEstimateLinesAction: vi.fn(),
   saveEstimateCommercialAction: vi.fn(),
@@ -43,7 +44,7 @@ const detail: EstimateDetailDto = {
     pricingMode: "direct", pricingInputValue: 100, internalCostUnitPrice: null, convertedCostUnitPrice: 80, exchangeRate: 1,
     exchangeRateEffectiveDate: "2026-07-16", lineDiscountPercent: 0, markupPercent: 25, marginPercent: 20,
     sellingUnitPrice: 100, formattedSellingUnitPrice: "$100.00", lineTotal: "$100.00", imageUrl: null,
-    currentStockStatus: "in_stock", currentAvailableQuantity: 5,
+    currentStockStatus: "in_stock", currentAvailableQuantity: 5, currentPartnerPrice: "$82.00",
   }], charges: [],
 };
 const workflow: EstimateWorkflowDto = { estimateId: "estimate-1", estimateStatus: "draft", lifecycleStatus: "draft", acceptedVersionId: null, emailDeliveryAvailable: false, guidedState: { state: "draft", primaryAction: null, secondaryActions: ["duplicate"], resumeCartId: null }, draftReadiness: { state: "prepare_proposal", primaryAction: "prepare_proposal", target: null, linePosition: null, ready: true, checks: [] }, permissions: { canManage: true, canSend: true, canConvert: true, canManageOrders: true }, versions: [], readiness: { ready: true, checks: [] } };
@@ -156,6 +157,36 @@ describe("EstimateCommercialEditor", () => {
     expect(screen.getByRole("combobox", { name: "Бренд" })).toBeInTheDocument();
   });
 
+  it("keeps search, availability, arrival and quantity in one picker session", async () => {
+    const user = userEvent.setup();
+    vi.mocked(searchEstimateProductsAction).mockResolvedValueOnce({
+      success: true, errorCode: null, message: "Found",
+      data: { categories: [], brands: [], products: [{
+        id: "product-2", name: "Dome", sku: "400692", imageUrl: null, categoryName: null, brandName: null,
+        partnerPrice: "$50.00", retailPrice: null, stock: "В наличии", stockStatus: "in_stock",
+        availableQuantity: 7, expectedArrival: "20.12.2026",
+      }] },
+    });
+    vi.mocked(addEstimateProductsAction).mockResolvedValueOnce({ success: true, data: { ...detail, revision: 4 }, message: "Added", errorCode: null });
+    renderEditor();
+    await user.click(screen.getByRole("button", { name: "Выбрать несколько" }));
+    await user.type(screen.getByRole("searchbox", { name: "SKU, модель или название" }), "400692{Enter}");
+    const row = within(await screen.findByRole("article"));
+    expect(row.getByText(/В наличии: 7.*Поступление 20\.12\.2026/)).toBeInTheDocument();
+    const quantity = row.getByRole("spinbutton");
+    expect(quantity).toBeDisabled();
+    await user.click(row.getByRole("checkbox"));
+    await user.clear(quantity);
+    await user.type(quantity, "3");
+    await user.click(screen.getByRole("button", { name: "Добавить выбранные (1)" }));
+    expect(searchEstimateProductsAction).toHaveBeenCalledOnce();
+    expect(addEstimateProductsAction).toHaveBeenCalledOnce();
+    expect(addEstimateProductsAction).toHaveBeenCalledWith(
+      detail.id, detail.revision, [{ productId: "product-2", quantity: 3 }],
+      expect.objectContaining({ targetSectionId: detail.sections[0].id, requestKey: expect.any(String) }),
+    );
+  });
+
   it("keeps one proposal-preparation action above clean totals", () => {
     renderEditor();
     expect(screen.getByTestId("estimate-line-stock")).toHaveTextContent(/^5$/);
@@ -168,7 +199,10 @@ describe("EstimateCommercialEditor", () => {
     expect(within(sidebar!).queryByText("НДС")).not.toBeInTheDocument();
     expect(within(sidebar!).queryByText("КП / ИТОГ")).not.toBeInTheDocument();
     expect(within(sidebar!).queryByText(/позиций:/)).not.toBeInTheDocument();
-    expect(within(sidebar!).getByText("Моя прибыль")).toBeInTheDocument();
+    expect(within(sidebar!).getByText("Валовая прибыль")).toBeInTheDocument();
+    expect(screen.getByText("Закупка сейчас · $82.00")).toBeInTheDocument();
+    expect(within(sidebar!).getByText("Закупка оборудования").parentElement).toHaveTextContent(/80,00/);
+    expect(within(sidebar!).getByText("Наценка до скидок").parentElement).toHaveTextContent("25%");
     expect(within(screen.getByTestId("estimate-summary-profit")).getByText(/20,00/)).toBeInTheDocument();
     expect(within(sidebar!).getByRole("link", { name: "Предпросмотр КП" })).toBeInTheDocument();
     const previewAction = within(sidebar!).getByRole("link", { name: "Предпросмотр КП" });
@@ -184,20 +218,20 @@ describe("EstimateCommercialEditor", () => {
     expect(sidebar).not.toBeNull();
     const scope = within(sidebar!);
     expect(scope.getByRole("combobox", { name: "Коммерческий расчёт: Валюта" })).toHaveValue("USD");
-    const labels = ["Оборудование", "Материалы", "Монтажные работы", "Пусконаладочные работы", "Общая скидка", "Итого без НДС", "К оплате"];
+    const labels = ["Оборудование клиенту", "Материалы", "Монтажные работы", "Пусконаладочные работы", "Доп. услуги и начисления", "Общая скидка", "Итого без НДС", "К оплате"];
     let previous: Element | null = null;
     for (const label of labels) {
       const current = scope.getByText(label);
       if (previous) expect(previous.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       previous = current;
     }
-    expect(scope.getByText("Моя прибыль")).toBeInTheDocument();
-    expect(scope.getByText("Рентабельность")).toBeInTheDocument();
+    expect(scope.getByText("Валовая прибыль")).toBeInTheDocument();
+    expect(scope.getByText("Валовая маржа")).toBeInTheDocument();
     const stack = scope.getByTestId("estimate-sidebar-action-stack");
     expect(stack.querySelectorAll(":scope > button, :scope > a, :scope > div")).toHaveLength(4);
     expect(within(stack).getByRole("button", { name: "В корзину" })).toHaveClass("bg-emerald-700");
     expect(within(stack).getByRole("link", { name: "Предпросмотр КП" })).toHaveClass("border-zinc-300", "bg-white");
-    expect(scope.getByTestId("estimate-direct-cart-info")).toHaveTextContent("Архивные и черновики поддерживают прямое добавление в корзину.");
+    expect(scope.getByTestId("estimate-direct-cart-info")).toHaveTextContent("В корзину попадёт только оборудование Novotech. Заказ оформляется отдельно.");
   });
 
   it("keeps the header currency control visible but read-only for one authoritative currency", () => {
@@ -455,7 +489,7 @@ describe("EstimateCommercialEditor", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Способ расчёта цены" }), "markup");
     const markup = screen.getByRole("spinbutton", { name: "Наценка %" });
     expect(markup).toHaveValue(25);
-    expect(screen.queryByText(/Продажа:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Продажа: 100,00/)).toBeInTheDocument();
     expect(screen.getByText("● Не сохранено")).toHaveAttribute("role", "status");
   });
 
@@ -601,7 +635,9 @@ describe("EstimateCommercialEditor", () => {
     );
     expect(screen.queryByText("Materiale de instalare")).not.toBeInTheDocument();
     expect(screen.getAllByText("Materiale").length).toBeGreaterThan(1);
-    expect(screen.getByText("Profitul meu")).toBeInTheDocument();
+    expect(screen.getByText("Profit brut")).toBeInTheDocument();
+    expect(screen.getByText("Marjă brută")).toBeInTheDocument();
+    expect(screen.getByText("Cost echipamente în deviz")).toBeInTheDocument();
   });
 
   it("renders exactly the four governed sections without structural controls", () => {
@@ -612,7 +648,7 @@ describe("EstimateCommercialEditor", () => {
     expect(screen.queryByRole("button", { name: "Добавить раздел" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Название раздела")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Переместить вверх" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: /Выбрать все позиции раздела/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Выбрать все позиции раздела/ })).not.toBeChecked();
     expect(screen.getAllByRole("button", { name: /Свернуть раздел:/ })).toHaveLength(4);
   });
 
@@ -657,11 +693,82 @@ describe("EstimateCommercialEditor", () => {
     expect(screen.getByRole("combobox", { name: "Валюта" })).toHaveValue("MDL");
   });
 
-  it("does not expose bulk selection or row movement controls", () => {
+  it("only exposes bulk controls after selection and saves edits with one draft revision", async () => {
+    const user = userEvent.setup();
     renderEditor();
-    expect(screen.queryByRole("checkbox", { name: "Выбрать позицию 1" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Применить наценку" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Переместить вверх" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Копировать" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Выбрать позицию 1" }));
+    const selection = within(screen.getByRole("region", { name: "Действия с выбранными позициями" }));
+    const command = selection.getByRole("combobox", { name: "Действия с выбранными позициями" });
+    const apply = selection.getByRole("button", { name: "Применить" });
+    await user.type(selection.getByRole("spinbutton"), "2");
+    await user.click(apply);
+    await user.selectOptions(command, "markup");
+    await user.type(selection.getByRole("spinbutton"), "30");
+    await user.click(apply);
+    await user.selectOptions(command, "discount");
+    await user.type(selection.getByRole("spinbutton"), "10");
+    await user.click(apply);
+    await user.selectOptions(command, "move");
+    expect(selection.getByRole("combobox", { name: "Раздел для выбранных" })).toHaveValue(detail.sections[1].id);
+    await user.click(apply);
+    expect(screen.getByText("Camera").closest("section")).toHaveAttribute("data-section-key", "installation_materials");
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    expect(saveEstimateCommercialAction).toHaveBeenCalledOnce();
+    expect(saveEstimateCommercialAction).toHaveBeenCalledWith(detail.id, expect.objectContaining({
+      expectedRevision: 3,
+      lines: [expect.objectContaining({ id: detail.lines[0].id, quantity: 2, pricingMode: "markup", pricingInputValue: 30, lineDiscountPercent: 10, sectionId: detail.sections[1].id })],
+    }));
+  });
+
+  it("copies selected identities only, retries with the same key and confirms bulk removal", async () => {
+    const user = userEvent.setup();
+    vi.mocked(copyEstimateLinesAction)
+      .mockResolvedValueOnce({ success: false, data: null, errorCode: "UNKNOWN", message: "Retry" })
+      .mockResolvedValueOnce({ success: true, data: { ...detail, revision: 4 }, message: "Copied", errorCode: null });
+    vi.mocked(removeEstimateLinesAction).mockResolvedValueOnce({ success: true, data: { ...detail, lines: [], revision: 5 }, message: "Removed", errorCode: null });
+    renderEditor();
+    const select = screen.getByRole("checkbox", { name: /Выбрать все позиции раздела/ });
+    await user.click(select);
+    await user.click(screen.getByRole("button", { name: "Копировать" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Копировать" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Копировать" }));
+    const calls = vi.mocked(copyEstimateLinesAction).mock.calls;
+    expect(calls[0]).toEqual([detail.id, [detail.lines[0].id], 3, expect.any(String)]);
+    expect(calls[1]).toEqual(calls[0]);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Копировать" })).not.toBeInTheDocument());
+    const copiedSelection = screen.getByRole("checkbox", { name: /Выбрать все позиции раздела/ });
+    await waitFor(() => expect(copiedSelection).toBeEnabled());
+    await user.click(copiedSelection);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      await user.click(screen.getByRole("button", { name: "Удалить" }));
+      expect(removeEstimateLinesAction).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: "Удалить" }));
+      expect(removeEstimateLinesAction).toHaveBeenCalledWith(detail.id, [detail.lines[0].id], 4);
+    } finally { confirm.mockRestore(); }
+  });
+
+  it("keeps confidential controls and cost out of the retail-only workspace", async () => {
+    const user = userEvent.setup();
+    render(<EstimateCommercialEditor commercialOptions={{ currencies: ["USD"], usdMdlRate: null, rateEffectiveDate: null }} initialEstimate={{ ...detail, commercialMode: "retail_only" }} services={[]} workflow={workflow} />);
+    await user.click(screen.getByRole("checkbox", { name: "Выбрать позицию 1" }));
+    expect(screen.queryByText(/Закупка сейчас|Закупка оборудования|Валовая прибыль|Наценка/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Наценка %" })).not.toBeInTheDocument();
+  });
+
+  it("does not represent works and charges as profit or show controls on immutable estimates", () => {
+    const serviceLine = { ...detail.lines[0], id: "service", lineType: "service" as const, productId: null, sectionId: detail.sections[2].id, pricingInputValue: 120, convertedCostUnitPrice: null };
+    const charge = { id: "charge", chargeType: "delivery" as const, description: "Доставка", amount: 10, vatApplicable: true, customerVisible: true, sortOrder: 0 };
+    render(<EstimateCommercialEditor commercialOptions={{ currencies: ["USD"], usdMdlRate: 17.5, rateEffectiveDate: "2026-07-16" }} initialEstimate={{ ...detail, status: "ready", vatMode: "separate", vatRatePercent: 20, lines: [...detail.lines, serviceLine], charges: [charge] }} services={[]} workflow={{ ...workflow, estimateStatus: "ready" }} />);
+    const sidebar = within(screen.getByRole("complementary"));
+    expect(sidebar.getByText("Монтажные работы").parentElement).toHaveTextContent(/120,00/);
+    expect(sidebar.getByText("Доп. услуги и начисления").parentElement).toHaveTextContent(/10,00/);
+    expect(sidebar.getByText("НДС").parentElement).toHaveTextContent(/46,00/);
+    expect(sidebar.getByText("К оплате").parentElement).toHaveTextContent(/276,00/);
+    expect(sidebar.queryByTestId("estimate-summary-profit")).not.toBeInTheDocument();
+    expect(sidebar.getByText(/Фактическая себестоимость/)).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /Выбрать позицию/ })).not.toBeInTheDocument();
   });
 
   it("removes one row through the existing governed action", async () => {
@@ -691,15 +798,37 @@ describe("EstimateCommercialEditor", () => {
     expect(saveEstimateCommercialAction).toHaveBeenCalledTimes(1);
   });
 
-  it("renders a 120-line estimate without the removed top-level search", async () => {
-    const user = userEvent.setup();
-    const lines = Array.from({ length: 120 }, (_, index) => ({
+  function renderLargeEditor(length: number) {
+    const lines = Array.from({ length }, (_, index) => ({
       ...detail.lines[0],
       id: `line-${index}`,
+      productId: `product-${index}`,
       position: index + 1,
       description: `Position ${index + 1}`,
     }));
     render(<EstimateCommercialEditor commercialOptions={{ currencies: ["USD"], usdMdlRate: 17.5, rateEffectiveDate: "2026-07-16" }} initialEstimate={{ ...detail, lines, itemCount: lines.length }} services={[]} workflow={workflow} />);
+  }
+
+  it("batches edits across 100 lines without per-cell commercial requests", async () => {
+    renderLargeEditor(100);
+    const quantities = screen.getAllByLabelText("Кол-во");
+    expect(quantities).toHaveLength(100);
+    fireEvent.change(quantities[0], { target: { value: "2" } });
+    fireEvent.change(quantities[99], { target: { value: "4" } });
+    expect(saveEstimateCommercialAction).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.keyDown(quantities[99], { key: "s", ctrlKey: true }); });
+    expect(searchEstimateProductsAction).not.toHaveBeenCalled();
+    expect(checkEstimateCommercialStateAction).not.toHaveBeenCalled();
+    expect(saveEstimateCommercialAction).toHaveBeenCalledOnce();
+    const [, batch] = vi.mocked(saveEstimateCommercialAction).mock.calls[0];
+    expect(batch.lines).toHaveLength(100);
+    expect(batch.lines[0]).toMatchObject({ id: "line-0", quantity: 2 });
+    expect(batch.lines[99]).toMatchObject({ id: "line-99", quantity: 4 });
+  });
+
+  it("renders a 120-line estimate without the removed top-level search", async () => {
+    const user = userEvent.setup();
+    renderLargeEditor(120);
 
     expect(screen.queryByPlaceholderText("Поиск по позициям")).not.toBeInTheDocument();
     expect(screen.getByTitle("Position 119")).toBeInTheDocument();

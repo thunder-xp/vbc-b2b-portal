@@ -8,6 +8,7 @@ import { FINAL_CUSTOMER_INDUSTRIES, type FinalCustomer, type FinalCustomerIndust
 import { finalCustomerIndustryLabelForLocale, getEstimatesCopy, usePartnerLocale, type EstimatesCopy, type PartnerLocale } from "../../partner-locale";
 
 type Props = {
+  optional?: boolean;
   disabled?: boolean;
   initialName?: string | null;
   onChange?: (customer: FinalCustomer | null) => void;
@@ -16,7 +17,7 @@ type Props = {
 
 const inputClass = "min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm outline-none focus:border-emerald-600 focus-visible:ring-2 focus-visible:ring-emerald-200 disabled:bg-zinc-100";
 
-export function FinalCustomerPicker({ disabled = false, initialName, onChange, value }: Props) {
+export function FinalCustomerPicker({ optional = false, disabled = false, initialName, onChange, value }: Props) {
   const locale = usePartnerLocale();
   const copy = getEstimatesCopy(locale);
   const listId = useId();
@@ -53,7 +54,7 @@ export function FinalCustomerPicker({ disabled = false, initialName, onChange, v
   };
 
   return <div className="min-w-0 max-w-full space-y-1">
-    <label className="block text-sm font-medium text-zinc-700" htmlFor={`${listId}-input`}>{copy.customer} <span aria-hidden="true" className="text-red-600">*</span></label>
+    <label className="block text-sm font-medium text-zinc-700" htmlFor={`${listId}-input`}>{copy.customer} {optional ? <span className="font-normal text-zinc-500">({copy.optional})</span> : <span aria-hidden="true" className="text-red-600">*</span>}</label>
     <input name="finalCustomerId" type="hidden" value={value ?? ""} />
     {value ? <div className="flex min-h-11 min-w-0 max-w-full flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3">
       <span className="min-w-0 truncate text-sm font-medium text-zinc-900">{selectedName}</span>

@@ -2,11 +2,23 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProposalQuickCalculator } from "../ProposalQuickCalculator";
+import { PartnerLocaleProvider } from "../../../partner-locale";
 import { calculateQuickProposalAction, recordProposalGuidedProgressAction } from "../../actions/proposal-generator.actions";
 vi.mock("../../actions/proposal-generator.actions", () => ({ calculateQuickProposalAction: vi.fn(), recordProposalGuidedProgressAction: vi.fn() }));
 afterEach(cleanup);
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(recordProposalGuidedProgressAction).mockResolvedValue({ success: true, data: null, errorCode: null, message: "" }); });
 describe("guided zone wizard", () => {
+  it.each([4, 8, 16])("starts with %i editable cameras and leaves catalog choices to the existing calculation", async (count) => {
+    const user = userEvent.setup();
+    const onDraftChange = vi.fn();
+    render(<PartnerLocaleProvider locale="ro"><ProposalQuickCalculator currencyCode="MDL" onBack={vi.fn()} onCalculated={vi.fn()} onDraftChange={onDraftChange} /></PartnerLocaleProvider>);
+    await user.click(screen.getByRole("button", { name: `Camere × ${count}` }));
+    expect(screen.getByRole("spinbutton")).toHaveValue(count);
+    expect(onDraftChange.mock.lastCall?.[0].zones).toMatchObject([{ type: "inside", quantity: count, placement: "indoor" }]);
+    expect(calculateQuickProposalAction).not.toHaveBeenCalled();
+    await user.selectOptions(screen.getByLabelText("Amplasare"), "outdoor");
+    expect(onDraftChange.mock.lastCall?.[0].zones[0].placement).toBe("outdoor");
+  });
   it("supports all object cards and never calculates until explicit demand submission", async () => {
     const user = userEvent.setup(); render(<ProposalQuickCalculator currencyCode="MDL" onBack={vi.fn()} onCalculated={vi.fn()} />);
     for (const name of ["Квартира","Частный дом","Офис","Магазин / Retail","Склад","Промышленный объект","HoReCa","Другое"]) { const button = screen.getByRole("button", { name }); await user.click(button); expect(button).toHaveAttribute("aria-pressed", "true"); }
