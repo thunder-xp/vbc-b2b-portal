@@ -59,6 +59,14 @@ export function ProposalQuickCalculator({ currencyCode, onBack, onCalculated, in
       {step === 1 ? <>
         <p className="text-sm text-zinc-600">{guided.objectQuestion}</p>
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{objectTypeIcons.map((object) => { const ObjectIcon = object.icon; return <button aria-pressed={draft.objectType === object.value} className={`flex min-h-16 items-center gap-2 rounded-md border p-3 text-left text-sm font-semibold focus-visible:ring-2 focus-visible:ring-emerald-500 ${draft.objectType === object.value ? "border-emerald-600 bg-emerald-50 text-emerald-900" : "border-zinc-200"}`} key={object.value} onClick={() => update({ ...draft, objectType: object.value })} type="button"><ObjectIcon aria-hidden="true" className="size-5 shrink-0" />{copy[object.value]}{draft.objectType === object.value && <span aria-hidden="true" className="ml-auto">✓</span>}</button>; })}</div>
+        {draft.zones.length === 0 && <fieldset>
+          <legend className="mb-2 text-sm font-medium">{copy.cameraPreset}</legend>
+          <div className="flex flex-wrap gap-2">{[4, 8, 16].map((quantity) =>
+            <button className={actionClassName.secondary} key={quantity} onClick={() => {
+              update({ ...draft, zones: [{ ...createGuidedZone("inside", crypto.randomUUID()), quantity }] });
+              setStep(2);
+            }} type="button">{guided.cameras} × {quantity}</button>)}</div>
+        </fieldset>}
         <button className={actionClassName.primary} onClick={() => setStep(2)} type="button">{copy.continue}<ChevronRight className="size-4" /></button>
       </> : step === 2 ? <>
         <p className="text-sm font-medium">{guided.suggestions}</p>

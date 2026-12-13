@@ -88,6 +88,7 @@ describe("DefaultEstimateService", () => {
       updateLine: vi.fn().mockResolvedValue(undefined),
       removeLine: vi.fn().mockResolvedValue(undefined),
       removeLines: vi.fn().mockResolvedValue(undefined),
+      copyLines: vi.fn().mockResolvedValue(undefined),
       archive: vi.fn().mockResolvedValue(undefined),
       deleteArchived: vi.fn().mockResolvedValue(undefined),
       listServices: vi.fn().mockResolvedValue([serviceRecord]),
@@ -153,7 +154,8 @@ describe("DefaultEstimateService", () => {
 
     expect(repository.create).toHaveBeenCalledWith(expect.objectContaining({ companyId: "company-1", name: "Estimate", currencyCode: "USD" }));
     await expect(service.createDraft("user-1", { name: "Estimate", finalCustomerId: "11111111-1111-1111-1111-111111111111", currencyCode: "EUR", validityDays: 14 })).rejects.toBeInstanceOf(InvalidStateError);
-    await expect(service.createDraft("user-1", { name: "Estimate", currencyCode: "USD", validityDays: 14 })).rejects.toBeInstanceOf(InvalidStateError);
+    await service.createDraft("user-1", { name: "Estimate", currencyCode: "USD", validityDays: 14 });
+    expect(repository.create).toHaveBeenLastCalledWith(expect.objectContaining({ finalCustomerId: null, companyId: "company-1" }));
   });
 
   it("creates a standard Estimate from a bounded product selection with bulk reads and one atomic repository call", async () => {
@@ -572,6 +574,50 @@ describe("DefaultEstimateService", () => {
     expect(catalog.listProducts).toHaveBeenCalledOnce();
     expect(catalog.listCategories).not.toHaveBeenCalled();
     expect(catalog.listBrands).not.toHaveBeenCalled();
+  });
+
+  it("preserves Search 2.0 ordering and raw model/SKU queries without a second ranking pass", async () => {
+    const query = "DS-2CD 4MP";
+    const camera = { id: "camera", sku: "400691", name: "DS-2CD2143G2-I", slug: "camera", shortDescription: null, imageUrl: null, brand: null, category: null, keyCharacteristics: [], datasheet: null };
+    vi.mocked(catalog.listProducts).mockResolvedValue({
+      products: [camera, { ...camera, id: "other", name: query }],
+      page: 1, pageSize: 12, hasNextPage: false, isDemoData: false, totalCount: 2, facets: [], commercialViews: [],
+    });
+    const result = await service.searchProducts("user-1", { search: query, includeFacets: false });
+    expect(result.products.map(line => line.id)).toEqual(["camera", "other"]);
+    expect(catalog.listProducts).toHaveBeenCalledWith("user-1", expect.objectContaining({ search: query, page: 1, pageSize: 12 }));
+    expect(pricing.getProductCommercialViews).not.toHaveBeenCalled();
+  });
+
+  it("projects current purchase quotes in one batch without replacing saved cost or exposing restricted fields", async () => {
+    const product = { ...item(1), lineType: "product" as const, productId: "product-1", convertedCostUnitPrice: 49 };
+    vi.mocked(repository.findAggregateById).mockResolvedValue(aggregate([product, { ...product, id: "other" }, item(3)]));
+    pricing.getProductStockViews = vi.fn().mockResolvedValue([]);
+    const result = await service.getDetail("user-1", estimate.id, { currentPrices: true });
+    expect(pricing.getProductCommercialViews).toHaveBeenCalledExactlyOnceWith("user-1", ["product-1"]);
+    expect(pricing.getProductStockViews).not.toHaveBeenCalled();
+    expect(result.lines[0]).toMatchObject({ currentPartnerPrice: "$50.13", convertedCostUnitPrice: 49 });
+    expect(result.lines[2]).not.toHaveProperty("currentPartnerPrice");
+    const permission = Reflect.get(service, "permissionService") as { getEffectivePermissionContext: ReturnType<typeof vi.fn> };
+    permission.getEffectivePermissionContext.mockResolvedValue({ effectivePermissionCodes: ["estimates.view"] });
+    const restricted = await service.getDetail("user-1", estimate.id, { currentPrices: true });
+    expect(pricing.getProductCommercialViews).toHaveBeenCalledOnce();
+    expect(pricing.getProductStockViews).toHaveBeenCalledOnce();
+    expect(JSON.stringify(restricted)).not.toMatch(/currentPartnerPrice|convertedCostUnitPrice|sourcePrice|\$50\.13/);
+  });
+
+  it("scopes copy to an owned draft and passes only identities and the stable request key to the atomic mutation", async () => {
+    const id = "33333333-3333-4333-8333-333333333333";
+    await service.copyLines("user-1", estimate.id, [id], 3, insertion.requestKey);
+    expect(repository.copyLines).toHaveBeenCalledExactlyOnceWith(estimate.id, [id], 3, insertion.requestKey);
+    expect(repository.addLines).not.toHaveBeenCalled();
+    await expect(service.copyLines("user-1", estimate.id, [id, id], 3, insertion.requestKey)).rejects.toBeInstanceOf(InvalidStateError);
+    await expect(service.copyLines("user-1", estimate.id, [id], 3, "bad")).rejects.toBeInstanceOf(InvalidStateError);
+    vi.mocked(repository.findById).mockResolvedValueOnce({ ...estimate, status: "sent" });
+    await expect(service.copyLines("user-1", estimate.id, [id], 3, insertion.requestKey)).rejects.toBeInstanceOf(InvalidStateError);
+    vi.mocked(repository.findById).mockResolvedValueOnce({ ...estimate, companyId: "foreign" });
+    await expect(service.copyLines("user-1", estimate.id, [id], 3, insertion.requestKey)).rejects.toBeInstanceOf(NotFoundError);
+    expect(repository.copyLines).toHaveBeenCalledOnce();
   });
 
   it("offers governed USD and MDL when a published conversion rate exists", async () => {

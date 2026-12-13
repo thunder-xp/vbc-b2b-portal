@@ -5,7 +5,7 @@ import pdfMake from "pdfmake/build/pdfmake";
 import robotoFonts from "pdfmake/build/vfs_fonts";
 
 import { normalizeProductImageUrl } from "../../catalog/components/product-image-source";
-import { effectiveProposalSenderDisplayName, proposalLineNumber, proposalLinePresentation, proposalVatLabels, sectionSubtotalLabel } from "./proposal-presentation";
+import { effectiveProposalSenderDisplayName, proposalLineNumber, proposalLinePresentation, proposalPresentation, type ProposalPresentation } from "./proposal-presentation";
 import type { CustomerProposalDto, CustomerProposalLine } from "../types";
 
 type PdfMakeRuntime = { addVirtualFileSystem(vfs: unknown): void; setUrlAccessPolicy(callback: (url: string) => boolean): void; createPdf(definition: unknown): { getBuffer(): Promise<Buffer> } };
@@ -35,7 +35,7 @@ runtime.setUrlAccessPolicy(() => false);
 
 export async function renderProposalPdf(proposal: CustomerProposalDto): Promise<{ bytes: Uint8Array; pageCount: number; performance: ProposalPdfPerformance }> {
   const imagePreparationStartedAt = performance.now();
-  const preparedImages = proposal.settings.showProductImages
+  const preparedImages = proposal.settings.showProductImages || (proposal.settings.showPartnerLogo && proposal.branding.logoUrl)
     ? await prepareProposalImages(proposal)
     : emptyPreparedImages();
   const imagePreparationFinishedAt = performance.now();
@@ -63,48 +63,63 @@ export async function renderProposalPdf(proposal: CustomerProposalDto): Promise<
 
 export function createDocumentDefinition(proposal: CustomerProposalDto, images = new Map<string, string>()): TDocumentDefinitions {
   const senderDisplayName = effectiveProposalSenderDisplayName(proposal);
+  const presentation = proposalPresentation(proposal);
+  const { labels, copy, money, terms } = presentation;
   const content: Array<Record<string, unknown>> = [
-    { columns: [brandingBlock(proposal, images), documentHeadingBlock(proposal)], margin: [0, 0, 0, 9] },
+    { columns: [brandingBlock(proposal, images, labels.responsible), documentHeadingBlock(proposal, presentation)], margin: [0, 0, 0, 9] },
   ];
 
-  for (const section of proposal.sections) {
-    content.push(productTable(proposal, section.name, section.subtotal, section.lines, images));
+  for (const { label, value } of presentation.customer) {
+    content.push({ text: [{ text: `${label}: `, color: "#52525b" }, { text: value, bold: true }], margin: [0, 0, 0, 4] });
+  }
+  for (const section of presentation.sections) {
+    content.push(productTable(proposal, section.name, section.subtotal, section.lines, images, presentation));
   }
 
   if (proposal.charges.length) {
-    content.push({ text: "Дополнительные работы и услуги", style: "section", margin: [0, 16, 0, 7] });
-    content.push({ table: { widths: ["*", 110], body: proposal.charges.map((charge) => [{ text: charge.description }, { text: money(charge.amount, proposal.currencyCode), alignment: "right" }]) }, layout: "lightHorizontalLines" });
+    content.push({ text: labels.extras, style: "section", margin: [0, 16, 0, 7] });
+    content.push({ table: { widths: ["*", 110], body: proposal.charges.map((charge) => [{ text: charge.description }, { text: money(charge.amount), alignment: "right" }]) }, layout: "lightHorizontalLines" });
   }
-  content.push(totalsBlock(proposal));
+  content.push(totalsBlock(proposal, presentation));
+  if (terms.length) {
+    content.push({ text: labels.terms, style: "section", margin: [0, 10, 0, 4] });
+    for (const { label, text } of terms) {
+      content.push({ text: [{ text: `${label}: `, bold: true }, text], margin: [0, 0, 0, 3] });
+    }
+  }
+  if (presentation.current && proposal.settings.footerNote) {
+    content.push({ text: proposal.settings.footerNote, fontSize: 8, color: "#52525b", margin: [0, 8, 0, 0] });
+  }
 
   return {
     pageSize: "A4", pageMargins: [32, 32, 32, 40], content,
     defaultStyle: { font: "Roboto", fontSize: 8.25, color: "#27272a" },
     styles: { title: { fontSize: 18, bold: true, color: "#14532d", alignment: "right" }, documentNumber: { fontSize: 10, bold: true, alignment: "right", margin: [0, 3, 0, 0] }, section: { fontSize: 10, bold: true, color: "#14532d" } },
-    footer: (currentPage: number, pageCount: number) => ({ columns: [{ text: proposal.settings.footerNote || senderDisplayName, color: "#71717a", fontSize: 7 }, { text: `${currentPage} / ${pageCount}`, alignment: "right", color: "#71717a", fontSize: 7 }], margin: [38, 18, 38, 0] }),
-    info: { title: `${proposal.settings.title} ${proposal.estimateNumber}`, author: senderDisplayName, subject: "Коммерческое предложение" },
+    footer: (currentPage: number, pageCount: number) => ({ columns: [{ text: presentation.current ? senderDisplayName : proposal.settings.footerNote || senderDisplayName, color: "#71717a", fontSize: 7 }, { text: `${currentPage} / ${pageCount}`, alignment: "right", color: "#71717a", fontSize: 7 }], margin: [38, 18, 38, 0] }),
+    info: { title: `${proposal.settings.showHeadingGreeting === false ? copy.commercialProposal : proposal.settings.title} ${proposal.estimateNumber}`, author: senderDisplayName, subject: copy.commercialProposal },
   } as unknown as TDocumentDefinitions;
 }
 
-function brandingBlock(proposal: CustomerProposalDto, images: Map<string, string>): Record<string, unknown> {
+function brandingBlock(proposal: CustomerProposalDto, images: Map<string, string>, responsible: string): Record<string, unknown> {
   const senderDisplayName = effectiveProposalSenderDisplayName(proposal);
-  const lines = [proposal.branding.legalName, proposal.branding.contactName ? `Ответственный: ${proposal.branding.contactName}` : null, proposal.branding.phone, proposal.branding.email, proposal.branding.address, proposal.branding.fiscalInformation, proposal.branding.website].filter(Boolean) as string[];
+  const lines = [proposal.branding.legalName, proposal.branding.contactName ? `${responsible}: ${proposal.branding.contactName}` : null, proposal.branding.phone, proposal.branding.email, proposal.branding.address, proposal.branding.fiscalInformation, proposal.branding.website].filter(Boolean) as string[];
   const stack: Array<Record<string, unknown>> = [{ text: senderDisplayName, fontSize: 14, bold: true, color: "#166534" }, ...lines.map((text) => ({ text, fontSize: 7, color: "#52525b", margin: [0, 1, 0, 0] }))];
   if (proposal.settings.showPartnerLogo && proposal.branding.logoUrl && images.has(proposal.branding.logoUrl)) stack.unshift({ image: images.get(proposal.branding.logoUrl), width: 64, height: 32, fit: [64, 32], margin: [0, 0, 0, 3] });
   return { stack };
 }
 
-function productTable(proposal: CustomerProposalDto, sectionName: string, sectionSubtotal: number, lines: ReadonlyArray<CustomerProposalLine>, images: Map<string, string>): Record<string, unknown> {
+function productTable(proposal: CustomerProposalDto, sectionName: string, sectionSubtotal: number, lines: ReadonlyArray<CustomerProposalLine>, images: Map<string, string>, view: ProposalPresentation): Record<string, unknown> {
+  const { copy, labels, money, number } = view;
   const showImage = proposal.settings.showProductImages && lines.some((line) => isProductProposalLine(line) && Boolean(line.imageUrl && images.has(line.imageUrl)));
   const descriptiveColumnCount = showImage ? 3 : 2;
   const headers: Array<Record<string, unknown>> = [
     { text: sectionName, style: "section", colSpan: descriptiveColumnCount },
     ...Array.from({ length: descriptiveColumnCount - 1 }, () => ({ text: "" })),
-    { text: "Кол-во", bold: true, alignment: "right" },
+    { text: copy.quantity, bold: true, alignment: "right" },
   ];
-  if (proposal.settings.showUnitPrice) headers.push({ text: "Цена за ед.", bold: true, alignment: "right" });
-  if (proposal.settings.showLineDiscount) headers.push({ text: "Скидка", bold: true, alignment: "right" });
-  headers.push({ text: "Сумма", bold: true, alignment: "right" });
+  if (proposal.settings.showUnitPrice) headers.push({ text: labels.unitPriceShort, bold: true, alignment: "right" });
+  if (proposal.settings.showLineDiscount) headers.push({ text: labels.discount, bold: true, alignment: "right" });
+  headers.push({ text: labels.amount, bold: true, alignment: "right" });
   const rows = lines.map((line, lineIndex) => {
     const presentation = proposalLinePresentation(line, proposal.settings);
     const identity: Array<Record<string, unknown>> = [];
@@ -119,46 +134,47 @@ function productTable(proposal: CustomerProposalDto, sectionName: string, sectio
     };
     const row: Array<Record<string, unknown>> = [{ text: String(proposalLineNumber(proposal.schemaVersion, lineIndex, line.position)), color: "#71717a" }];
     if (showImage) row.push(isProductProposalLine(line) ? line.imageUrl && images.has(line.imageUrl) ? { image: images.get(line.imageUrl)!, width: 26, height: 26, fit: [26, 26] } : { text: "—", color: "#a1a1aa", alignment: "center", margin: [0, 7, 0, 0] } : { text: "" });
-    row.push(description, { text: formatNumber(line.quantity), alignment: "right", noWrap: true });
-    if (proposal.settings.showUnitPrice) row.push({ text: money(line.unitPrice, proposal.currencyCode), alignment: "right", noWrap: true });
-    if (proposal.settings.showLineDiscount) row.push({ text: line.lineDiscountPercent ? `${formatNumber(line.lineDiscountPercent)}%` : "—", alignment: "right" });
-    row.push({ text: money(line.lineTotal, proposal.currencyCode), alignment: "right", bold: true, noWrap: true });
+    row.push(description, { text: view.quantity(line), alignment: "right", noWrap: !view.current });
+    if (proposal.settings.showUnitPrice) row.push({ text: money(line.unitPrice), alignment: "right", noWrap: true });
+    if (proposal.settings.showLineDiscount) row.push({ text: line.lineDiscountPercent ? `${number(line.lineDiscountPercent)}%` : "—", alignment: "right" });
+    row.push({ text: money(line.lineTotal), alignment: "right", bold: true, noWrap: true });
     return row;
   });
   if (proposal.settings.showSectionSubtotals && lines.length > 0) {
-    rows.push([{ text: sectionSubtotalLabel(sectionName), colSpan: headers.length - 1, alignment: "right", bold: true, fillColor: "#f4f4f5" }, ...Array.from({ length: headers.length - 2 }, () => ({ text: "", fillColor: "#f4f4f5" })), { text: money(sectionSubtotal, proposal.currencyCode), alignment: "right", bold: true, fillColor: "#f4f4f5", noWrap: true }]);
+    rows.push([{ text: view.subtotalLabel(sectionName), colSpan: headers.length - 1, alignment: "right", bold: true, fillColor: "#f4f4f5" }, ...Array.from({ length: headers.length - 2 }, () => ({ text: "", fillColor: "#f4f4f5" })), { text: money(sectionSubtotal), alignment: "right", bold: true, fillColor: "#f4f4f5", noWrap: true }]);
   }
-  const widths: Array<number | "*"> = [14, ...(showImage ? [28] : []), "*", 30, ...(proposal.settings.showUnitPrice ? [58] : []), ...(proposal.settings.showLineDiscount ? [34] : []), 62];
+  const widths: Array<number | "*"> = [14, ...(showImage ? [28] : []), "*", view.current ? 45 : 30, ...(proposal.settings.showUnitPrice ? [view.current ? 73 : 58] : []), ...(proposal.settings.showLineDiscount ? [view.current ? 40 : 34] : []), view.current ? 78 : 62];
   return { margin: [0, 0, 0, 7], table: { headerRows: 1, widths, dontBreakRows: true, body: [headers, ...rows] }, layout: { fillColor: (rowIndex: number) => rowIndex === 0 ? "#ecfdf5" : rowIndex % 2 === 0 ? "#fafafa" : null, hLineColor: () => "#d4d4d8", vLineColor: () => "#e4e4e7", paddingTop: (rowIndex: number) => rowIndex === 0 ? 3 : 2.5, paddingBottom: (rowIndex: number) => rowIndex === 0 ? 3 : 2.5, paddingLeft: () => 3, paddingRight: () => 3 } };
 }
 
-function totalsBlock(proposal: CustomerProposalDto): Record<string, unknown> {
-  const labels = proposalVatLabels(proposal);
+function totalsBlock(proposal: CustomerProposalDto, presentation: ProposalPresentation): Record<string, unknown> {
+  const { copy, labels, money, vat } = presentation;
   const rows: Array<Array<Record<string, unknown>>> = [];
-  if (proposal.totals.discounts) rows.push([{ text: "Скидки" }, { text: `− ${money(proposal.totals.discounts, proposal.currencyCode)}`, alignment: "right" }]);
-  if (proposal.totals.charges) rows.push([{ text: "Дополнительные услуги" }, { text: money(proposal.totals.charges, proposal.currencyCode), alignment: "right" }]);
-  rows.push([{ text: labels.excludingVat }, { text: money(proposal.totals.totalExcludingVat, proposal.currencyCode), alignment: "right" }]);
-  if (proposal.settings.showVatBreakdown && labels.vat) rows.push([{ text: labels.vat }, { text: money(proposal.totals.vat, proposal.currencyCode), alignment: "right" }]);
-  rows.push([{ text: "К оплате", bold: true, fontSize: 13, color: "#14532d", fillColor: "#ecfdf5", margin: [4, 3, 4, 3] }, { text: money(proposal.totals.total, proposal.currencyCode), bold: true, fontSize: 13, color: "#14532d", alignment: "right", fillColor: "#ecfdf5", margin: [4, 3, 4, 3] }]);
+  if (proposal.totals.discounts) rows.push([{ text: labels.discounts }, { text: `− ${money(proposal.totals.discounts)}`, alignment: "right" }]);
+  if (proposal.totals.charges) rows.push([{ text: labels.charges }, { text: money(proposal.totals.charges), alignment: "right" }]);
+  rows.push([{ text: copy.totalWithoutVat }, { text: money(proposal.totals.totalExcludingVat), alignment: "right" }]);
+  if (proposal.settings.showVatBreakdown && vat) rows.push([{ text: vat }, { text: money(proposal.totals.vat), alignment: "right" }]);
+  rows.push([{ text: copy.payable, bold: true, fontSize: 13, color: "#14532d", fillColor: "#ecfdf5", margin: [4, 3, 4, 3] }, { text: money(proposal.totals.total), bold: true, fontSize: 13, color: "#14532d", alignment: "right", fillColor: "#ecfdf5", margin: [4, 3, 4, 3] }]);
   return { unbreakable: true, columns: [{ width: "*", text: "" }, { width: 240, table: { widths: ["*", 96], body: rows }, layout: "lightHorizontalLines", margin: [0, 12, 0, 0] }] };
 }
 
-function documentMetadata(proposal: CustomerProposalDto): Array<Record<string, unknown>> {
+function documentMetadata(proposal: CustomerProposalDto, presentation: ProposalPresentation): Array<Record<string, unknown>> {
+  const { labels, formatDate } = presentation;
   const rows: Array<Record<string, unknown>> = [
     { text: proposal.estimateNumber, style: "documentNumber" },
-    { text: `Дата: ${formatDate(proposal.generatedForDate)}`, alignment: "right", color: "#71717a" },
+    { text: `${labels.date}: ${formatDate(proposal.generatedForDate)}`, alignment: "right", color: "#71717a" },
   ];
-  if (proposal.validUntilDate) rows.push({ text: `Действительно до: ${formatDate(proposal.validUntilDate)}`, alignment: "right", color: "#71717a" });
+  if (proposal.validUntilDate) rows.push({ text: `${labels.validUntil}: ${formatDate(proposal.validUntilDate)}`, alignment: "right", color: "#71717a" });
   return rows;
 }
 
-function documentHeadingBlock(proposal: CustomerProposalDto): Record<string, unknown> {
+function documentHeadingBlock(proposal: CustomerProposalDto, presentation: ProposalPresentation): Record<string, unknown> {
   const stack: Array<Record<string, unknown>> = [];
   if (proposal.settings.showHeadingGreeting !== false) {
     stack.push({ text: proposal.settings.title, style: "title" });
     if (proposal.settings.introduction) stack.push({ text: proposal.settings.introduction, fontSize: 6.5, bold: false, color: "#52525b", lineHeight: 1.04, margin: [0, 2, 0, 0] });
   }
-  stack.push(...documentMetadata(proposal));
+  stack.push(...documentMetadata(proposal, presentation));
   return { stack, alignment: "right" };
 }
 
@@ -168,7 +184,10 @@ export async function loadProposalImages(proposal: CustomerProposalDto, options?
 
 async function prepareProposalImages(proposal: CustomerProposalDto, options?: { timeoutMs?: number }) {
   const identityStartedAt = performance.now();
-  const references = [...(proposal.settings.showPartnerLogo && proposal.branding.logoUrl ? [proposal.branding.logoUrl] : []), ...proposal.sections.flatMap((section) => section.lines.flatMap((line) => isProductProposalLine(line) && line.imageUrl ? [line.imageUrl] : []))];
+  const references = [
+    ...(proposal.settings.showPartnerLogo && proposal.branding.logoUrl ? [proposal.branding.logoUrl] : []),
+    ...(proposal.settings.showProductImages ? proposal.sections.flatMap((section) => section.lines.flatMap((line) => isProductProposalLine(line) && line.imageUrl ? [line.imageUrl] : [])) : []),
+  ];
   const urls = [...new Set(references)].slice(0, 60);
   const requests = urls.flatMap((rawUrl) => {
     const requestUrl = resolveProposalImageRequestUrl(rawUrl);
@@ -263,6 +282,3 @@ async function mapConcurrent<T, R>(items: T[], limit: number, mapper: (item: T) 
 }
 
 export function countPdfPages(bytes: Uint8Array): number { const matches = Buffer.from(bytes).toString("latin1").match(/\/Type\s*\/Page\b/g); return Math.max(1, matches?.length ?? 1); }
-function money(value: number, currency: string) { return new Intl.NumberFormat("ru-RU", { style: "currency", currency, minimumFractionDigits: 2 }).format(value); }
-function formatNumber(value: number) { return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 }).format(value); }
-function formatDate(value: string) { return new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`)); }

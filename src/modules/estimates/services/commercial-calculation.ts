@@ -53,6 +53,29 @@ export type CalculatedCommercialLine = {
   incomplete: boolean;
 };
 
+/** Internal presentation only. The saved cost basis is distinct from a current catalog quote.
+ * The existing zero-cost convention for works must never become a claim of realized profit. */
+export function describeEstimateCosts(
+  equipment: ReadonlyArray<{ id: string; lineType: EstimateLineType; convertedCostUnitPrice?: number | null; quantity: number }>,
+  calculated: ReadonlyMap<string, CalculatedCommercialLine>,
+  totals: EstimateCommercialTotals,
+  hasWorks: boolean,
+) {
+  const costKnown = equipment.every(line => line.lineType === "product" && line.convertedCostUnitPrice != null);
+  const cost = costKnown ? money(sum(equipment.map(line => new Decimal(line.convertedCostUnitPrice!).mul(line.quantity)))) : null;
+  const subtotals = equipment.map(line => calculated.get(line.id)?.lineSubtotal);
+  const sales = subtotals.every(value => value != null) ? sum(subtotals) : null;
+  const unverifiedCost = hasWorks || totals.chargesTotal > 0;
+  const showGross = !unverifiedCost && !totals.incompletePricing;
+  return {
+    equipmentPurchase: cost?.toNumber() ?? null,
+    equipmentMarkup: cost?.gt(0) && sales ? percentValue(sales.minus(cost).div(cost).mul(100)) : null,
+    unverifiedCost,
+    grossProfit: showGross ? totals.grossProfit : null,
+    grossMargin: showGross ? totals.overallMarginPercent : null,
+  };
+}
+
 export type EstimateCommercialTotals = {
   lines: CalculatedCommercialLine[];
   sectionTotals: Array<{ id: string; subtotal: number; discountAmount: number; total: number }>;

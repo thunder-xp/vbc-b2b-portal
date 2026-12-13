@@ -307,7 +307,7 @@ export async function addEstimateExternalLineAction(estimateId: string, input: {
 export async function getEstimateAction(estimateId: string): Promise<ActionResult<EstimateDetailDto>> {
   try {
     const userId = await getAuthenticatedUserId();
-    return success("Смета загружена.", await createEstimateService().getDetail(userId, estimateId));
+    return success("Смета загружена.", await createEstimateService().getDetail(userId, estimateId, { currentPrices: true }));
   } catch (error) {
     return failureFromError(error);
   }
@@ -388,6 +388,14 @@ export async function removeEstimateLinesAction(estimateId: string, itemIds: str
   return runEstimateMutation(
     (userId) => createEstimateService().removeLines(userId, estimateId, itemIds, expectedRevision),
     "Выбранные позиции удалены.",
+  );
+}
+
+export async function copyEstimateLinesAction(estimateId: string, itemIds: string[], expectedRevision: number, requestKey: string): Promise<ActionResult<EstimateDetailDto>> {
+  if (!Array.isArray(itemIds) || !itemIds.length || itemIds.length > 100) return invalidInput("Выберите от 1 до 100 позиций.");
+  return runEstimateMutation(
+    (userId) => createEstimateService().copyLines(userId, estimateId, itemIds, expectedRevision, requestKey),
+    "Выбранные позиции скопированы.",
   );
 }
 

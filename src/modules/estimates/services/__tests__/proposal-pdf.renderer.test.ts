@@ -8,6 +8,35 @@ import { createDocumentDefinition, loadProposalImages, renderProposalPdf, resolv
 vi.mock("server-only", () => ({}));
 
 describe("proposal PDF renderer", () => {
+  it.each(["ru", "ro"] as const)("extracts customer details, terms, units and localized metadata from a new %s PDF", async (locale) => {
+    const ro = locale === "ro";
+    const base = fixture(1);
+    const title = ro ? "Ofertă comercială" : "Коммерческое предложение";
+    const snapshot = {
+      ...base, schemaVersion: "2026-12-13-v7" as const, customerName: "Client SRL", projectName: "Office",
+      settings: { ...DEFAULT_PROPOSAL_SETTINGS, locale, title, introduction: "", showTerms: true,
+        paymentTerms: ro ? "La livrare" : "При поставке", warrantyTerms: "", internalNote: "private" },
+      branding: { ...base.branding, companyName: "Partner SRL", contractId: "private" },
+      sections: [{
+        name: ro ? "Echipamente" : "Оборудование", subtotal: 100,
+        lines: [{ ...base.sections[0].lines[0], description: "IP67", unitLabel: ro ? "buc." : "шт.", sourceUnitPrice: "private", exactStock: "private" }],
+      }],
+    };
+    const definition = createDocumentDefinition(snapshot);
+    expect(definition.info).toMatchObject({ title: `${title} ${base.estimateNumber}`, author: "Partner SRL", subject: title });
+    expect(JSON.stringify(definition)).not.toContain("private");
+    const { bytes } = await renderProposalPdf(snapshot);
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const pdf = await pdfjs.getDocument({ data: bytes.slice() }).promise;
+    const content = await (await pdf.getPage(1)).getTextContent();
+    const text = content.items.map((item) => "str" in item ? item.str : "").join(" ").replace(/\s+/g, " ").replace(/-\s+/g, "-");
+    for (const expected of [title, "Client SRL", "Office", "Dahua DHI-ARA11", "IP67", snapshot.settings.paymentTerms,
+      ro ? "1 buc." : "1 шт.", ro ? "De achitat" : "К оплате", ro ? "Total fără TVA" : "Итого без НДС"]) expect(text).toContain(expected);
+    expect(text).not.toMatch(ro ? /[а-яё]|Garanție|private/iu : /Condiții|Garanție|Гарантия|private/iu);
+    const info = (await pdf.getMetadata()).info;
+    expect(info).toMatchObject({ Title: `${title} ${base.estimateNumber}`, Author: "Partner SRL", Subject: title });
+    expect(JSON.stringify(info)).not.toContain("private");
+  }, 20_000);
   it("uses the same sender override as preview and keeps the responsible contact separate", () => {
     const value = fixture(1);
     const definition = JSON.stringify(createDocumentDefinition({ ...value, settings: { ...value.settings, senderDisplayName: "XVISION" } }));
@@ -271,13 +300,15 @@ describe("proposal PDF renderer", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
     const { default: sharp } = await import("sharp");
     const webp = await sharp({ create: { width: 2, height: 2, channels: 4, background: "#15803d" } }).webp().toBuffer();
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(webp, { status: 200, headers: { "content-type": "image/webp", "content-length": String(webp.byteLength) } }));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(webp, { status: 200, headers: { "content-type": "image/webp", "content-length": String(webp.byteLength) } }));
     const base = fixture(1);
     const logoUrl = "https://project.supabase.co/storage/v1/render/image/public/company-logos/company/logo.webp";
 
-    const images = await loadProposalImages({ ...base, branding: { ...base.branding, logoUrl } });
+    const logoOnly = { ...base, settings: { ...base.settings, showProductImages: false }, branding: { ...base.branding, logoUrl } };
+    const images = await loadProposalImages(logoOnly);
 
     expect(images.get(logoUrl)).toMatch(/^data:image\/png;base64,/);
+    expect((await renderProposalPdf(logoOnly)).performance.loadedImageCount).toBe(1);
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });

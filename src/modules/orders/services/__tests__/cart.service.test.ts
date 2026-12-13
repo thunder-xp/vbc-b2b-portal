@@ -125,6 +125,20 @@ describe("DefaultCartService", () => {
     expect(dependencies.pricingService.getProductCommercialViews).not.toHaveBeenCalled();
   });
 
+  it("reads only the selected owned project without changing the active cart", async () => {
+    const { service, repository } = makeDependencies();
+    const cartId = "22222222-2222-4222-8222-222222222222";
+    repository.getWorkspace.mockResolvedValue({ activeCartId: "cart-1", carts: [{ id: cartId, submitting: false }] });
+    await expect(service.getEstimateSource("user-1", cartId)).resolves.toMatchObject({ cartId });
+    expect(repository.listItems).toHaveBeenCalledWith(cartId);
+    expect(repository.changeProject).not.toHaveBeenCalled();
+    expect(repository.findActive).not.toHaveBeenCalled();
+    await expect(service.getEstimateSource("user-1", "33333333-3333-4333-8333-333333333333")).rejects.toBeInstanceOf(InvalidStateError);
+    repository.getWorkspace.mockResolvedValue({ activeCartId: cartId, carts: [{ id: cartId, submitting: true }] });
+    await expect(service.getEstimateSource("user-1", cartId)).rejects.toBeInstanceOf(InvalidStateError);
+    expect(repository.listItems).toHaveBeenCalledOnce();
+  });
+
   it("fails closed when an estimate source contains a product outside the active catalog", async () => {
     const dependencies = makeDependencies();
     dependencies.catalogService.getProductsByIds.mockResolvedValue([]);
@@ -356,9 +370,22 @@ describe("DefaultCartService", () => {
     expect(dependencies.pricingService.getProductCommercialViews).toHaveBeenCalledOnce();
     expect(dependencies.repository.mergeEstimateProducts).toHaveBeenCalledWith(expect.objectContaining({ items: [
       expect.objectContaining({ lineId: "line-1", productId: "product-1", quantity: 2, currentPrice: 10, availableQuantity: 5, stockStatus: "FULLY_AVAILABLE" }),
-      expect.objectContaining({ lineId: "line-2", productId: "product-1", quantity: 3, currentPrice: 10, availableQuantity: 5, stockStatus: "FULLY_AVAILABLE" }),
+      expect.objectContaining({ lineId: "line-2", productId: "product-1", quantity: 3, currentPrice: 10, availableQuantity: 3, stockStatus: "FULLY_AVAILABLE" }),
     ] }));
     expect(result).toMatchObject({ cartId: "cart-1", fullyAvailable: 2 });
+  });
+
+  it("allocates a shared stock balance once across duplicate product lines", async () => {
+    const { service, pricingService } = makeDependencies();
+    const lines = [4, 3, 1].map((quantity, index) => ({
+      lineId: String(index), productId: "product-1", quantity, snapshotPartnerPrice: 4,
+    }));
+    await expect(service.previewEstimateProducts("user-1", lines)).resolves.toMatchObject([
+      { availableQuantity: 5, stockStatus: "FULLY_AVAILABLE" },
+      { availableQuantity: 1, stockStatus: "PARTIAL_STOCK" },
+      { availableQuantity: 0, stockStatus: "OUT_OF_STOCK" },
+    ]);
+    expect(pricingService.getProductCommercialViews).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -382,16 +409,21 @@ describe("DefaultCartService", () => {
     }));
   });
 
-  it("marks a retained catalog identity outside current visibility as not stocked instead of dropping it", async () => {
+  it("keeps unavailable identity in the preview but prevents transfer after a catalog or pricing change", async () => {
     const dependencies = makeDependencies();
-    dependencies.catalogService.getProductsByIds.mockResolvedValue([]);
-    await dependencies.service.mergeEstimateProducts("user-1", {
+    const input = {
       estimateId: "estimate-1", versionId: "version-1", expectedRevision: 3, requestKey: "request-1",
       lines: [{ lineId: "line-1", productId: "product-1", quantity: 5, snapshotPartnerPrice: 8 }],
-    });
-    expect(dependencies.repository.mergeEstimateProducts).toHaveBeenCalledWith(expect.objectContaining({
-      items: [expect.objectContaining({ productId: "product-1", availableQuantity: 0, stockStatus: "NOT_STOCKED" })],
-    }));
+    };
+    dependencies.pricingService.getProductCommercialViews.mockResolvedValue([]);
+    await expect(dependencies.service.previewEstimateProducts("user-1", input.lines))
+      .resolves.toMatchObject([{ classification: "PRICE_UNAVAILABLE", currentPrice: null }]);
+    await expect(dependencies.service.mergeEstimateProducts("user-1", input)).rejects.toBeInstanceOf(InvalidStateError);
+    dependencies.catalogService.getProductsByIds.mockResolvedValue([]);
+    await expect(dependencies.service.previewEstimateProducts("user-1", input.lines))
+      .resolves.toMatchObject([{ productId: "product-1", availableQuantity: 0, stockStatus: "NOT_STOCKED" }]);
+    await expect(dependencies.service.mergeEstimateProducts("user-1", input)).rejects.toBeInstanceOf(InvalidStateError);
+    expect(dependencies.repository.mergeEstimateProducts).not.toHaveBeenCalled();
   });
 });
 

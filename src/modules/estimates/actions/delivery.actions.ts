@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import type { ActionResult } from "../../access-control/actions/action-result";
 import { failureFromError, success } from "../../access-control/actions/action-result";
+import { InvalidStateError } from "../../access-control/services";
 import type { ProposalCustomerResponse, ProposalDeliveryLocale } from "../types";
 import { createProposalDeliveryService, getAuthenticatedUserId } from "./service-factory";
 
@@ -21,6 +22,9 @@ export async function sendProposalDeliveryAction(input: {
   try {
     const result = await createProposalDeliveryService().send(await getAuthenticatedUserId(), input);
     revalidatePath(`/cabinet/estimates/${result.estimateId}`);
+    if (!["sent", "delivered", "responded"].includes(result.status)) {
+      throw new InvalidStateError("Отправка предложения ещё не подтверждена.");
+    }
     return success("Предложение отправлено.", {
       deliveryId: result.deliveryId,
       publicUrl: result.publicUrl,

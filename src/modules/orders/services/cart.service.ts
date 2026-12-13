@@ -103,7 +103,7 @@ export type EstimateToCartSourceLine = {
 };
 
 export type EstimateToCartPreviewLine = EstimateToCartSourceLine & {
-  classification: "ORDERABLE" | "PRODUCT_UNAVAILABLE";
+  classification: "ORDERABLE" | "PRODUCT_UNAVAILABLE" | "PRICE_UNAVAILABLE";
   sku: string | null;
   productName: string;
   currentPrice: number | null;
@@ -133,9 +133,11 @@ export interface CartService {
   addItems(userId: string, selections: LiveSelectionCartInput[], cartId?: string | null): Promise<LiveSelectionCartResult>;
   updateQuantity(userId: string, itemId: string, quantity: number): Promise<number>;
   removeItem(userId: string, itemId: string): Promise<number>;
-  getEstimateSource(userId: string): Promise<CartEstimateSourceDto>;
+  getEstimateSource(userId: string, cartId?: string): Promise<CartEstimateSourceDto>;
   previewEstimateProducts(userId: string, lines: EstimateToCartSourceLine[]): Promise<EstimateToCartPreviewLine[]>;
   mergeEstimateProducts(userId: string, input: {
+    cartId?: string | null;
+    newCartName?: string;
     estimateId: string;
     versionId: string | null;
     expectedRevision: number;
@@ -330,11 +332,7 @@ export class DefaultCartService implements CartService {
     const companyId = await this.resolveCompanyId(userId);
     if (change.operation !== "create") requireCartReference(change.cartId);
     if (change.operation === "create" || change.operation === "rename") {
-      const name = typeof change.name === "string" ? change.name.trim() : "";
-      if (!name || Array.from(name).length > 80 || /\p{Cc}/u.test(name)) {
-        throw new InvalidStateError("Invalid project name.");
-      }
-      change = { ...change, name };
+      change = { ...change, name: normalizeProjectName(change.name) };
     }
     if (change.operation === "archive" && typeof change.confirmNonEmpty !== "boolean") {
       throw new InvalidStateError("Invalid archive confirmation.");
@@ -430,10 +428,13 @@ export class DefaultCartService implements CartService {
     return this.repository.getActiveItemCount(companyId);
   }
 
-  async getEstimateSource(userId: string): Promise<CartEstimateSourceDto> {
+  async getEstimateSource(userId: string, cartId?: string): Promise<CartEstimateSourceDto> {
     const companyId = await this.resolveCompanyId(userId);
-    const cart = await this.repository.findActive(companyId, userId);
-    if (!cart || cart.status !== "active") throw new InvalidStateError("Корзина пуста или недоступна.");
+    if (cartId !== undefined) requireCartReference(cartId);
+    const cart = cartId
+      ? (await this.repository.getWorkspace(companyId)).carts.find((item) => item.id === cartId && !item.submitting)
+      : await this.repository.findActive(companyId, userId);
+    if (!cart || ("status" in cart && cart.status !== "active")) throw new InvalidStateError("Корзина пуста или недоступна.");
     const items = await this.repository.listItems(cart.id);
     if (!items.length) throw new InvalidStateError("Корзина пуста.");
     const quantityByProduct = new Map<string, number>();
@@ -479,6 +480,8 @@ export class DefaultCartService implements CartService {
   }
 
   async mergeEstimateProducts(userId: string, input: {
+    cartId?: string | null;
+    newCartName?: string;
     estimateId: string;
     versionId: string | null;
     expectedRevision: number;
@@ -486,8 +489,15 @@ export class DefaultCartService implements CartService {
     lines: EstimateToCartSourceLine[];
   }): Promise<EstimateToCartResult> {
     const companyId = await this.resolveCompanyId(userId);
+    if (input.cartId != null) requireCartReference(input.cartId);
+    const newCartName = input.newCartName === undefined ? undefined : normalizeProjectName(input.newCartName);
+    if (newCartName && input.cartId) throw new InvalidStateError("Выберите одну корзину.");
     const resolved = await this.resolveEstimateProducts(userId, input.lines);
+    if (!resolved.length || resolved.some((line) => line.classification !== "ORDERABLE")) {
+      throw new InvalidStateError("Доступность или цена изменились. Проверьте состав корзины.");
+    }
     return this.repository.mergeEstimateProducts({
+      cartId: input.cartId ?? null, newCartName,
       companyId, estimateId: input.estimateId, versionId: input.versionId, expectedRevision: input.expectedRevision,
       requestKey: input.requestKey,
       items: resolved.map((line) => ({
@@ -508,6 +518,8 @@ export class DefaultCartService implements CartService {
   }
 
   private async resolveEstimateProducts(userId: string, inputLines: EstimateToCartSourceLine[]): Promise<EstimateToCartPreviewLine[]> {
+    if (!inputLines.length) return [];
+    if (inputLines.length > 500) throw new InvalidStateError("Too many estimate lines.");
     const lines = inputLines.filter((line) => line.lineId && line.productId && Number.isInteger(line.quantity) && line.quantity >= 1 && line.quantity <= 9999);
     if (lines.length !== inputLines.length) throw new InvalidStateError("Estimate contains an invalid product quantity.");
     const ids = [...new Set(lines.map((line) => line.productId))];
@@ -520,13 +532,15 @@ export class DefaultCartService implements CartService {
           )
         : this.pricingInventoryService.getProductCommercialViews(userId, ids),
     ]);
-    const productIds = new Set(products.map((product) => product.id));
     const productById = new Map(products.map((product) => [product.id, product]));
     const viewById = new Map(views.map((view) => [view.cartItemId ?? view.productId, view]));
+    // Repeated rows (e.g. the same camera in two sections) share one stock pool.
+    const remaining = new Map<string, number>();
     return lines.map((line) => {
         const view = viewById.get(line.productId);
-        const available = view?.stock?.exactAvailableQuantity ?? null;
-        const stockStatus = !productIds.has(line.productId)
+        const available = remaining.get(line.productId) ?? view?.stock?.exactAvailableQuantity ?? null;
+        if (available !== null) remaining.set(line.productId, Math.max(0, available - line.quantity));
+        const stockStatus = !productById.has(line.productId)
           ? "NOT_STOCKED" as const
           : available === null
             ? "STOCK_UNKNOWN" as const
@@ -537,7 +551,11 @@ export class DefaultCartService implements CartService {
                 : "OUT_OF_STOCK" as const;
         return {
           ...line,
-          classification: productIds.has(line.productId) ? "ORDERABLE" as const : "PRODUCT_UNAVAILABLE" as const,
+          classification: !productById.has(line.productId)
+            ? "PRODUCT_UNAVAILABLE" as const
+            : !view?.partnerPrice?.currencyCode || !(view.partnerPrice.amount > 0)
+              ? "PRICE_UNAVAILABLE" as const
+              : "ORDERABLE" as const,
           sku: productById.get(line.productId)?.sku ?? line.skuSnapshot ?? null,
           productName: productById.get(line.productId)?.name ?? line.productNameSnapshot ?? line.productId,
           currentPrice: view?.partnerPrice?.amount ?? null,
@@ -572,6 +590,14 @@ export class DefaultCartService implements CartService {
       reconciliation.correlationId ?? "",
     );
   }
+}
+
+function normalizeProjectName(value: string) {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (!name || Array.from(name).length > 80 || /\p{Cc}/u.test(name)) {
+    throw new InvalidStateError("Invalid project name.");
+  }
+  return name;
 }
 
 function requireCartReference(id: string) {

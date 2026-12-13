@@ -93,21 +93,26 @@ const products: EstimateProductPickerDto = {
 };
 
 describe("estimate UI", () => {
-  it("shows only the customer and optional title before additional settings", async () => {
+  it("allows a draft without a customer and keeps currency and validity defaults", async () => {
     const user = userEvent.setup();
     render(<EstimateCreateForm currencies={["MDL", "USD"]} />);
     expect(screen.getByRole("textbox", { name: "Название (необязательно)" })).toBeInTheDocument();
-    const additional = screen.getByText("Дополнительно").closest("details");
+    const additional = screen.getByText(/Заказчик, валюта/).closest("details");
     expect(additional).not.toHaveAttribute("open");
     expect(within(additional!).getByRole("combobox", { name: "Валюта" })).toHaveValue("MDL");
     expect(within(additional!).getByRole("spinbutton", { name: /Срок, дней/ })).toHaveValue(14);
-    await user.click(screen.getByText("Дополнительно"));
+    await user.click(screen.getByText(/Заказчик, валюта/));
     expect(screen.getByRole("combobox", { name: "Валюта" })).toHaveValue("MDL");
     expect(screen.getByRole("combobox", { name: /Заказчик/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Создать и добавить товары" })).toBeDisabled();
+    const submit = screen.getByRole("button", { name: "Создать и добавить товары" });
+    expect(submit).toBeEnabled();
+    vi.mocked(createEstimateAction).mockResolvedValue({ success: true, errorCode: null, message: "Created", data: { id: "draft" } });
+    await user.dblClick(submit);
+    expect(createEstimateAction).toHaveBeenCalledOnce();
+    expect(createEstimateAction).toHaveBeenCalledWith(expect.objectContaining({ finalCustomerId: null, currencyCode: "MDL" }));
   });
 
-  it("does not preload final customers and enables creation after a bounded selection", async () => {
+  it("does not preload final customers and allows an optional bounded selection", async () => {
     const user = userEvent.setup();
     vi.mocked(searchFinalCustomersAction).mockResolvedValue({ success: true, errorCode: null, message: "Заказчики найдены.", data: [{
       id: "11111111-1111-1111-1111-111111111111", companyId: "company-1", displayName: "NADZOR SRL",
@@ -115,6 +120,7 @@ describe("estimate UI", () => {
       revision: 1, archivedAt: null, createdAt: "2026-08-08T10:00:00Z", updatedAt: "2026-08-08T10:00:00Z",
     }] });
     render(<EstimateCreateForm currencies={["USD"]} />);
+    await user.click(screen.getByText(/Заказчик, валюта/));
     expect(searchFinalCustomersAction).not.toHaveBeenCalled();
     await user.type(screen.getByRole("combobox", { name: /Заказчик/ }), "NA");
     await waitFor(() => expect(searchFinalCustomersAction).toHaveBeenCalledWith("NA"));
@@ -131,6 +137,7 @@ describe("estimate UI", () => {
       revision: 1, archivedAt: null, createdAt: "2026-08-08T10:00:00Z", updatedAt: "2026-08-08T10:00:00Z",
     }] });
     render(<EstimateCreateForm currencies={["USD", "MDL"]} />);
+    await user.click(screen.getByText(/Заказчик, валюта/));
     await user.type(screen.getByRole("combobox", { name: /Заказчик/ }), "NA");
     await user.click(await screen.findByRole("option", { name: /NADZOR SRL/ }));
     await user.click(screen.getByRole("button", { name: "Создать и добавить товары" }));
@@ -156,10 +163,11 @@ describe("estimate UI", () => {
     }] });
 
     render(<EstimateCreateForm currencies={["USD"]} fromWorkingSelection />);
+    await user.click(screen.getByText(/Заказчик, валюта/));
     expect(screen.getByTestId("estimate-selection-summary")).toHaveTextContent("Подборка: 2 товаров · 5 шт.");
     await user.type(screen.getByRole("combobox", { name: /Заказчик/ }), "NA");
     await user.click(await screen.findByRole("option", { name: /NADZOR SRL/ }));
-    await user.click(screen.getByRole("button", { name: "Создать и добавить товары" }));
+    await user.click(screen.getByRole("button", { name: "Создать смету" }));
 
     await waitFor(() => expect(createEstimateFromSelectionAction).toHaveBeenCalledWith(expect.objectContaining({
       finalCustomerId: "11111111-1111-1111-1111-111111111111",
@@ -172,6 +180,7 @@ describe("estimate UI", () => {
   it("keeps inline customer creation to one required field until requested", async () => {
     const user = userEvent.setup();
     render(<EstimateCreateForm currencies={["USD"]} />);
+    await user.click(screen.getByText(/Заказчик, валюта/));
     await user.click(screen.getByRole("button", { name: "Создать заказчика" }));
     expect(screen.getByRole("textbox", { name: "Название / имя" })).toBeRequired();
     const customerType = document.querySelector<HTMLSelectElement>('select[name="newCustomerType"]');
@@ -188,6 +197,7 @@ describe("estimate UI", () => {
     const user = userEvent.setup();
     vi.mocked(createFinalCustomerAction).mockResolvedValue({ success: false, data: null, errorCode: "VALIDATION_ERROR", message: "Проверьте IDNO." });
     render(<EstimateCreateForm currencies={["USD"]} />);
+    await user.click(screen.getByText(/Заказчик, валюта/));
     await user.click(screen.getByRole("button", { name: "Создать заказчика" }));
     const customerType = document.querySelector<HTMLSelectElement>('select[name="newCustomerType"]');
     const customerAdditional = customerType?.closest("details");
@@ -205,6 +215,7 @@ describe("estimate UI", () => {
     const user = userEvent.setup();
     vi.mocked(searchFinalCustomersAction).mockResolvedValue({ success: true, errorCode: null, message: "Заказчики не найдены.", data: [] });
     render(<EstimateCreateForm currencies={["USD"]} />);
+    await user.click(screen.getByText(/Заказчик, валюта/));
     await user.type(screen.getByRole("combobox", { name: /Заказчик/ }), "ZZ");
     await waitFor(() => expect(searchFinalCustomersAction).toHaveBeenCalledWith("ZZ"));
     expect(screen.queryByText("Совпадений нет.")).not.toBeInTheDocument();

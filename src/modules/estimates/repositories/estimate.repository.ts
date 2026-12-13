@@ -298,6 +298,7 @@ export interface EstimateRepository {
   }): Promise<void>;
   removeLine(estimateId: string, itemId: string, expectedRevision: number): Promise<void>;
   removeLines(estimateId: string, itemIds: string[], expectedRevision: number): Promise<void>;
+  copyLines(estimateId: string, itemIds: string[], expectedRevision: number, requestKey: string): Promise<void>;
   archive(estimateId: string, expectedRevision: number): Promise<void>;
   deleteArchived(estimateId: string, expectedRevision: number, requestKey: string, reason: string): Promise<void>;
   listServices(companyId: string): Promise<PartnerService[]>;

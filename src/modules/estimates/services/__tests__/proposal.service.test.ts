@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 
 import { DomainConflictError, InvalidStateError, NotFoundError } from "../../../access-control/services";
 import { ProposalSettingsConflictError, ProposalSettingsUnavailableError, type EstimateRepository, type ProposalRepository } from "../../repositories";
 import type { EstimateAggregate, GeneratedEstimateDocument, ProposalTemplate } from "../../types";
 import { renderProposalPdf } from "../proposal-pdf.renderer";
+import { proposalDeliveryDefaults } from "../proposal-presentation";
 import { canEditProposalPresentation, DEFAULT_PROPOSAL_SETTINGS, DefaultProposalService, normalizeSettings, stableJson } from "../proposal.service";
 
 vi.mock("../proposal-pdf.renderer", () => ({ renderProposalPdf: vi.fn().mockResolvedValue({ bytes: new Uint8Array([37, 80, 68, 70]), pageCount: 1 }) }));
@@ -34,7 +36,7 @@ describe("DefaultProposalService", () => {
     const preview = await service.preparePreview("user-1", "estimate-1");
     const serialized = JSON.stringify(preview.proposal);
     expect(preview.proposal.sections[0].lines[0]).toEqual(expect.objectContaining({ lineType: "product", sku: "400691", productName: "Camera", unitPrice: 100, lineTotal: 200 }));
-    expect(preview.proposal).toEqual(expect.objectContaining({ schemaVersion: "2026-09-15-v6", validUntilDate: "2026-07-30", vatMode: "separate", vatRatePercent: 20, settings: expect.objectContaining({ showSku: true, showProductName: true, showDescription: true, showHeadingGreeting: true }) }));
+    expect(preview.proposal).toEqual(expect.objectContaining({ schemaVersion: "2026-12-13-v7", validUntilDate: "2026-07-30", vatMode: "separate", vatRatePercent: 20, settings: expect.objectContaining({ showSku: true, showProductName: true, showDescription: true, showHeadingGreeting: true }) }));
     expect(preview.proposal.branding).toEqual(expect.objectContaining({ contactName: "Ivan", logoUrl: "https://project.supabase.co/storage/v1/render/image/public/company-logos/company-1/logo%20mark.png?width=128&height=96&resize=contain&quality=70" }));
     for (const forbidden of ["companyId", "productId", "external1c", "internalCost", "marginPercent", "permission", "roleId"]) expect(serialized).not.toContain(forbidden);
     expect(Object.isFrozen(preview.proposal)).toBe(true);
@@ -54,13 +56,60 @@ describe("DefaultProposalService", () => {
 
     const preview = await service.preparePreview("user-1", "estimate-1");
 
-    expect(preview.proposal.schemaVersion).toBe("2026-09-15-v6");
+    expect(preview.proposal.schemaVersion).toBe("2026-12-13-v7");
     expect(preview.proposal.settings).toEqual(expect.objectContaining({
       showSku: false,
       showProductName: false,
       showDescription: false,
       showHeadingGreeting: false,
     }));
+  });
+
+  it("uses the chosen language for governed text while preserving SKU, model and authored conditions", async () => {
+    const source = aggregate({ proposalSettings: {
+      locale: "ro", showTerms: true, paymentTerms: "La livrare", warrantyTerms: "Conform certificatului",
+    } });
+    source.items.push({ ...source.items[0], id: "service", lineType: "service", sectionId: "works", productId: null,
+      productNameSnapshot: null, skuSnapshot: null, description: "Монтаж оборудования" });
+    source.charges.push({ ...source.charges[0], customerVisible: false, description: "Private charge" });
+    vi.mocked(estimates.findAggregateById).mockResolvedValue(source);
+    const { proposal } = await service.preparePreview("user-1", "estimate-1");
+    expect(proposal.settings).toMatchObject({ title: "Ofertă comercială", paymentTerms: "La livrare", warrantyTerms: "Conform certificatului" });
+    expect(proposal.sections[0]).toMatchObject({ name: "Echipamente", lines: [{ sku: "400691", productName: "Camera", unitLabel: "buc." }] });
+    expect(proposal.sections[2]).toMatchObject({ name: "Lucrări de instalare", lines: [{ description: "Montajul echipamentului" }] });
+    expect(proposal.charges).toEqual([{ description: "Livrare", amount: 20 }]);
+    expect(proposalDeliveryDefaults(proposal)).toMatchObject({ locale: "ro", subject: "Ofertă comercială KP-2026-000001", message: "Proiect: Site" });
+    expect(normalizeSettings({ warrantyTerms: "Unconfirmed legacy default" }).warrantyTerms).toBe("");
+  });
+
+  it("filters nested database fields from version previews without changing a sent version or its existing PDF key", async () => {
+    const { proposal } = await service.preparePreview("user-1", "estimate-1");
+    const historical = { ...proposal, schemaVersion: "2026-09-15-v6" as const };
+    const extraFields = {
+      ...historical, internalNote: "private",
+      settings: { ...historical.settings, privateContract: "private" },
+      totals: { ...historical.totals, grossMargin: "private" },
+      branding: { ...historical.branding, warehouse: "private" },
+      sections: historical.sections.map((section) => ({ ...section,
+        lines: section.lines.map((line) => ({ ...line, internalCostUnitPrice: "private", sourceUnitPrice: "private" })),
+      })),
+    };
+    const stored = { companyId: "company-1", estimateId: "estimate-1", versionNumber: 1, proposal: extraFields };
+    vi.mocked(proposals.findVersionProposal).mockResolvedValue(stored);
+    vi.mocked(proposals.claimVersionGeneration).mockResolvedValue({ ...readyDocument, versionId: "version-1" });
+    const preview = await service.prepareVersionPreview("user-1", "version-1");
+    expect(preview.proposal).toEqual(historical);
+    expect(Object.isFrozen(preview.proposal.sections[0].lines[0])).toBe(true);
+    expect(stored.proposal.internalNote).toBe("private");
+    await service.generateVersionPdf("user-1", "version-1");
+    expect(proposals.claimVersionGeneration).toHaveBeenCalledWith({
+      versionId: "version-1",
+      fingerprint: createHash("sha256").update(`version:version-1:renderer:2026-09-15-controls-v2:${stableJson(historical)}`).digest("hex"),
+    });
+    expect(proposals.saveSettings).not.toHaveBeenCalled();
+    expect(proposals.uploadPdf).not.toHaveBeenCalled();
+    vi.mocked(proposals.findVersionProposal).mockResolvedValue({ ...stored, companyId: "other-company" });
+    await expect(service.prepareVersionPreview("user-1", "version-1")).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("keeps a presentation-only sender override in the proposal snapshot without changing canonical branding", async () => {

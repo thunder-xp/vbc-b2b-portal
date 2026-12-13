@@ -7,7 +7,8 @@ import { InvalidStateError, NotFoundError } from "../../access-control/services"
 import { MembershipStatus } from "../../access-control/types";
 import type { EstimateLifecycleRepository, ProposalDeliveryRepository } from "../repositories";
 import type { ProposalCustomerResponse, ProposalDeliveryLocale, PublicProposalDto } from "../types";
-import type { DefaultProposalService, VersionProposalPreviewDto } from "./proposal.service";
+import { projectCustomerSnapshot, type DefaultProposalService, type VersionProposalPreviewDto } from "./proposal.service";
+import { CURRENT_PROPOSAL_SCHEMA, effectiveProposalSenderDisplayName, proposalLocale } from "./proposal-presentation";
 import { ProposalEmailProviderError, type ProposalEmailProvider } from "./proposal-email.provider";
 
 const SEND_PERMISSION = "proposal.send";
@@ -37,6 +38,9 @@ export class ProposalDeliveryService {
     const message = normalizeOptional(input.message, 4000);
     const expirationDays = normalizeExpiration(input.expirationDays);
     const preview = await this.proposalService.prepareVersionPreview(userId, version.id);
+    const locale = preview.proposal.schemaVersion === CURRENT_PROPOSAL_SCHEMA
+      ? proposalLocale(preview.proposal)
+      : normalizeLocale(input.locale);
     const document = await this.proposalService.generatePreparedVersionPdf(userId, preview);
     if (document.status !== "ready") throw new InvalidStateError("PDF предложения ещё формируется. Повторите отправку позже.");
 
@@ -44,7 +48,7 @@ export class ProposalDeliveryService {
     const tokenHash = hashToken(rawToken);
     const claimed = await this.repository.claim({
       versionId: version.id, documentId: document.id, recipientEmail, recipientName, subject, message,
-      locale: normalizeLocale(input.locale), tokenHash,
+      locale, tokenHash,
       expiresAt: new Date(Date.now() + expirationDays * 86_400_000).toISOString(),
       idempotencyKey: normalizeUuid(input.idempotencyKey),
     });
@@ -70,7 +74,7 @@ export class ProposalDeliveryService {
         console.warn({ event: "proposal_delivery_attachment_unavailable", deliveryId: claimed.id, errorName: error instanceof Error ? error.name : typeof error });
       }
     }
-    const email = buildEmail(preview, input.locale, link, claimed.tokenExpiresAt, recipientName, message, attachment);
+    const email = buildEmail(preview, locale, link, claimed.tokenExpiresAt, recipientName, message, attachment);
     const startedAt = performance.now();
     console.info(observation("proposal_delivery_send_started", claimed, companyId));
     try {
@@ -100,13 +104,23 @@ export class ProposalDeliveryService {
     const tokenHash = hashValidatedToken(rawToken);
     const result = await this.repository.findPublic(tokenHash);
     if (!result || result.documentStatus !== "ready") throw new NotFoundError("Предложение недоступно.");
-    return result;
+    const proposal = projectCustomerSnapshot(result.proposal);
+    return {
+      deliveryId: result.deliveryId, companyId: result.companyId, estimateId: result.estimateId, versionId: result.versionId,
+      status: result.status, expiresAt: result.expiresAt, response: result.response, respondedAt: result.respondedAt,
+      documentId: result.documentId, documentStatus: result.documentStatus, documentSize: result.documentSize,
+      locale: proposal.schemaVersion === CURRENT_PROPOSAL_SCHEMA ? proposalLocale(proposal) : result.locale,
+      proposal,
+    };
   }
 
   async trackOpen(rawToken: string, context?: Pick<PublicProposalDto, "deliveryId" | "companyId" | "estimateId" | "versionId">): Promise<void> {
     try {
       await this.repository.trackOpen(hashValidatedToken(rawToken));
-      console.info({ event: "proposal_link_opened", ...context, deployedCommitSha: process.env.VERCEL_GIT_COMMIT_SHA ?? null });
+      console.info({
+        event: "proposal_link_opened", deliveryId: context?.deliveryId, companyId: context?.companyId,
+        estimateId: context?.estimateId, versionId: context?.versionId, deployedCommitSha: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
+      });
     }
     catch (error) { console.error({ event: "proposal_link_open_tracking_failed", errorName: error instanceof Error ? error.name : typeof error }); }
   }
@@ -138,10 +152,11 @@ function buildEmail(preview: VersionProposalPreviewDto, locale: ProposalDelivery
     : { greeting: recipientName ? `Здравствуйте, ${recipientName}.` : "Здравствуйте.", intro: "Направляем вам коммерческое предложение", action: "Открыть предложение", validUntil: "Ссылка действительна до", customer: "Клиент/проект", signature: "С уважением" };
   const reference = [preview.proposal.customerName, preview.proposal.projectName].filter(Boolean).join(" / ");
   const expiry = formatEmailDate(expiresAt, locale);
+  const sender = effectiveProposalSenderDisplayName(preview.proposal);
   const contacts = [preview.proposal.branding.contactName, preview.proposal.branding.phone, preview.proposal.branding.email].filter(Boolean).join(" · ");
-  const lines = [copy.greeting, "", `${copy.intro} ${preview.proposal.estimateNumber}.`, reference ? `${copy.customer}: ${reference}` : "", message ?? "", "", `${copy.action}: ${link}`, `${copy.validUntil} ${expiry}.`, "", `${copy.signature},`, preview.proposal.branding.companyName, contacts].filter(Boolean);
+  const lines = [copy.greeting, "", `${copy.intro} ${preview.proposal.estimateNumber}.`, reference ? `${copy.customer}: ${reference}` : "", message ?? "", "", `${copy.action}: ${link}`, `${copy.validUntil} ${expiry}.`, "", `${copy.signature},`, sender, contacts].filter(Boolean);
   const text = lines.join("\n");
-  const html = `<p>${escapeHtml(copy.greeting)}</p><p>${escapeHtml(copy.intro)} <strong>${escapeHtml(preview.proposal.estimateNumber)}</strong>.</p>${reference ? `<p>${escapeHtml(copy.customer)}: ${escapeHtml(reference)}</p>` : ""}${message ? `<p>${escapeHtml(message)}</p>` : ""}<p><a href="${escapeHtml(link)}">${escapeHtml(copy.action)}</a></p><p>${escapeHtml(copy.validUntil)} ${escapeHtml(expiry)}.</p><p>${escapeHtml(copy.signature)},<br>${escapeHtml(preview.proposal.branding.companyName)}${contacts ? `<br>${escapeHtml(contacts)}` : ""}</p>`;
+  const html = `<p>${escapeHtml(copy.greeting)}</p><p>${escapeHtml(copy.intro)} <strong>${escapeHtml(preview.proposal.estimateNumber)}</strong>.</p>${reference ? `<p>${escapeHtml(copy.customer)}: ${escapeHtml(reference)}</p>` : ""}${message ? `<p>${escapeHtml(message)}</p>` : ""}<p><a href="${escapeHtml(link)}">${escapeHtml(copy.action)}</a></p><p>${escapeHtml(copy.validUntil)} ${escapeHtml(expiry)}.</p><p>${escapeHtml(copy.signature)},<br>${escapeHtml(sender)}${contacts ? `<br>${escapeHtml(contacts)}` : ""}</p>`;
   return { text, html, attachment };
 }
 

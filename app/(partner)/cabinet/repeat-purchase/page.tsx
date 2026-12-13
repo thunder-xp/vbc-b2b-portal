@@ -95,6 +95,12 @@ export default async function RepeatPurchasePage({ searchParams }: { searchParam
       </div>
       <Link className="inline-block text-emerald-800 underline underline-offset-2" href={`/cabinet/orders/${item.orderId}?back=${encodeURIComponent(currentHref)}`} prefetch={false}>{history.last} · {date}</Link>
       <PurchaseAlternatives current={item.current} locale={locale} returnHref={currentHref} />
+      {!archived && item.current.price && capabilities.showPartnerPrice && workspaceResult.data.capabilities.canCreateCommercialProposal ? (
+        <Link className="inline-flex min-h-9 items-center font-semibold text-emerald-800 underline underline-offset-2"
+          href={`/cabinet/estimates/new?source=purchase&productId=${encodeURIComponent(id)}`} prefetch={false}>
+          {locale === "ro" ? "Deviz cu acest produs" : "Создать смету с товаром"}
+        </Link>
+      ) : null}
     </div>;
     productSlots[id] = {
       context,

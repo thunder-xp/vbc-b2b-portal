@@ -1,4 +1,5 @@
 import type { EstimateLineDto } from "./estimate.service";
+import type { EstimateSectionPresentation } from "./estimate-sections";
 
 export type EstimateBulkResult = {
   lines: EstimateLineDto[];
@@ -7,9 +8,18 @@ export type EstimateBulkResult = {
 };
 
 export function applyBulkMarkup(lines: EstimateLineDto[], selectedIds: ReadonlySet<string>, markupPercent: number): EstimateBulkResult {
-  return transformSelected(lines, selectedIds, (line) => line.convertedCostUnitPrice && line.convertedCostUnitPrice > 0
+  return transformSelected(lines, selectedIds, (line) => line.lineType === "product" && line.convertedCostUnitPrice && line.convertedCostUnitPrice > 0
     ? { ...line, pricingMode: "markup", pricingInputValue: markupPercent }
     : null);
+}
+
+/** Governed services belong to their assigned work section. Keep goods and works separate. */
+export function bulkMoveTargets(sections: EstimateSectionPresentation<EstimateLineDto>[], selectedIds: ReadonlySet<string>) {
+  const sources = sections.filter(section => section.lines.some(line => selectedIds.has(line.id)));
+  if (!sources.length || sources.some(section => section.lines.some(line => selectedIds.has(line.id) && line.lineType === "service"))) return [];
+  return sections.filter(target => target.targetSectionId
+    && sources.every(source => source.config.defaultMode === target.config.defaultMode)
+    && sources.some(source => source.targetSectionId !== target.targetSectionId));
 }
 
 export function applyBulkDiscount(lines: EstimateLineDto[], selectedIds: ReadonlySet<string>, discountPercent: number): EstimateBulkResult {

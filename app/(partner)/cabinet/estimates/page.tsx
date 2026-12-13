@@ -20,6 +20,7 @@ import { getPartnerLocale } from "@/src/modules/partner-locale/server";
 import { PartnerFeedback } from "@/src/modules/partner-cabinet/components";
 
 type SearchParams = {
+  source?: string;
   search?: string;
   status?: string;
   lifecycleStatus?: string;
@@ -90,6 +91,11 @@ async function renderEstimatesPage({
           {copy.create}
         </Link>
       </header>
+      {query.source === "copy" && (
+        <p className="flex items-center gap-2 border-l-2 border-emerald-600 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
+          {locale === "ro" ? "Alegeți devizul și apăsați pe butonul de copiere. Originalul rămâne neschimbat." : "Выберите смету и нажмите кнопку копирования. Исходная смета сохранится."}
+        </p>
+      )}
 
       <nav
         aria-label={copy.quickFilters}

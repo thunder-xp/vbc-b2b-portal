@@ -9,6 +9,7 @@ import type {
   Estimate,
   EstimateAggregate,
   EstimateCartConversionSummary,
+  EstimateCartSelection,
   EstimateOrderConversionLineDto,
   EstimateOrderConversionPreviewDto,
   EstimateSentChannel,
@@ -25,6 +26,7 @@ import { deriveEstimateDraftReadiness, deriveEstimateReadiness } from "./draft-r
 import { deriveEstimateGuidedState } from "./guided-state";
 import { isProposalEmailConfigured } from "./proposal-email.provider";
 import type { DefaultProposalService } from "./proposal.service";
+import { proposalDeliveryDefaults } from "./proposal-presentation";
 
 const VIEW_PERMISSION = "estimates.view";
 const MANAGE_PERMISSION = "estimates.manage";
@@ -153,11 +155,7 @@ export class EstimateLifecycleService {
           pdfDocumentId: document?.id ?? null,
           pdfStatus: document?.status ?? null,
           deliveries: deliveriesByVersion.get(version.id) ?? [],
-          deliveryDefaults: {
-            recipientName: version.customerProposalSnapshot.customerName ?? "",
-            subject: `Коммерческое предложение ${version.estimateNumber}`,
-            message: version.customerProposalSnapshot.projectName ? `Проект: ${version.customerProposalSnapshot.projectName}` : "",
-          },
+          deliveryDefaults: proposalDeliveryDefaults(version.customerProposalSnapshot),
         };
       }),
       readiness,
@@ -232,9 +230,12 @@ export class EstimateLifecycleService {
     return this.lifecycleRepository.createTemplate({ estimateId: normalizeId(estimateId), name: normalizedName, includeServiceLines });
   }
 
-  async createEstimateFromCart(userId: string, name: string, requestKey: string): Promise<Estimate> {
-    await this.resolveCompany(userId, MANAGE_PERMISSION);
-    const source = await this.cartService.getEstimateSource(userId);
+  async createEstimateFromCart(userId: string, name: string, requestKey: string, cartId?: string): Promise<Estimate> {
+    const companyId = await this.resolveCompany(userId, MANAGE_PERMISSION);
+    const source = await this.cartService.getEstimateSource(userId, cartId);
+    if (source.companyId !== companyId || (cartId !== undefined && cartId !== source.cartId)) {
+      throw new NotFoundError("Корзина недоступна.");
+    }
     const currencyCode = source.lines.find((line) => line.currencyCode)?.currencyCode ?? "USD";
     const needsConversion = source.lines.some((line) => line.currencyCode && line.currencyCode !== currencyCode);
     const rate = needsConversion
@@ -270,7 +271,7 @@ export class EstimateLifecycleService {
   async getOrderConversionPreview(userId: string, estimateId: string, versionId: string | null, expectedRevision: number): Promise<EstimateOrderConversionPreviewDto> {
     const source = await this.cartAdmissionSource(userId, estimateId, versionId, expectedRevision);
     const productLines = source.version ? versionProductLines(source.version) : aggregateProductLines(source.aggregate!);
-    const resolvedProducts = await this.cartService.previewEstimateProducts(userId, productLines);
+    const resolvedProducts = await this.cartService.previewEstimateProducts(userId, productLines.filter((line) => line.quantity >= 1 && line.quantity <= 9999));
     const resolvedByLineId = new Map(resolvedProducts.map((line) => [line.lineId, line]));
     const sourceItems = source.version
       ? source.version.snapshot.items
@@ -311,7 +312,10 @@ export class EstimateLifecycleService {
       return excludedLine(lineId, classification, snapshotName, quantity, unit, item);
     });
     const orderable = lines.filter((line) => line.classification === "ORDERABLE");
+    const projectName = source.version ? textValue(source.version.snapshot.estimate.project_name) : source.estimate.projectName;
+    const name = source.version ? textValue(source.version.snapshot.estimate.name) : source.estimate.name;
     return {
+      suggestedCartName: Array.from((projectName || name || source.estimate.estimateNumber).trim()).slice(0, 80).join(""),
       estimateId: source.estimate.id,
       versionId: source.version?.id ?? null,
       estimateRevision: source.estimate.revision,
@@ -324,7 +328,7 @@ export class EstimateLifecycleService {
       excludedLineCount: lines.length - orderable.length,
       serviceLineCount: lines.filter((line) => line.classification === "NON_ORDERABLE_WORK").length,
       externalLineCount: lines.filter((line) => line.classification === "EXTERNAL_NOMENCLATURE").length,
-      unavailableLineCount: lines.filter((line) => line.classification === "PRODUCT_UNAVAILABLE").length,
+      unavailableLineCount: lines.filter((line) => line.classification === "PRODUCT_UNAVAILABLE" || line.classification === "PRICE_UNAVAILABLE").length,
       invalidLineCount: lines.filter((line) => ["PRODUCT_INVALID", "CUSTOM_LINE"].includes(line.classification)).length,
       changedPriceCount: orderable.filter((line) => line.priceChanged).length,
       stockIssueCount: orderable.filter((line) => line.stockStatus !== "FULLY_AVAILABLE").length,
@@ -332,12 +336,20 @@ export class EstimateLifecycleService {
     };
   }
 
-  async addEquipmentToCart(userId: string, estimateId: string, versionId: string | null, expectedRevision: number, requestKey: string): Promise<EstimateCartConversionSummary> {
+  async addEquipmentToCart(userId: string, estimateId: string, versionId: string | null, expectedRevision: number, requestKey: string, selection?: EstimateCartSelection): Promise<EstimateCartConversionSummary> {
     const source = await this.cartAdmissionSource(userId, estimateId, versionId, expectedRevision);
-    const lines = source.version ? versionProductLines(source.version) : aggregateProductLines(source.aggregate!);
+    const products = source.version ? versionProductLines(source.version) : aggregateProductLines(source.aggregate!);
+    const selected = selection?.lineIds;
+    if (selection !== undefined && (!Array.isArray(selected) || selected.length < 1 || selected.length > 500)) {
+      throw new InvalidStateError("Выберите товарные позиции.");
+    }
+    const ids = selected && new Set(selected);
+    const lines = ids ? products.filter((line) => ids.has(line.lineId)) : products;
+    if (selected && lines.length !== selected.length) throw new InvalidStateError("Проверьте выбранные позиции.");
     if (!lines.length) throw new InvalidStateError("В смете нет товарных позиций для заказа.");
     const result = await this.cartService.mergeEstimateProducts(userId, {
       estimateId: source.estimate.id, versionId: source.version?.id ?? null, expectedRevision: source.estimate.revision,
+      cartId: selection?.cartId ?? null, newCartName: selection?.newCartName,
       requestKey: normalizeUuid(requestKey), lines,
     });
     console.info({ event: "estimate_equipment_added_to_cart", estimateId: source.estimate.id, versionId: source.version?.id ?? null, ...result });

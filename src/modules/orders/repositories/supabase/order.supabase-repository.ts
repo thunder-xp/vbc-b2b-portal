@@ -151,23 +151,19 @@ export class SupabaseCartRepository implements CartRepository {
         stock_status: item.stockStatus,
       }));
     const client = await createClient();
-    const { data, error } = input.versionId
-      ? await client.rpc("transfer_accepted_estimate_to_cart_v3", {
-          target_estimate_id: input.estimateId,
-          target_version_id: input.versionId,
-          expected_estimate_revision: input.expectedRevision,
-          target_request_key: input.requestKey,
-          target_items: targetItems,
-        })
-      : await client.rpc("transfer_estimate_to_cart_v4", {
-          target_estimate_id: input.estimateId,
-          expected_estimate_revision: input.expectedRevision,
-          target_request_key: input.requestKey,
-          target_items: targetItems,
-        });
+    const { data, error } = await client.rpc("transfer_estimate_to_project_cart", {
+      target_estimate_id: input.estimateId,
+      target_version_id: input.versionId,
+      expected_estimate_revision: input.expectedRevision,
+      target_request_key: input.requestKey,
+      target_cart_id: input.cartId,
+      new_cart_name: input.newCartName ?? null,
+      target_items: targetItems,
+    });
     if (error || !isRecord(data)) throw new OrderRepositoryError(error?.code ?? null, error?.message ?? null);
     return {
       cartId: text(data.cartId),
+      addedProducts: Number(data.addedProducts ?? 0),
       totalLines: Number(data.totalLines ?? 0),
       catalogLines: Number(data.catalogLines ?? 0),
       fullyAvailable: Number(data.fullyAvailable ?? 0),

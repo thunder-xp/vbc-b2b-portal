@@ -4,6 +4,7 @@ import { Download, Share2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
 import type { GeneratedEstimateDocument } from "../types";
+import { recordBehaviorInteraction } from "../../behavior-analytics/components";
 
 export const ESTIMATE_PDF_READY_EVENT = "novotech:estimate-pdf-ready";
 export const ESTIMATE_PDF_SHARE_PREPARED_EVENT =
@@ -109,7 +110,9 @@ export function EstimatePdfShareAction({
           },
         ),
       );
-      await shareNavigator.share?.(shareData);
+      if (!shareNavigator.share) return;
+      await shareNavigator.share(shareData);
+      recordBehaviorInteraction({ eventName: "proposal_sent", route: "/cabinet/estimates/detail", sourceSurface: "proposal_native_share" });
     } catch (error) {
       if (isShareCancellation(error)) return;
       if (file && error instanceof TypeError) {

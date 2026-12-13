@@ -2,6 +2,7 @@ import { createCompanyAccessService, createPermissionService, getAuthenticatedUs
 import { SupabaseCatalogRepository } from "../../catalog/repositories/supabase";
 import { DefaultCatalogService } from "../../catalog/services";
 import { createPricingInventoryService } from "../../pricing-inventory/actions/service-factory";
+import { getPartnerLocale } from "../../partner-locale/server";
 import { SupabaseCctvCameraCandidateRepository } from "../../cctv-calculation/cctv-camera-candidate.repository";
 import { SupabaseCctvObjectConfigurationRepository } from "../../cctv-calculation/cctv-object-configuration.repository";
 import { SupabaseCartRepository } from "../../orders/repositories/supabase";
@@ -41,6 +42,7 @@ export function createProposalService(): DefaultProposalService {
     new SupabaseProposalRepository(),
     createCompanyAccessService(),
     createPermissionService(),
+    getPartnerLocale,
   );
 }
 
@@ -51,7 +53,7 @@ export function createEstimateLifecycleService(): EstimateLifecycleService {
   const catalogService = new DefaultCatalogService(new SupabaseCatalogRepository(), companyAccessService, pricingInventoryService);
   const estimateRepository = new SupabaseEstimateRepository();
   const proposalRepository = new SupabaseProposalRepository();
-  const proposalService = new DefaultProposalService(estimateRepository, proposalRepository, companyAccessService, permissionService);
+  const proposalService = new DefaultProposalService(estimateRepository, proposalRepository, companyAccessService, permissionService, getPartnerLocale);
   const cartService = new DefaultCartService(new SupabaseCartRepository(), companyAccessService, permissionService, catalogService, pricingInventoryService);
   return new EstimateLifecycleService(
     new SupabaseEstimateLifecycleRepository(), new SupabaseProposalDeliveryRepository(), estimateRepository, proposalService, cartService,

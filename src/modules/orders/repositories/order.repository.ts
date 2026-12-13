@@ -38,6 +38,7 @@ export type CartReconciliationLock = {
 
 export type EstimateCartTransferResult = {
   cartId: string;
+  addedProducts?: number;
   totalLines: number;
   catalogLines: number;
   fullyAvailable: number;
@@ -84,6 +85,8 @@ export interface CartRepository {
   removeItem(itemId: string): Promise<void>;
   mergeEstimateProducts(input: {
     companyId: string;
+    cartId: string | null;
+    newCartName?: string;
     estimateId: string;
     versionId: string | null;
     expectedRevision: number;

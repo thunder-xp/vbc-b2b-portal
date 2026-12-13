@@ -2,18 +2,26 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { generateEstimateVersionPdfAction } from "../../actions/proposal.actions";
+import { CartWorkspaceProvider } from "../../../orders/components/CartWorkspaceProvider";
+import { PartnerLocaleProvider } from "../../../partner-locale";
+import { CreateEstimateFromCartButton } from "../CreateEstimateFromCartButton";
+import { createEstimateFromCartAction } from "../../actions/lifecycle.actions";
 import { addEstimateEquipmentToCartAction, createDraftFromEstimateVersionAction, createEstimateVersionAction, getEstimateOrderConversionPreviewAction } from "../../actions/lifecycle.actions";
 import type { EstimateDraftReadinessDto } from "../../types";
 import { EstimateWorkflowPanel } from "../EstimateWorkflowPanel";
 import { ESTIMATE_DIRTY_STATE_EVENT } from "../estimate-client-events";
 
 const refreshMock = vi.fn();
+const main = { id: "main", name: null, isDefault: true, positionCount: 1, totalUnitCount: 3, submitting: false };
+const project = { ...main, id: "shop", name: "Magazin", isDefault: false };
+const workspace = { activeCartId: main.id, carts: [main, project] };
 const fullPermissions = { canManage: true, canSend: true, canConvert: true, canManageOrders: true } as const;
 const inactiveDraftReadiness: EstimateDraftReadinessDto = { state: "not_applicable", primaryAction: null, target: null, linePosition: null, ready: true, checks: [] };
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: refreshMock }),
 }));
 vi.mock("../../actions/lifecycle.actions", () => ({
+  createEstimateFromCartAction: vi.fn(),
   addEstimateEquipmentToCartAction: vi.fn(),
   getEstimateOrderConversionPreviewAction: vi.fn(),
   createDraftFromEstimateVersionAction: vi.fn(),
@@ -32,6 +40,26 @@ vi.mock("../../actions/delivery.actions", () => ({
 
 describe("EstimateWorkflowPanel ergonomics", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("uses the chosen parked project and a stable retry key for RO draft creation", async () => {
+    const { default: userEvent } = await import("@testing-library/user-event");
+    const user = userEvent.setup();
+    vi.mocked(createEstimateFromCartAction).mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce({ success: true, message: "", errorCode: null, data: { estimateId: "draft" } });
+    render(<PartnerLocaleProvider locale="ro"><CartWorkspaceProvider initial={workspace}>
+      <CreateEstimateFromCartButton />
+    </CartWorkspaceProvider></PartnerLocaleProvider>);
+    await user.click(screen.getByRole("button", { name: "Creează deviz din coș" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Alege coșul" }), "shop");
+    expect(screen.getByRole("textbox")).toHaveValue("Magazin");
+    await user.click(screen.getByRole("button", { name: "Creează deviz" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Devizul nu a putut fi creat");
+    await user.click(screen.getByRole("button", { name: "Creează deviz" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const [first, retry] = vi.mocked(createEstimateFromCartAction).mock.calls;
+    expect(first).toEqual(["Magazin", expect.any(String), "shop"]);
+    expect(retry).toEqual(first);
+  });
 
   it("renders and executes exactly one governed draft next action", async () => {
     const { default: userEvent } = await import("@testing-library/user-event");
@@ -73,7 +101,7 @@ describe("EstimateWorkflowPanel ergonomics", () => {
     }} revision={4} />);
 
     expect(screen.getByRole("button", { name: "Отправить повторно" })).toBeEnabled();
-    expect(screen.queryByText("Текущий этап")).not.toBeInTheDocument();
+    expect(screen.getByText("КП отправлено")).toBeInTheDocument();
     expect(screen.queryByText(/Смета изменилась/i)).not.toBeInTheDocument();
   });
 
@@ -172,8 +200,16 @@ describe("EstimateWorkflowPanel ergonomics", () => {
     expect(screen.getByRole("dialog", { name: "Подготовка корзины к заказу" })).toBeInTheDocument();
     expect(await screen.findByText("2 товарных позиций · 5 единиц")).toBeInTheDocument();
     expect(screen.getByText("Не попадут в заказ")).toBeInTheDocument();
-    expect(screen.getByText(/Цена в КП:/)).toHaveTextContent("текущая цена:");
+    expect(screen.getByText(/Закупка в смете/)).toHaveTextContent("сейчас");
     expect(screen.getByText(/заказ в 1С на этом шаге не создаётся/i)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Camera/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Recorder/ })).toBeChecked();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Снять выбор" }));
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "В корзину" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Все в наличии" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Целевая корзина" }), "new");
+    expect(screen.getByRole("textbox", { name: "Название объекта" })).toHaveValue("Site");
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "В корзину" }));
     await waitFor(() => expect(addEstimateEquipmentToCartAction).toHaveBeenCalledOnce());
     expect(screen.getByText("КП добавлено в корзину")).toBeInTheDocument();
@@ -188,6 +224,7 @@ describe("EstimateWorkflowPanel ergonomics", () => {
     expect(second?.slice(0, 2)).toEqual(["estimate-1", "version-1"]);
     expect(first?.[2]).toBe(3);
     expect(first?.[3]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(first?.[4]).toEqual({ cartId: null, newCartName: "Site", lineIds: ["line-2"] });
     expect(second?.[3]).not.toBe(first?.[3]);
   });
 
@@ -200,7 +237,7 @@ describe("EstimateWorkflowPanel ergonomics", () => {
     }} revision={3} />);
 
     expect(screen.getByRole("button", { name: "В корзину" })).toBeEnabled();
-    expect(screen.getByTestId("estimate-direct-cart-info")).toHaveTextContent("Архивные и черновики");
+    expect(screen.getByTestId("estimate-direct-cart-info")).toHaveTextContent("Заказ оформляется отдельно");
   });
 
   it("opens direct cart review for an archived estimate without creating a proposal version", async () => {
@@ -213,16 +250,28 @@ describe("EstimateWorkflowPanel ergonomics", () => {
       unavailableLineCount: 0, invalidLineCount: 0, changedPriceCount: 0, stockIssueCount: 0,
       lines: [{ lineId: "line-1", classification: "ORDERABLE", sku: "SKU-1", name: "Camera", quantity: 2, unit: "pcs", estimateUnitPrice: 100, estimateCurrencyCode: "MDL", currentUnitPrice: 100, currentCurrencyCode: "MDL", priceChanged: false, stockStatus: "FULLY_AVAILABLE", availableQuantity: 8, expectedArrivalDate: null }],
     } });
-    render(<EstimateWorkflowPanel initialWorkflow={{
+    render(<CartWorkspaceProvider initial={workspace}><EstimateWorkflowPanel initialWorkflow={{
       estimateId: "estimate-archived", estimateStatus: "archived", lifecycleStatus: "draft", acceptedVersionId: null,
       emailDeliveryAvailable: false, draftReadiness: inactiveDraftReadiness, readiness: { ready: true, checks: [] },
       guidedState: { state: "draft", primaryAction: null, secondaryActions: ["duplicate"], resumeCartId: null }, permissions: fullPermissions,
       versions: [],
-    }} revision={7} />);
+    }} revision={7} /></CartWorkspaceProvider>);
 
     await user.click(screen.getByRole("button", { name: "В корзину" }));
     expect(await screen.findByText("1 товарных позиций · 2 единиц")).toBeInTheDocument();
     expect(getEstimateOrderConversionPreviewAction).toHaveBeenCalledWith("estimate-archived", null, 7);
+    const selector = screen.getByRole("combobox", { name: "Целевая корзина" });
+    await waitFor(() => expect(selector).toBeEnabled());
+    await user.selectOptions(selector, "shop");
+    expect(selector).toHaveValue("shop");
+    vi.mocked(addEstimateEquipmentToCartAction).mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce({ success: false, errorCode: "ERROR", message: "", data: null });
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "В корзину" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось перенести");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "В корзину" }));
+    const [first, retry] = vi.mocked(addEstimateEquipmentToCartAction).mock.calls;
+    expect(first?.[4]).toEqual({ cartId: "shop", lineIds: ["line-1"] });
+    expect(retry).toEqual(first);
     expect(createEstimateVersionAction).not.toHaveBeenCalled();
   });
 
@@ -244,6 +293,12 @@ describe("EstimateWorkflowPanel ergonomics", () => {
       versions: [{ id: "version-1", versionNumber: 1, estimateRevision: 3, label: "Proposal", status: "prepared", statusLabel: "Prepared", total: "1 000,00 USD", currencyCode: "USD", note: null, createdAt: "2026-09-02T09:00:00Z", createdByName: "Manager", sentAt: null, acceptedAt: null, rejectedAt: null, pdfDocumentId: null, pdfStatus: null, deliveries: [] }],
     }} revision={3} />);
 
+    vi.mocked(generateEstimateVersionPdfAction).mockResolvedValueOnce({
+      ...readyResult, data: { ...readyResult.data, status: "queued" },
+    });
+    await user.click(screen.getByRole("button", { name: "Скачать PDF" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Скачать PDF" })).toBeEnabled());
+    expect(screen.queryByRole("link", { name: "Скачать PDF" })).not.toBeInTheDocument();
     const click = user.click(screen.getByRole("button", { name: "Скачать PDF" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Подготовка");
     expect(screen.getByRole("button", { name: "Скачать PDF" })).toBeDisabled();

@@ -6,6 +6,7 @@ import { InvalidStateError, NotFoundError } from "../../../access-control/servic
 import type { ProposalDeliveryRepository } from "../../repositories";
 import type { ProposalDelivery } from "../../types";
 import { ProposalDeliveryService } from "../proposal-delivery.service";
+import { DEFAULT_PROPOSAL_SETTINGS } from "../proposal.service";
 import { ProposalEmailProviderError, type ProposalEmailProvider } from "../proposal-email.provider";
 
 describe("ProposalDeliveryService", () => {
@@ -99,6 +100,34 @@ describe("ProposalDeliveryService", () => {
     await service.send("user-1", { ...sendInput(), locale: "ro" });
     expect(sendEmail.mock.calls[0][0].text).toContain("Vă transmitem oferta comercială");
     expect(JSON.stringify(sendEmail.mock.calls[0][0])).not.toContain("SMTP_PASSWORD");
+  });
+
+  it("keeps email, public link and PDF in the snapshot language and filters delivery-only data", async () => {
+    const snapshot = {
+      ...proposal(), schemaVersion: "2026-12-13-v7" as const,
+      settings: { ...DEFAULT_PROPOSAL_SETTINGS, locale: "ro" as const, senderDisplayName: "Integrator", title: "Ofertă", specialPrice: "private" },
+      branding: { companyName: "Partner", legalName: null, contactName: null, phone: null, email: null, website: null, fiscalInformation: null, address: null, logoUrl: null },
+      internalNote: "private", totals: { ...proposal().totals, grossProfit: "private" },
+    };
+    proposalService.prepareVersionPreview.mockResolvedValue({ proposal: snapshot, estimateId: "estimate-1", versionId: "version-1", versionNumber: 1 });
+    await service.send("user-1", sendInput());
+    expect(repository.claim).toHaveBeenCalledWith(expect.objectContaining({ locale: "ro" }));
+    expect(sendEmail.mock.calls[0][0].text).toContain("Vă transmitem oferta comercială");
+    expect(sendEmail.mock.calls[0][0].html).toContain("Integrator");
+    expect(JSON.stringify(sendEmail.mock.calls)).not.toContain("private");
+    const publicResult = {
+      deliveryId: "delivery", companyId: "company", estimateId: "estimate", versionId: "version", documentId: "document",
+      status: "sent" as const, locale: "ru" as const, documentStatus: "ready" as const, expiresAt: "", respondedAt: null, response: null,
+      documentSize: 4, proposal: snapshot, tokenHash: "private", recipientEmail: "private",
+    };
+    vi.mocked(repository.findPublic).mockResolvedValue(publicResult);
+    const loaded = await service.getPublic("a".repeat(43));
+    expect(loaded.locale).toBe("ro");
+    expect(JSON.stringify(loaded)).not.toContain("private");
+    const logs = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    await service.trackOpen("a".repeat(43), publicResult);
+    expect(JSON.stringify(logs.mock.calls)).not.toMatch(/private|Integrator|customerName|tokenHash/);
+    logs.mockRestore();
   });
 
   it("falls back to a secure link when an attachment is too large or unavailable", async () => {

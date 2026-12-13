@@ -17,7 +17,7 @@ export function PublicProposalResponse({ token, initialResponse, locale }: { tok
     if (!choice) return;
     startTransition(async () => {
       const result = await submitPublicProposalResponseAction(token, choice, String(formData.get("name") ?? ""), String(formData.get("note") ?? ""));
-      setMessage(result.message);
+      setMessage(result.success ? null : copy.saveError);
       if (result.success) setResponse(result.data.response);
     });
   };
@@ -38,5 +38,5 @@ const input = "w-full border border-zinc-300 bg-white px-3 text-sm outline-none 
 const primary = "inline-flex h-10 items-center justify-center gap-2 bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-45";
 const secondary = "inline-flex h-10 items-center justify-center gap-2 border border-zinc-300 bg-white px-4 text-sm font-semibold text-zinc-700";
 const danger = "inline-flex h-10 items-center justify-center gap-2 border border-red-300 bg-white px-4 text-sm font-semibold text-red-700 disabled:opacity-45";
-const ru = { title: "Ваш ответ", disclaimer: "Подтвердите решение. Это не является квалифицированной электронной подписью.", accept: "Принять", reject: "Отклонить", accepted: "Предложение принято", rejected: "Ответ об отклонении получен", confirmAccept: "Подтвердите принятие", confirmReject: "Подтвердите отклонение", name: "Ваше имя (необязательно)", note: "Комментарий (необязательно)", back: "Назад", saving: "Сохранение...", confirm: "Подтвердить" };
-const ro = { title: "Răspunsul dumneavoastră", disclaimer: "Confirmați decizia. Acest răspuns nu reprezintă o semnătură electronică calificată.", accept: "Acceptă", reject: "Respinge", accepted: "Oferta a fost acceptată", rejected: "Răspunsul de respingere a fost primit", confirmAccept: "Confirmați acceptarea", confirmReject: "Confirmați respingerea", name: "Numele dumneavoastră (opțional)", note: "Comentariu (opțional)", back: "Înapoi", saving: "Se salvează...", confirm: "Confirmă" };
+const ru = { saveError: "Не удалось сохранить ответ. Обновите страницу и повторите попытку.", title: "Ваш ответ", disclaimer: "Подтвердите решение. Это не является квалифицированной электронной подписью.", accept: "Принять", reject: "Отклонить", accepted: "Предложение принято", rejected: "Ответ об отклонении получен", confirmAccept: "Подтвердите принятие", confirmReject: "Подтвердите отклонение", name: "Ваше имя (необязательно)", note: "Комментарий (необязательно)", back: "Назад", saving: "Сохранение...", confirm: "Подтвердить" };
+const ro = { saveError: "Răspunsul nu a putut fi salvat. Reîncărcați pagina și încercați din nou.", title: "Răspunsul dumneavoastră", disclaimer: "Confirmați decizia. Acest răspuns nu reprezintă o semnătură electronică calificată.", accept: "Acceptă", reject: "Respinge", accepted: "Oferta a fost acceptată", rejected: "Răspunsul de respingere a fost primit", confirmAccept: "Confirmați acceptarea", confirmReject: "Confirmați respingerea", name: "Numele dumneavoastră (opțional)", note: "Comentariu (opțional)", back: "Înapoi", saving: "Se salvează...", confirm: "Confirmă" };
