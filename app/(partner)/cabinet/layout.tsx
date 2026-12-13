@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { getPartnerWorkspaceContextAction } from "@/src/modules/partner-cabinet/actions/workspace-context.action";
+import { partnerAppearance } from "@/src/modules/partner-cabinet/components/appearance";
 import { PartnerLayout } from "@/src/modules/partner-cabinet/components/PartnerLayout";
 import { buildQuickActions } from "@/src/modules/partner-cabinet/services";
 import { WorkspaceAccessState } from "@/src/modules/partner-cabinet/components/WorkspaceAccessState";
@@ -35,6 +36,7 @@ export default async function CabinetLayout({ children }: { children: ReactNode 
   ]);
   const cartWorkspace = workspaceResult?.success ? workspaceResult.data : null;
   const shell = {
+    appearance: await partnerAppearance(context.userId),
     locale,
     userDisplayName: context.userDisplayName,
     userEmail: context.userEmail,

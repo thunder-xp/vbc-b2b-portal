@@ -1,5 +1,6 @@
 "use client";
 
+import { AppearanceSwitch } from "./AppearanceSwitch";
 import { DisplaySettings } from "../../customer-presentation/DisplaySettings";
 import type { CustomerMode } from "../../customer-presentation/modes";
 import { Bell, ChevronRight, Building2, ChevronDown, LogOut, UserRound } from "lucide-react";
@@ -12,7 +13,7 @@ import { PartnerLanguageSwitch, usePartnerText } from "../../partner-locale";
 
 export type MenuContext = Pick<
   PartnerWorkspaceShellContext,
-  "userDisplayName" | "userEmail" | "companyLogoUrl" | "companyName" | "locale" | "membershipRole"
+  "appearance" | "userDisplayName" | "userEmail" | "companyLogoUrl" | "companyName" | "locale" | "membershipRole"
 >;
 export function UserMenu({ context, mode }: { context: MenuContext; mode?: CustomerMode }) {
   const [profile, setProfile] = useState(false);
@@ -143,6 +144,7 @@ export function UserMenu({ context, mode }: { context: MenuContext; mode?: Custo
                 ) : (
                   <PartnerLanguageSwitch locale={context.locale} onSelect={() => setOpen(false)} variant="menu" />
                 )}
+                {context.appearance && <AppearanceSwitch appearance={context.appearance} ro={ro} />}
               </nav>
               <form
                 {...(mode ? { action: "/showroom/settings", method: "post" } : { action: signOutAction })}

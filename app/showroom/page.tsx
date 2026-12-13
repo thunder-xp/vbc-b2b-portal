@@ -9,6 +9,8 @@ import { CustomerSearch } from "@/src/modules/customer-presentation/CustomerSear
 import { SelectionLinks, SelectionProvider, QuotePreview } from "@/src/modules/customer-presentation/Selection";
 import { PresentationBoundary } from "@/src/modules/customer-presentation/PresentationBoundary";
 import { CustomerCatalog } from "@/src/modules/customer-presentation/CustomerCatalog";
+import { partnerAppearance } from "@/src/modules/partner-cabinet/components/appearance";
+import "@/src/modules/partner-cabinet/components/appearance.css";
 import "./presentation.css";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -23,6 +25,7 @@ export default async function Showroom({
   if (!session?.mode) redirect("/showroom/reset");
   const { locale, context, mode, scope, prices, proposals, catalog } = session;
   const { userDisplayName, companyName, companyLogoUrl } = context;
+  const appearance = await partnerAppearance(context.userId);
   const ro = locale === "ro";
   const view = typeof params.view === "string" ? params.view : "home";
   const search = String(params.search || params.q || "").slice(0, 100);
@@ -35,7 +38,12 @@ export default async function Showroom({
     <PartnerLocaleProvider locale={locale}>
       <PresentationBoundary />
       <SelectionProvider key={scope} scope={scope} allowed={allowed}>
-        <div className="cp-shell min-h-screen" data-partner-portal lang={locale}>
+        <div
+          className="cp-shell min-h-screen"
+          data-partner-portal
+          data-appearance={appearance.choice}
+          lang={locale}
+        >
           <header className="border-b border-zinc-200 bg-white">
             <div className="cp-width cp-head" data-partner-header>
               <a href="/showroom" className="text-xl font-extrabold tracking-tight text-emerald-800">
@@ -51,6 +59,7 @@ export default async function Showroom({
                 </span>
                 <UserMenu
                   context={{
+                    appearance,
                     locale,
                     userDisplayName,
                     userEmail: "",

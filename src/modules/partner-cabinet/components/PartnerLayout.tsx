@@ -1,3 +1,5 @@
+import "./appearance.css";
+import type { Appearance } from "./appearance";
 import type { ReactNode } from "react";
 
 import type { PartnerWorkspaceAccessState, ProductCardCapabilityModel, WorkspaceNavigationItem } from "../services";
@@ -35,6 +37,7 @@ export type PartnerWorkspaceShellContext = {
   canAddSelectionToCart?: boolean;
   canCreateEstimateFromSelection?: boolean;
   canManagePurchasingLists?: boolean;
+  appearance?: Appearance;
   sidebarCollapsed?: boolean;
 };
 
@@ -52,7 +55,7 @@ export function PartnerLayout({
     <PresentationBoundary />
     <CartWorkspaceProvider initial={context.cartWorkspace ?? null}>
     <LiveCommerceSelectionProvider canAddToCart={Boolean(context.canAddSelectionToCart)} canCreateEstimate={Boolean(context.canCreateEstimateFromSelection)} canSaveAsKit={Boolean(context.canManagePurchasingLists)}>
-    <div className="group/partner-shell min-h-screen overflow-x-clip bg-zinc-50 text-zinc-950" data-partner-portal data-sidebar-collapsed={context.sidebarCollapsed ? "true" : "false"} lang={context.locale}>
+    <div className="group/partner-shell min-h-screen overflow-x-clip bg-zinc-50 text-zinc-950" data-partner-portal data-appearance={context.appearance?.choice ?? "LIGHT"} data-sidebar-collapsed={context.sidebarCollapsed ? "true" : "false"} lang={context.locale}>
       <PartnerDesktopSidebar
         companyName={context.companyName}
         hasWorkspaceAccess={hasWorkspaceAccess}

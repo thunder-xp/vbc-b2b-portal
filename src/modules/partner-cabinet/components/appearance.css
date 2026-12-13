@@ -1,0 +1,126 @@
+/* The server sets the preference on the first render. Keep portals on the
+   same palette as the workspace, including changes to the OS preference. */
+body:has([data-appearance="LIGHT"]) { color-scheme: light; }
+body:has([data-appearance="SYSTEM"]) { color-scheme: light; }
+body:has([data-appearance="DARK"]) { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  body:has([data-appearance="SYSTEM"]) { color-scheme: dark; }
+}
+
+body:has([data-appearance]:not([data-appearance="LIGHT"])),
+[data-partner-portal][data-appearance]:not([data-appearance="LIGHT"]) {
+  --surface: light-dark(#fff, #18242d);
+  --canvas: light-dark(#fafbfc, #0e171e);
+  --raised: light-dark(#f4f4f5, #23313d);
+  --ink: light-dark(#101725, #f0f5f8);
+  --partner-muted: light-dark(#52605c, #b6c5d1);
+  --partner-line: light-dark(#e4e8e7, #32424e);
+  --partner-green: light-dark(#087443, #67e2ab);
+  --color-white: var(--surface);
+  --color-zinc-50: light-dark(#fafafa,#131f28);
+  --color-zinc-100: var(--raised);
+  --color-zinc-200: var(--partner-line);
+  --color-zinc-300: light-dark(#d4d4d8,#475d6f);
+  --color-zinc-400: light-dark(#a1a1aa,#91a6b7);
+  --color-zinc-500: light-dark(#71717a,#a5b7c4);
+  --color-zinc-600: var(--partner-muted);
+  --color-zinc-700: light-dark(#3f3f46,#c9d6e0);
+  --color-zinc-800: light-dark(#27272a,#dee8ef);
+  --color-zinc-900: light-dark(#18181b,#e8f0f6);
+  --color-zinc-950: var(--ink);
+  --color-slate-50: var(--color-zinc-50);
+  --color-slate-100: var(--raised);
+  --color-slate-200: var(--partner-line);
+  --color-slate-300: var(--color-zinc-300);
+  --color-slate-400: var(--color-zinc-400);
+  --color-slate-500: var(--color-zinc-500);
+  --color-slate-600: var(--partner-muted);
+  --color-slate-700: var(--color-zinc-700);
+  --color-slate-800: var(--color-zinc-800);
+  --color-slate-900: var(--color-zinc-900);
+  --color-slate-950: var(--ink);
+  --color-emerald-50: light-dark(#ecf8f2,#14352e);
+  --color-emerald-100: light-dark(#d1fae5,#1c4639);
+  --color-emerald-200: light-dark(#a7f3d0,#286b55);
+  --color-emerald-600: light-dark(#059669,#43cb92);
+  --color-emerald-700: var(--partner-green);
+  --color-emerald-800: light-dark(#075c35,#8aebbe);
+  --color-emerald-900: light-dark(#064e3b,#b5f4d5);
+  --color-emerald-950: light-dark(#022c22,#def9ea);
+  --color-rose-50: light-dark(#fff1f2,#39232e);
+  --color-rose-100: light-dark(#ffe4e6,#4e2833);
+  --color-rose-200: light-dark(#fecdd3,#753b49);
+  --color-rose-600: light-dark(#e11d48,#ff8196);
+  --color-rose-700: light-dark(#be123c,#ff97aa);
+  --color-rose-800: light-dark(#9f1239,#ffb9c5);
+  --color-rose-900: light-dark(#881337,#ffd2d9);
+  --color-rose-950: light-dark(#4c0519,#ffdee4);
+  --color-red-50: var(--color-rose-50);
+  --color-red-100: var(--color-rose-100);
+  --color-red-200: var(--color-rose-200);
+  --color-red-600: var(--color-rose-600);
+  --color-red-700: var(--color-rose-700);
+  --color-red-800: var(--color-rose-800);
+  --color-red-900: var(--color-rose-900);
+  --color-amber-50: light-dark(#fffbeb,#372d1d);
+  --color-amber-100: light-dark(#fef3c7,#493819);
+  --color-amber-200: light-dark(#fde68a,#70582b);
+  --color-amber-600: light-dark(#d97706,#f9bd56);
+  --color-amber-700: light-dark(#b45309,#ffcc79);
+  --color-amber-800: light-dark(#92400e,#ffda93);
+  --color-amber-900: light-dark(#78350f,#ffe4aa);
+  --color-amber-950: light-dark(#451a03,#fff0c6);
+  --color-blue-50: light-dark(#eff6ff,#172f49);
+  --color-blue-100: light-dark(#dbeafe,#1f4061);
+  --color-blue-200: light-dark(#bfdbfe,#305a83);
+  --color-blue-600: light-dark(#2563eb,#76bdff);
+  --color-blue-700: light-dark(#1d4ed8,#94ccff);
+  --color-blue-800: light-dark(#1e40af,#b8deff);
+  --color-blue-900: light-dark(#1e3a8a,#cee8ff);
+  --color-sky-50: var(--color-blue-50);
+  --color-sky-100: var(--color-blue-100);
+  --color-sky-200: var(--color-blue-200);
+  --color-sky-700: var(--color-blue-700);
+  --color-sky-800: var(--color-blue-800);
+  --color-sky-900: var(--color-blue-900);
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  background-color:var(--canvas);
+  color:var(--ink);
+}
+
+body:has([data-appearance]:not([data-appearance="LIGHT"])) {
+  & :is(.text-white, .hover\:text-white:hover, .group-hover\:text-white:is(:where(.group):hover *)) { color: #fff; }
+  & :is(.bg-emerald-700,.bg-emerald-600,.bg-emerald-800) { background-color:#087443; }
+  & :is(.bg-emerald-700,.bg-emerald-600,.bg-emerald-800):hover { background-color:#056137; }
+  & :is(.bg-zinc-900,.bg-zinc-950,.bg-slate-900,.bg-slate-950) { background-color:#243344; }
+  & :is(.bg-rose-600,.bg-rose-700,.bg-red-600,.bg-red-700) { background-color:#b62849; }
+  & :is(.bg-blue-600,.bg-blue-700) { background-color:#1d4ed8; }
+  & :is(.bg-black\/30,.bg-black\/40,.bg-black\/50) { --color-black:#000; }
+  & :is(.cp-panel,.cp-card,.cp-field,.cp-secondary,[data-dashboard-workspace]>section) {
+    background-color:var(--surface);
+    border-color:var(--partner-line);
+  }
+  & :is(.cp-nav a[aria-current],.cp-nav a:hover,.cp-action[aria-pressed=true],.cp-secondary[aria-pressed=true],.cp-secondary:hover) {
+    background:var(--color-emerald-50);color:var(--color-emerald-800);
+  }
+  & :is(.cp-media,[data-product-card-media]) { background-color:#fff; }
+  & [data-dashboard-overview][data-has-attention=true] {
+    background:linear-gradient(110deg,light-dark(#fff4f1,#31252a),light-dark(#fff9f8,#251f28));
+    border-color:var(--color-rose-200);
+  }
+  & [data-partner-portal] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]),select,textarea) {
+    background-color:var(--surface);color:var(--ink);border-color:var(--color-zinc-300);
+  }
+  & [data-partner-portal] :is(input,select,textarea):focus-visible { outline:2px solid var(--partner-green);outline-offset:1px; }
+  & [data-partner-portal] :is(input,select,textarea)[aria-invalid=true] { outline:2px solid var(--color-red-600); }
+  & [data-partner-portal] :is(input,select,textarea):disabled { opacity:.72; }
+  & [data-partner-portal] :is(input,textarea)::placeholder { color:var(--color-zinc-500); }
+  & :is(table th,table thead,[data-table-id],[data-table-sku]) { color:var(--partner-muted); }
+  & :is(table td,table th) { border-color:var(--partner-line); }
+  & [data-partner-segmented] {background:var(--raised);border-color:var(--partner-line);}
+  & [data-partner-segment] {color:var(--partner-muted);}
+  & [data-partner-segment]:is([aria-pressed=true],[aria-selected=true]) {background:var(--surface);color:var(--ink);}
+  & dialog { color:var(--ink);background:var(--surface); }
+  & :is(.bg-white,.bg-zinc-50,.bg-zinc-100) { box-shadow:none; }
+}
