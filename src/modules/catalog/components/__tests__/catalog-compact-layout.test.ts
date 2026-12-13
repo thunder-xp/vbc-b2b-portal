@@ -21,10 +21,11 @@ describe("compact catalog layout", () => {
     expect(presentation).toContain("2xl:grid-cols-5");
   });
 
-  it("reuses the canonical grid and card for bounded merchandising sections", () => {
-    expect(merchandising).toContain("CATALOG_PRODUCT_GRID_CLASS");
-    expect(merchandising).toContain("<ProductCard");
-    expect(merchandising).toContain("slice(0, 5)");
+  it("reuses the dashboard carousel and canonical card for bounded merchandising sections", () => {
+    expect(merchandising).toContain("<DashboardProductCarousel");
+    expect(source("src/modules/catalog/components/ShowcaseCards.tsx")).toContain("<ProductCard");
+    expect(merchandising).toContain("loadPageAction={getShowcasePageAction}");
+    expect(merchandising).not.toContain("slice(0, 5)");
     expect(merchandising).not.toContain("grid-cols-4");
   });
 

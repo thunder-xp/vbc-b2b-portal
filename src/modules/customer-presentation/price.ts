@@ -1,3 +1,4 @@
+import { displayUsd } from "../pricing-inventory/services/display-usd";
 import { convertMoney } from "../estimates/services/commercial-calculation";
 import { projectRetailPricePresentation } from "../pricing-inventory/services/retail-price-presentation";
 import type {
@@ -21,12 +22,12 @@ export function customerAmount(
   return convertMoney(retail.amount, factors[mode]);
 }
 
-export function displayMoney(amount: number, locale: "ru" | "ro") {
+export function displayMoney(amount: number, locale: "ru" | "ro", currency: "USD" | "MDL" = "MDL") {
   return (
     amount.toLocaleString(locale === "ro" ? "ro-RO" : "ru-RU", {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
-    }) + " MDL"
+    }) + " " + currency
   );
 }
 
@@ -34,7 +35,10 @@ export function customerPrice(
   view: ProductCommercialViewDto | null | undefined,
   mode: CustomerMode,
   locale: "ru" | "ro",
+  retailMdlPerUsd?: number | null,
 ) {
   const amount = customerAmount(projectRetailPricePresentation(view).retailPriceMdl, mode);
-  return amount === null ? null : displayMoney(amount, locale);
+  if (amount === null) return null;
+  const usd = displayUsd(amount, "MDL", retailMdlPerUsd);
+  return usd === null ? displayMoney(amount, locale) : displayMoney(usd, locale, "USD");
 }

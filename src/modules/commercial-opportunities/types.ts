@@ -24,6 +24,8 @@ export type OpportunityProduct = {
   imageUrl: string | null;
   thumbnailFit?: "contain" | "cover";
   categoryName: string | null;
+  // Display projection only. Action eligibility remains on the source prices.
+  displayPartnerPrice?: OpportunityMoney | null;
   partnerPrice: OpportunityMoney | null;
   retailPrice: OpportunityMoney | null;
   availableQuantity: number | null;

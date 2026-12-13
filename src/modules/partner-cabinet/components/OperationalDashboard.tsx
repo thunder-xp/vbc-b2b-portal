@@ -39,10 +39,7 @@ export function OperationalDashboard({
   return (
     <div className={styles.dashboard} data-operational-dashboard>
       <div className={styles.workspace} data-dashboard-workspace>
-        <header className="min-w-0">
-          <h1>{locale === "ro" ? "Spațiul tău de lucru" : "Ваше рабочее пространство"}</h1>
-          <p className="mt-1 text-sm text-zinc-600">{locale === "ro" ? "Instrumente pentru selecție, achiziții și pregătirea ofertelor" : "Инструменты для подбора, закупки и подготовки предложений"}</p>
-        </header>
+        <h1 className="sr-only">{locale === "ro" ? "Spațiul tău de lucru" : "Ваше рабочее пространство"}</h1>
         {quickLinks.some((item) => item.href) ? (
           <nav aria-label={locale === "ro" ? "Acces rapid" : "Быстрый доступ"} className={styles.shortcuts}>
             {quickLinks.map(({ href, icon: Icon, label, hint }) => href ? (

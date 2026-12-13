@@ -29,6 +29,19 @@ describe("Customer display boundary", () => {
     expect(safe.price).toBe(expected.toFixed(2).replace(".", ",") + " MDL");
     expect(JSON.stringify(safe)).not.toMatch(/partner|731|USD|evidence|campaign|profit|margin|msrp|markup/i);
   });
+  it.each([
+    ["RETAIL", "47,00 USD"],
+    ["RETAIL_DISCOUNT_10", "42,30 USD"],
+    ["RETAIL_DISCOUNT_15", "39,95 USD"],
+    ["RETAIL_DISCOUNT_20", "37,60 USD"],
+  ] as const)("converts %s after discount, without exposing the rate or private data", (mode, expected) => {
+    const access = { locale: "ro", prices: true, stock: false, mode, retailMdlPerUsd: 19 } as const;
+    const safe = customerProduct(card, view, access);
+    expect(safe.price).toBe(expected);
+    expect(JSON.stringify(safe)).not.toMatch(/partner|731|retailMdlPerUsd|msrp|margin/i);
+    expect(customerProduct(card, view, { ...access, prices: false }).price).toBeNull();
+    expect(customerProduct(card, view, { ...access, retailMdlPerUsd: 0 }).price).toMatch(/ MDL$/);
+  });
   it("honors missing prices, currency, rounding, and visibility", () => {
     for (const p of [null, privatePrice, { currencyCode: "MDL", amount: 0 }, { currencyCode: "MDL", amount: NaN }])
       expect(customerAmount(p, "RETAIL")).toBeNull();
