@@ -25,6 +25,7 @@ export async function GET(request: Request) {
     console.info({
       event: "notification_delivery_worker_completed",
       ...result,
+      executionRegion: process.env.VERCEL_REGION ?? null,
       durationMs: Math.round(performance.now() - startedAt),
       deployedCommitSha: process.env.VERCEL_GIT_COMMIT_SHA?.trim() || "local",
     });
