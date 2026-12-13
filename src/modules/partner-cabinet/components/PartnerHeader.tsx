@@ -10,19 +10,13 @@ import { QuickActionsMenu } from "./QuickActionsMenu";
 import { PartnerCartLink } from "./PartnerCartLink";
 import { CartSelector } from "../../orders/components/CartWorkspaceControls";
 import { PartnerPageBreadcrumbs } from "./PartnerPageBreadcrumbs";
+import { productNavigationAccess } from "./active-navigation";
 import { getQuickProductCopy, partnerText, type PartnerTranslationKey } from "../../partner-locale";
 
 export function PartnerHeader({ context, mobileNavigation }: { context: PartnerWorkspaceShellContext; mobileNavigation?: ReactNode }) {
   const t = (key: PartnerTranslationKey) => partnerText(context.locale, key);
   const quickProductCopy = getQuickProductCopy(context.locale);
-  const cartAvailable = context.navigation.some(
-    (item) => item.key === "cart" && item.availability === "available" && item.href,
-  );
-  const catalogAvailable = context.navigation.some(
-    (item) => item.key === "catalog" && item.availability === "available" && item.href,
-  );
-
-  const quickProductAvailable = cartAvailable && catalogAvailable;
+  const { cartAvailable, catalogAvailable, quickProductAvailable } = productNavigationAccess(context.navigation);
   return (
     <header className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-zinc-200 bg-white px-4 py-2 lg:px-8" data-partner-header>
       <div className="flex min-w-0 items-center gap-3 lg:hidden">{mobileNavigation}</div>

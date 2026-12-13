@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PartnerHeader } from "../PartnerHeader";
 import { PartnerMobileNavigation } from "../PartnerMobileNavigation";
@@ -38,16 +38,37 @@ const context = {
 const navigation = context.navigation;
 
 describe("Partner workspace shell", () => {
+  // jsdom exposes HTMLDialogElement without the modal lifecycle methods.
+  beforeAll(() => {
+    const prototype = HTMLDialogElement.prototype;
+    if (typeof prototype.showModal === "function") return;
+    prototype.showModal = function () { this.open = true; };
+    prototype.close = function () {
+      if (!this.open) return;
+      this.open = false;
+      this.dispatchEvent(new Event("close"));
+    };
+    return () => {
+      Reflect.deleteProperty(prototype, "showModal");
+      Reflect.deleteProperty(prototype, "close");
+    };
+  });
+
+  const desktop = Object.assign(new EventTarget(), { matches: false });
+  beforeEach(() => {
+    pathname = "/cabinet";
+    query = "";
+    document.cookie = "partner_sidebar_collapsed=; Path=/; Max-Age=0";
+    desktop.matches = false;
+    vi.stubGlobal("matchMedia", () => desktop);
+    return () => { vi.unstubAllGlobals(); };
+  });
+
   it("uses canonical showcase and grid icons on product child links", () => {
     render(<PartnerSidebar navigation={navigation} hasWorkspaceAccess />);
     fireEvent.click(screen.getByRole("button", { name: "Товары" }));
     expect(screen.getByRole("link", { name: "Витрина" }).querySelector("svg")).toHaveClass("lucide-sparkles");
     expect(screen.getByRole("link", { name: "Каталог товаров" }).querySelector("svg")).toHaveClass("lucide-layout-grid");
-  });
-  beforeEach(() => {
-    pathname = "/cabinet";
-    query = "";
-    document.cookie = "partner_sidebar_collapsed=; Path=/; Max-Age=0";
   });
 
   it("renders business identity without raw role IDs", async () => {
@@ -310,17 +331,97 @@ describe("Partner workspace shell", () => {
     expect(navigation.some((item) => item.href === "/cabinet/quick-order")).toBe(false);
   });
 
+  it.each(["catalog", "cart"])("requires a usable %s href before linking quick order", (key) => {
+    const items = navigation.map((item) => item.key === key ? { ...item, href: null } : item);
+    const { container } = render(<>
+      <PartnerHeader context={{ ...context, navigation: items }} />
+      <PartnerSidebar hasWorkspaceAccess navigation={items} />
+    </>);
+    expect(container.querySelector('a[href="/cabinet/quick-order"]')).toBeNull();
+    const sidebar = screen.getByRole("navigation", { name: "Рабочие разделы" });
+    expect(sidebar.querySelectorAll('a[href^="/cabinet/catalog"]')).toHaveLength(key === "catalog" ? 0 : 2);
+  });
+
   it("hydrates only the mobile navigation island and dismisses its drawer", async () => {
     const user = userEvent.setup();
     render(<PartnerMobileNavigation hasWorkspaceAccess navigation={navigation} />);
 
     const trigger = screen.getByRole("button", { name: "Открыть навигацию" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
     await user.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const dialog = screen.getByRole("dialog", { name: "Рабочие разделы" });
+    expect(trigger).toHaveAttribute("aria-controls", dialog.id);
+    expect(dialog).toHaveAttribute("open");
     expect(screen.getByRole("navigation", { name: "Рабочие разделы" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Закрыть навигацию" }));
+    await user.click(within(dialog).getByRole("button", { name: "Закрыть навигацию" }));
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(dialog).not.toHaveAttribute("open");
     expect(screen.queryByRole("navigation", { name: "Рабочие разделы" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the same destinations and local ARIA references in both mounted sidebars", async () => {
+    pathname = "/cabinet/finance";
+    const user = userEvent.setup();
+    const { container } = render(<>
+      <PartnerDesktopSidebar companyName={context.companyName} hasWorkspaceAccess initialCollapsed={false} navigation={navigation} />
+      <PartnerMobileNavigation hasWorkspaceAccess navigation={navigation} />
+    </>);
+    await user.click(screen.getByRole("button", { name: "Открыть навигацию" }));
+    const rail = container.querySelector<HTMLElement>("[data-partner-sidebar-shell]")!;
+    const dialog = screen.getByRole("dialog", { name: "Рабочие разделы" });
+    const ids = Array.from(container.querySelectorAll("[id]"), (node) => node.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const links = (root: HTMLElement) => Array.from(root.querySelectorAll("nav a"), (link) => [link.getAttribute("href"), link.textContent]);
+    expect(links(dialog)).toEqual(links(rail));
+    for (const root of [rail, dialog]) {
+      const nav = within(root).getByRole("navigation", { name: "Рабочие разделы" });
+      expect(within(nav).getByRole("link", { name: "Финансы" })).toHaveAttribute("aria-current", "page");
+      for (const button of nav.querySelectorAll("button[aria-expanded]")) {
+        const panel = document.getElementById(button.getAttribute("aria-controls")!);
+        expect(nav).toContainElement(panel);
+        expect(panel).toHaveAttribute("aria-hidden", String(button.getAttribute("aria-expanded") !== "true"));
+      }
+      for (const section of nav.querySelectorAll("[data-sidebar-section]")) {
+        expect(document.getElementById(section.getAttribute("aria-labelledby")!)).toBe(section.querySelector("h2"));
+      }
+    }
+  });
+
+  it("dismisses the modal on native cancel and desktop resize, restoring scroll each time", async () => {
+    const user = userEvent.setup();
+    const previous = document.documentElement.style.overflow;
+    render(<PartnerMobileNavigation hasWorkspaceAccess navigation={navigation} />);
+    const trigger = screen.getByRole("button", { name: "Открыть навигацию" });
+    await user.click(trigger);
+    expect(document.documentElement.style.overflow).toBe("hidden");
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(document.documentElement.style.overflow).toBe(previous);
+    await user.click(trigger);
+    expect(screen.getByRole("dialog")).toHaveAttribute("open");
+    act(() => {
+      desktop.matches = true;
+      desktop.dispatchEvent(new Event("change"));
+    });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.documentElement.style.overflow).toBe(previous);
+  });
+
+  it("closes the mobile navigation when history changes the active query view", async () => {
+    pathname = "/cabinet/purchasing-lists";
+    const user = userEvent.setup();
+    const { rerender } = render(<PartnerMobileNavigation hasWorkspaceAccess navigation={navigation} />);
+    const trigger = screen.getByRole("button", { name: "Открыть навигацию" });
+    await user.click(trigger);
+    expect(screen.getByRole("link", { name: "Мои комплекты" })).toHaveAttribute("aria-current", "page");
+    query = "filter=favorites";
+    rerender(<PartnerMobileNavigation hasWorkspaceAccess navigation={navigation} />);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await user.click(trigger);
+    expect(screen.getByRole("link", { name: "Избранное" })).toHaveAttribute("aria-current", "page");
   });
 
   it("dismisses the user menu outside and on Escape with focus restoration", async () => {
@@ -518,6 +619,20 @@ describe("Partner workspace shell", () => {
 
     expect(screen.getByRole("button", { name: "Сметы и КП" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("link", { name: "Мои сметы" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("reveals the new active sibling after the user opened another group", async () => {
+    pathname = "/cabinet/orders";
+    const user = userEvent.setup();
+    const { rerender } = render(<PartnerSidebar hasWorkspaceAccess navigation={navigation} />);
+    expect(screen.getByRole("link", { name: "Заказы" })).toHaveAttribute("aria-current", "page");
+    await user.click(screen.getByRole("button", { name: "Подборки" }));
+    expect(screen.getByRole("button", { name: "Заказы и финансы" })).toHaveAttribute("aria-expanded", "false");
+    pathname = "/cabinet/finance";
+    rerender(<PartnerSidebar hasWorkspaceAccess navigation={navigation} />);
+    expect(screen.getByRole("button", { name: "Подборки" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Заказы и финансы" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Финансы" })).toHaveAttribute("aria-current", "page");
   });
 
   it.each([

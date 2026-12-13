@@ -6,14 +6,15 @@ import {
   Gauge,
   PanelLeftClose,
   PanelLeftOpen,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { WorkspaceCapabilityKey, WorkspaceNavigationItem } from "../services";
 import { isCatalogDiscoveryLocation } from "../../catalog/services/catalog-route-state";
-import { activeNavigationKey } from "./active-navigation";
+import { activeNavigationKey, productNavigationAccess } from "./active-navigation";
 import { NavigationPendingIndicator } from "./NavigationPendingIndicator";
 import { partnerNavigationIcons, type PartnerNavigationIconKey } from "./partner-navigation-icons";
 import { partnerNavigationLabel, usePartnerLocale, usePartnerText } from "../../partner-locale";
@@ -60,7 +61,7 @@ function SidebarSection({
   id: string;
   title: string;
 }) {
-  const titleId = `${id}-title`;
+  const titleId = useId();
 
   return (
     <section
@@ -265,26 +266,30 @@ function ExpandableNavigationGroup({
 export function PartnerSidebar({
   collapsed = false,
   hasWorkspaceAccess = true,
+  idPrefix = "",
   navigation,
   onCollapsedChange,
+  onDismiss,
   onNavigate,
 }: {
   collapsed?: boolean;
   companyName?: string | null;
   hasWorkspaceAccess?: boolean;
+  idPrefix?: string;
   navigation: WorkspaceNavigationItem[];
   onCollapsedChange?: (collapsed: boolean) => void;
+  onDismiss?: () => void;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const catalogCapability = navigation.find((item) => item.key === "catalog" && item.availability === "available");
-  const canSelectProducts = hasWorkspaceAccess && ["catalog", "cart"].every((key) => navigation.some((item) => item.key === key && item.availability === "available"));
-  const activeKey = catalogCapability && pathname === "/cabinet/catalog" && isCatalogDiscoveryLocation(searchParams)
+  const { catalogAvailable, quickProductAvailable } = productNavigationAccess(navigation);
+  const canSelectProducts = hasWorkspaceAccess && quickProductAvailable;
+  const activeKey = catalogAvailable && pathname === "/cabinet/catalog" && isCatalogDiscoveryLocation(searchParams)
     ? "catalog_full"
     : activeNavigationKey(pathname, searchParams, [
     ...navigation.filter((item) => item.availability === "available"),
-    ...(catalogCapability ? [{ key: "catalog_full", href: "/cabinet/catalog?view=all" }] : []),
+    ...(catalogAvailable ? [{ key: "catalog_full", href: "/cabinet/catalog?view=all" }] : []),
     ...(canSelectProducts ? [{ key: "product_selection", href: "/cabinet/quick-order" }] : []),
   ]);
   const locale = usePartnerLocale();
@@ -296,7 +301,7 @@ export function PartnerSidebar({
   });
   const productNavigation = catalogNavigationOrder.flatMap<SidebarNavigationItem>((key) => {
     const item = navigationByKey.get(key);
-    return item ? [
+    return item && item.href ? [
       { ...item, key: "catalog", label: t("nav.sidebar.showcase"), href: "/cabinet/catalog" },
       { ...item, key: "catalog_full", label: partnerNavigationLabel(locale, "catalog"), href: "/cabinet/catalog?view=all" },
     ] : [];
@@ -351,13 +356,15 @@ export function PartnerSidebar({
     ["support-navigation", supportNavigation],
   ].find(([, items]) => (items as SidebarNavigationItem[]).some((item) => activeKey === item.key))?.[0] as string | undefined;
   const [openGroupId, setOpenGroupId] = useState<string | null>(() => activeGroupId ?? null);
-  const [previousActiveGroupId, setPreviousActiveGroupId] = useState(activeGroupId);
-  if (activeGroupId !== previousActiveGroupId) {
-    setPreviousActiveGroupId(activeGroupId);
-    if (activeGroupId) setOpenGroupId(activeGroupId);
+  const destination = `${pathname}:${activeKey ?? ""}`;
+  const [previousDestination, setPreviousDestination] = useState(destination);
+  if (destination !== previousDestination) {
+    setPreviousDestination(destination);
+    setOpenGroupId(activeGroupId ?? null);
   }
 
   const groupProps = (id: string) => ({
+    id: idPrefix + id,
     expanded: openGroupId === id,
     onToggle: () => {
       if (collapsed) {
@@ -385,6 +392,14 @@ export function PartnerSidebar({
               <p className="mt-1 text-base font-semibold">{t("shell.partnerCabinet")}</p>
             </>}
           </div>
+          {onDismiss ? <button
+            aria-label={t("shell.closeNavigation")}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-zinc-300 hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-400"
+            onClick={onDismiss}
+            type="button"
+          >
+            <X aria-hidden="true" className="size-5" />
+          </button> : null}
           {onCollapsedChange ? <button
             aria-label={t(collapsed ? "shell.expandNavigation" : "shell.collapseNavigation")}
             className="inline-flex size-9 shrink-0 items-center justify-center rounded-md text-zinc-300 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-emerald-400"
@@ -398,14 +413,14 @@ export function PartnerSidebar({
         </div>
       </div>
 
-      <nav aria-label={t("shell.workspaceNavigation")} className={`min-h-0 flex-1 overflow-y-auto py-2.5 ${collapsed ? "px-1.5" : "px-2"}`}>
+      <nav aria-label={t("shell.workspaceNavigation")} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain py-2.5 max-lg:[&_a]:min-h-11 max-lg:[&_button]:min-h-11 ${collapsed ? "px-1.5" : "px-2"}`}>
         <div className="space-y-2">
           {hasBusinessSection && <SidebarSection collapsed={collapsed} id="business" title={t("nav.section.business")}>
             {dashboardNavigation.map((item) => (
               <NavigationItem hasWorkspaceAccess={hasWorkspaceAccess} item={item} key={item.key} onNavigate={onNavigate} activeKey={activeKey} sidebarCollapsed={collapsed} />
             ))}
 
-            <ExpandableNavigationGroup {...groupProps("orders-finance-navigation")} hasWorkspaceAccess={hasWorkspaceAccess} icon={partnerNavigationIcons.orders_finance_group} id="orders-finance-navigation" items={commercialNavigation} label={t("nav.group.ordersFinance")} onNavigate={onNavigate} activeKey={activeKey} />
+            <ExpandableNavigationGroup {...groupProps("orders-finance-navigation")} hasWorkspaceAccess={hasWorkspaceAccess} icon={partnerNavigationIcons.orders_finance_group} items={commercialNavigation} label={t("nav.group.ordersFinance")} onNavigate={onNavigate} activeKey={activeKey} />
           </SidebarSection>}
 
           {hasProductsSection && <SidebarSection collapsed={collapsed} id="products" title={t("nav.section.products")}>
@@ -413,7 +428,6 @@ export function PartnerSidebar({
               {...groupProps("products-navigation")}
               hasWorkspaceAccess={hasWorkspaceAccess}
               icon={partnerNavigationIcons.products_group}
-              id="products-navigation"
               items={productNavigation}
               label={t("nav.group.products")}
               onNavigate={onNavigate}
@@ -424,7 +438,6 @@ export function PartnerSidebar({
             {...groupProps("purchases-navigation")}
             hasWorkspaceAccess={hasWorkspaceAccess}
             icon={partnerNavigationIcons.purchases_group}
-            id="purchases-navigation"
             items={businessNavigation}
             label={t("nav.group.purchases")}
             onNavigate={onNavigate}
@@ -447,7 +460,6 @@ export function PartnerSidebar({
             {...groupProps("collections-navigation")}
             hasWorkspaceAccess={hasWorkspaceAccess}
             icon={partnerNavigationIcons.collections_group}
-            id="collections-navigation"
             items={selectionNavigation}
             label={t("nav.group.collections")}
             onNavigate={onNavigate}
@@ -459,7 +471,6 @@ export function PartnerSidebar({
           <ExpandableNavigationGroup
             hasWorkspaceAccess={hasWorkspaceAccess}
             icon={partnerNavigationIcons.estimates_group}
-            id="estimates-navigation"
             items={estimatesNavigation}
             label={t("nav.group.estimates")}
             onNavigate={onNavigate}
@@ -467,17 +478,17 @@ export function PartnerSidebar({
             {...groupProps("estimates-navigation")}
           />
 
-          <ExpandableNavigationGroup {...groupProps("installation-navigation")} hasWorkspaceAccess={hasWorkspaceAccess} icon={partnerNavigationIcons.installation_group} id="installation-navigation" items={installationNavigation} label={t("nav.group.installationWorkspace")} onNavigate={onNavigate} activeKey={activeKey} />
+          <ExpandableNavigationGroup {...groupProps("installation-navigation")} hasWorkspaceAccess={hasWorkspaceAccess} icon={partnerNavigationIcons.installation_group} items={installationNavigation} label={t("nav.group.installationWorkspace")} onNavigate={onNavigate} activeKey={activeKey} />
 
-          <ExpandableNavigationGroup {...groupProps("project-protection-navigation")} hasWorkspaceAccess={hasWorkspaceAccess} icon={partnerNavigationIcons.project_protection_group} id="project-protection-navigation" items={projectNavigation} label={t("nav.group.projectProtection")} onNavigate={onNavigate} activeKey={activeKey} />
+          <ExpandableNavigationGroup {...groupProps("project-protection-navigation")} hasWorkspaceAccess={hasWorkspaceAccess} icon={partnerNavigationIcons.project_protection_group} items={projectNavigation} label={t("nav.group.projectProtection")} onNavigate={onNavigate} activeKey={activeKey} />
           </SidebarSection>}
 
           {hasSupportSection && <SidebarSection collapsed={collapsed} id="support" title={t("nav.section.support")}>
-          <ExpandableNavigationGroup {...groupProps("expertise-navigation")} hasWorkspaceAccess={hasWorkspaceAccess} icon={partnerNavigationIcons.expertise_group} id="expertise-navigation" items={expertiseNavigation} label={t("nav.group.expertise")} onNavigate={onNavigate} activeKey={activeKey} />
+          <ExpandableNavigationGroup {...groupProps("expertise-navigation")} hasWorkspaceAccess={hasWorkspaceAccess} icon={partnerNavigationIcons.expertise_group} items={expertiseNavigation} label={t("nav.group.expertise")} onNavigate={onNavigate} activeKey={activeKey} />
 
-          <ExpandableNavigationGroup {...groupProps("loyalty-navigation")} hasWorkspaceAccess={hasWorkspaceAccess} icon={partnerNavigationIcons.loyalty_group} id="loyalty-navigation" items={loyaltyNavigation} label={t("nav.group.loyalty")} onNavigate={onNavigate} activeKey={activeKey} />
+          <ExpandableNavigationGroup {...groupProps("loyalty-navigation")} hasWorkspaceAccess={hasWorkspaceAccess} icon={partnerNavigationIcons.loyalty_group} items={loyaltyNavigation} label={t("nav.group.loyalty")} onNavigate={onNavigate} activeKey={activeKey} />
 
-          <ExpandableNavigationGroup {...groupProps("support-navigation")} hasWorkspaceAccess={hasWorkspaceAccess} icon={partnerNavigationIcons.support_group} id="support-navigation" items={supportNavigation} label={t("nav.group.support")} onNavigate={onNavigate} activeKey={activeKey} />
+          <ExpandableNavigationGroup {...groupProps("support-navigation")} hasWorkspaceAccess={hasWorkspaceAccess} icon={partnerNavigationIcons.support_group} items={supportNavigation} label={t("nav.group.support")} onNavigate={onNavigate} activeKey={activeKey} />
           </SidebarSection>}
         </div>
       </nav>

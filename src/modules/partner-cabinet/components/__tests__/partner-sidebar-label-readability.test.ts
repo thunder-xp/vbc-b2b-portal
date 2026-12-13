@@ -8,9 +8,10 @@ const source = (file: string) => readFileSync(resolve(file), "utf8");
 describe("partner sidebar label readability", () => {
   it("uses a balanced expanded width without compressing labels", () => {
     const layout = source("src/modules/partner-cabinet/components/PartnerLayout.tsx");
+    const desktop = source("src/modules/partner-cabinet/components/PartnerDesktopSidebar.tsx");
     const mobile = source("src/modules/partner-cabinet/components/PartnerMobileNavigation.tsx");
 
-    expect(layout).toContain("lg:w-72");
+    expect(desktop).toContain("lg:w-72");
     expect(layout).toContain("lg:pl-72");
     expect(mobile).toContain("w-72 max-w-[85vw]");
   });
