@@ -158,6 +158,24 @@ describe("DefaultEstimateService", () => {
     expect(repository.create).toHaveBeenLastCalledWith(expect.objectContaining({ finalCustomerId: null, companyId: "company-1" }));
   });
 
+  it("confirms retail sales prices without changing acquisition cost or accepting stale amounts", async () => {
+    vi.mocked(catalog.getProductsByIds).mockResolvedValue([
+      { id: "product-1", sku: "400691", name: "Camera", slug: "camera", shortDescription: null, imageUrl: null, brand: null, category: null, keyCharacteristics: [], datasheet: null },
+    ]);
+    vi.mocked(pricing.getProductCommercialViews).mockResolvedValue([
+      { productId: "product-1", partnerPrice: { amount: 500, currencyCode: "MDL", formattedAmount: "500 MDL" }, retailPrice: { amount: 893, currencyCode: "MDL", formattedAmount: "893 MDL" }, stock: null, isDemoData: false, retailBelowPartnerPrice: false },
+    ]);
+    const command = { name:"New", currencyCode:"MDL", validityDays:14, lineRequestKey:"33333333-3333-4333-8333-333333333333",selections:[{productId:"product-1",quantity:2}] };
+    const expected = new Map([["product-1", 500]]);
+    await expect(service.createDraftWithProducts("user-1",command,{mode:"RETAIL_DISCOUNT_15", expected})).rejects.toThrow();
+    expect(repository.createWithProduct).not.toHaveBeenCalled();
+    expected.set("product-1",759.05);
+    await service.createDraftWithProducts("user-1",command,{mode:"RETAIL_DISCOUNT_15", expected});
+    expect(repository.createWithProduct).toHaveBeenCalledWith(expect.objectContaining({
+      lines:[expect.objectContaining({sellingUnitPrice:759.05, sourceUnitPrice:500, quantity:2})],
+    }));
+  });
+
   it("creates a standard Estimate from a bounded product selection with bulk reads and one atomic repository call", async () => {
     vi.mocked(catalog.getProductsByIds).mockResolvedValue([
       { id: "product-1", sku: "400691", name: "Camera", slug: "camera", shortDescription: null, imageUrl: null, brand: null, category: null, keyCharacteristics: [], datasheet: null },

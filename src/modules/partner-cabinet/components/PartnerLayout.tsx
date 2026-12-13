@@ -1,8 +1,11 @@
+import "./appearance.css";
+import type { Appearance } from "./appearance";
 import type { ReactNode } from "react";
 
 import type { PartnerWorkspaceAccessState, ProductCardCapabilityModel, WorkspaceNavigationItem } from "../services";
 import type { WorkspaceQuickActionDto } from "../services";
 import type { NotificationSummary } from "../../notifications";
+import { PresentationBoundary } from "../../customer-presentation/PresentationBoundary";
 import { PartnerHeader } from "./PartnerHeader";
 import { PartnerMobileNavigation } from "./PartnerMobileNavigation";
 import { PartnerLocaleProvider, type PartnerLocale } from "../../partner-locale";
@@ -34,6 +37,7 @@ export type PartnerWorkspaceShellContext = {
   canAddSelectionToCart?: boolean;
   canCreateEstimateFromSelection?: boolean;
   canManagePurchasingLists?: boolean;
+  appearance?: Appearance;
   sidebarCollapsed?: boolean;
 };
 
@@ -48,9 +52,10 @@ export function PartnerLayout({
 
   return (
     <PartnerLocaleProvider locale={context.locale}>
+    <PresentationBoundary />
     <CartWorkspaceProvider initial={context.cartWorkspace ?? null}>
     <LiveCommerceSelectionProvider canAddToCart={Boolean(context.canAddSelectionToCart)} canCreateEstimate={Boolean(context.canCreateEstimateFromSelection)} canSaveAsKit={Boolean(context.canManagePurchasingLists)}>
-    <div className="group/partner-shell min-h-screen overflow-x-clip bg-zinc-50 text-zinc-950" data-partner-portal data-sidebar-collapsed={context.sidebarCollapsed ? "true" : "false"} lang={context.locale}>
+    <div className="group/partner-shell min-h-screen overflow-x-clip bg-zinc-50 text-zinc-950" data-partner-portal data-appearance={context.appearance?.choice ?? "LIGHT"} data-sidebar-collapsed={context.sidebarCollapsed ? "true" : "false"} lang={context.locale}>
       <PartnerDesktopSidebar
         companyName={context.companyName}
         hasWorkspaceAccess={hasWorkspaceAccess}

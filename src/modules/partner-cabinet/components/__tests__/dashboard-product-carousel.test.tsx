@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DashboardProductCarousel } from "../DashboardProductCarousel";
@@ -17,6 +17,7 @@ describe("dashboard product pages", () => {
     const next = screen.getByRole("button", { name: "Pagina următoare de produse" });
     fireEvent.click(next);
     expect(await screen.findByText("b")).toBeVisible();
+    await waitFor(() => expect(next).toBeEnabled());
     fireEvent.click(next);
     expect(screen.getByText("c")).toBeVisible();
     expect(next).toBeDisabled();

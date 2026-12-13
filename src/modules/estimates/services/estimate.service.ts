@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import { customerAmount } from "../../customer-presentation/price";
+import type { CustomerMode } from "../../customer-presentation/modes";
 import Decimal from "decimal.js";
 
 import type { CompanyAccessService, PermissionService } from "../../access-control/services";
@@ -836,14 +838,14 @@ export class DefaultEstimateService implements EstimateService {
     });
   }
 
-  async createDraftWithProducts(userId: string, input: CreateEstimateWithProductsCommand): Promise<{ estimateId: string; repeated: boolean }> {
+  async createDraftWithProducts(userId: string, input: CreateEstimateWithProductsCommand, presentation?: {mode: CustomerMode; expected: ReadonlyMap<string,number>}): Promise<{ estimateId: string; repeated: boolean }> {
     const companyId = await this.resolveCompany(userId, MANAGE_PERMISSION);
     await this.permissionService.ensurePermission(userId, companyId, PRICING_PERMISSION);
     const normalized = normalizeMetadata(input);
     const finalCustomerId = input.finalCustomerId ? normalizeUuid(input.finalCustomerId, "Выберите заказчика.") : null;
     const currencies = await this.pricingInventoryService.listAvailableCurrencyCodes?.(userId) ?? [];
     if (!currencies.includes(normalized.currencyCode)) throw new InvalidStateError("Estimate currency is not available in published commercial data.");
-    const lines = await this.buildProductLines(userId, { companyId, currencyCode: normalized.currencyCode }, input.selections);
+    const lines = await this.buildProductLines(userId, { companyId, currencyCode: normalized.currencyCode }, input.selections, presentation);
     const requestFingerprint = createHash("sha256").update(JSON.stringify({ companyId, finalCustomerId, ...normalized, lines })).digest("hex");
     return this.repository.createWithProduct({
       companyId,
@@ -1006,7 +1008,7 @@ export class DefaultEstimateService implements EstimateService {
       : line) };
   }
 
-  private async buildProductLines(userId: string, estimate: Pick<Estimate, "companyId" | "currencyCode">, selections: Array<{ productId: string; quantity: number }>): Promise<AddEstimateLineInput[]> {
+  private async buildProductLines(userId: string, estimate: Pick<Estimate, "companyId" | "currencyCode">, selections: Array<{ productId: string; quantity: number }>, presentation?: {mode: CustomerMode; expected: ReadonlyMap<string,number>}): Promise<AddEstimateLineInput[]> {
     const canViewPartnerPrice = await this.canViewPartnerPrice(
       userId,
       estimate.companyId,
@@ -1038,7 +1040,11 @@ export class DefaultEstimateService implements EstimateService {
       const costPrice = canViewPartnerPrice ? view?.partnerPrice ?? null : null;
       const retailSameCurrency = retailPrice?.currencyCode === estimate.currencyCode;
       const retailExchangeRate = !retailPrice?.currencyCode ? null : retailSameCurrency ? 1 : resolveCurrencyRate(retailPrice.currencyCode, estimate.currencyCode, retailRateSnapshot!.mdlPerUsdRate);
-      const sellingPrice = retailPrice && retailExchangeRate ? convertMoney(retailPrice.amount, retailExchangeRate) : null;
+      const sellingPrice = presentation ? customerAmount(retailPrice, presentation.mode)
+        : retailPrice && retailExchangeRate ? convertMoney(retailPrice.amount, retailExchangeRate) : null;
+      if (presentation && (estimate.currencyCode !== "MDL" || sellingPrice == null || presentation.expected.get(product.id) !== sellingPrice)) {
+        throw new InvalidStateError("Refresh customer prices before saving.");
+      }
       const costSameCurrency = costPrice?.currencyCode === estimate.currencyCode;
       const costExchangeRate = !costPrice?.currencyCode ? null : costSameCurrency ? 1 : resolveCurrencyRate(costPrice.currencyCode, estimate.currencyCode, costRateSnapshot!.mdlPerUsdRate);
       const convertedCost = costPrice && costExchangeRate ? convertMoney(costPrice.amount, costExchangeRate) : null;

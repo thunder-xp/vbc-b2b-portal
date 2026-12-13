@@ -113,7 +113,7 @@
 .workspace > section {
   min-width: 0;
   padding: 12px 16px;
-  background: white;
+  background: var(--surface, white);
   border: 1px solid var(--partner-line);
   border-radius: var(--partner-card);
 }
@@ -144,8 +144,8 @@
   grid-template-rows: 28px auto 1fr;
 }
 .shortcuts > a:first-child {
-  background: linear-gradient(110deg, #f1faf5, #eaf8f1);
-  border-color: #d6ece1;
+  background: linear-gradient(110deg, light-dark(#f1faf5,#183b32), light-dark(#eaf8f1,#13352e));
+  border-color: light-dark(#d6ece1,#245540);
 }
 .shortcuts > a:hover { border-color: #75b895; }
 .rail > :is(section, div) {
