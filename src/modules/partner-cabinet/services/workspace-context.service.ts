@@ -17,7 +17,7 @@ import {
 } from "../../access-control/types";
 import { getReleaseMetadata } from "../../../lib/observability/release-metadata";
 import { OrderHistoryBootstrapRepositoryError } from "../../orders/repositories";
-import { cache } from "react";
+import { cacheAccessRead } from "@/src/modules/access-control/services/access-read-scope";
 import {
   resolveWorkspaceCapabilities,
   type WorkspaceCapabilityModel,
@@ -86,7 +86,7 @@ export class DefaultPartnerWorkspaceContextService
     private readonly scheduleDeferredTask: PartnerShellDeferredTaskScheduler = async (task) => task(),
   ) {}
 
-  private readonly resolveWorkspaceContext = cache((userId: string) =>
+  private readonly resolveWorkspaceContext = cacheAccessRead((userId: string) =>
     this.loadWorkspaceContext(userId),
   );
 

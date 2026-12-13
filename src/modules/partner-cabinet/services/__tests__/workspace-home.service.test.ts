@@ -409,6 +409,23 @@ describe("DefaultWorkspaceHomeService", () => {
     expect(workspace.attentionItems.map((item) => item.id)).toEqual(["warning-1"]);
   });
 
+  it("hydrates a ready selection before the dashboard aggregate resolves", async () => {
+    const repository = fakeDashboardRepository();
+    repository.getProductSelections = vi.fn().mockResolvedValue({
+      previousProducts: [dashboardProduct(1)], merchandisingProducts: [],
+    });
+    const aggregate = await repository.getDashboard("company-1");
+    let finish!: (data: WorkspaceDashboardProjection) => void;
+    repository.getDashboard.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const pricing = fakePricingInventoryService();
+    const pending = new DefaultWorkspaceHomeService(
+      fakeContextService(), fakeFreshness(), repository, pricing,
+    ).getWorkspaceHome("partner-1");
+    await vi.waitFor(() => expect(pricing.getProductCommercialViews).toHaveBeenCalledOnce());
+    finish(aggregate);
+    expect((await pending).reorderProducts).toHaveLength(1);
+  });
+
   it("uses the login-scoped snapshot, all unique products, and one batched image projection", async () => {
     const candidates = Array.from({ length: 6 }, (_, index) => dashboardProduct(index + 1));
     const dashboardRepository = fakeDashboardRepository();

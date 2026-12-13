@@ -2,7 +2,7 @@ import type {
   UserProfileRepository,
 } from "../../repositories";
 import { canonicalMoldovaE164 } from "@/src/modules/final-customer-auth/auth-phone";
-import { cache } from "react";
+import { cacheAccessRead } from "@/src/modules/access-control/services/access-read-scope";
 import {
   RepositoryProfileCreationError,
   RepositoryOperationNotAvailableError,
@@ -26,7 +26,7 @@ import {
 export class DefaultUserProfileService implements UserProfileService {
   constructor(private readonly userProfileRepository: UserProfileRepository) {}
 
-  private readonly findCurrentProfile = cache(async (userId: string) => {
+  private readonly findCurrentProfile = cacheAccessRead(async (userId: string) => {
     try {
       return await this.userProfileRepository.findById(userId);
     } catch (error) {

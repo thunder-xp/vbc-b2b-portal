@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { CommercialOpportunity } from "../../types";
 import type { ProductCommercialViewDto } from "../../../pricing-inventory/services/pricing-inventory.service";
 import { projectOpportunityPrices } from "../opportunity-prices";
@@ -15,30 +15,26 @@ const items = ["a", "b", "c", "d"].map((id) => ({
   product: { id, partnerPrice: null, retailPrice: { amount: 1200, currency: "MDL" } },
 })) as CommercialOpportunity[];
 
+function pricing(views: ProductCommercialViewDto[], partnerRate: number | null) {
+  return { prices: new Map(views.flatMap(v => v.partnerPrice ? [[v.productId, v.partnerPrice] as const] : [])), partnerRate };
+}
+
 describe("opportunity display prices", () => {
-  it("uses the approved partner rate once per batch and leaves action eligibility intact", async () => {
-    const pricing = { getApprovedUsdMdlRate: vi.fn().mockResolvedValue(20) };
-    const projected = await projectOpportunityPrices(
+  it("uses the approved partner rate once per batch and leaves action eligibility intact", () => {
+    const projected = projectOpportunityPrices(
       items,
-      [view("a", "MDL", 1600), view("b", "USD", 97.44), view("c", "MDL", 100), view("d", null, 0)],
-      pricing,
-      "user",
+      pricing([view("a", "MDL", 1600), view("b", "USD", 97.44), view("c", "MDL", 100), view("d", null, 0)], 20),
     );
-    expect(pricing.getApprovedUsdMdlRate).toHaveBeenCalledExactlyOnceWith("user");
     expect(projected.map((item) => item.product?.displayPartnerPrice?.amount)).toEqual([80, 97.44, 5, undefined]);
     expect(projected.every((item) => item.product?.partnerPrice === null)).toBe(true);
     expect(items[0].product).not.toHaveProperty("displayPartnerPrice");
   });
-  it("does not use MSRP, retail or unknown currencies as a partner price", async () => {
-    const pricing = { getApprovedUsdMdlRate: vi.fn().mockResolvedValue(null) };
-    const projected = await projectOpportunityPrices(
+  it("does not use MSRP, retail or unknown currencies as a partner price", () => {
+    const projected = projectOpportunityPrices(
       items,
-      [view("a", "MDL", 1600), view("b", "EUR", 80), view("c", "USD", 0)],
-      pricing,
-      "user",
+      pricing([view("a", "MDL", 1600), view("b", "EUR", 80), view("c", "USD", 0)], null),
     );
     expect(projected.every((item) => item.product?.displayPartnerPrice === null)).toBe(true);
-    await projectOpportunityPrices(items, [view("d", "USD", 87)], pricing, "user");
-    expect(pricing.getApprovedUsdMdlRate).toHaveBeenCalledTimes(1);
+    expect(projectOpportunityPrices(items, pricing([view("d", "USD", 87)], null))[3].product?.displayPartnerPrice?.amount).toBe(87);
   });
 });

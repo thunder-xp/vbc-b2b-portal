@@ -1,5 +1,5 @@
 import { createClient } from "@/src/lib/supabase/server";
-import { cache } from "react";
+import { cacheAccessRead } from "@/src/modules/access-control/services/access-read-scope";
 import {
   measurePerformanceStage,
   recordAuthCall,
@@ -42,7 +42,7 @@ export type AuthenticatedUser = {
   preferredRegistrationLocale: "ru" | "ro" | null;
 };
 
-export const getAuthenticatedUser = cache(async (): Promise<AuthenticatedUser> => {
+export const getAuthenticatedUser = cacheAccessRead(async (): Promise<AuthenticatedUser> => {
   return measurePerformanceStage("authenticated", "auth", async () => {
     const supabase = await createClient();
     recordAuthCall();

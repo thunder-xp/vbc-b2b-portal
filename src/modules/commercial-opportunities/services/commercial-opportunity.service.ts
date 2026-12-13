@@ -1,5 +1,5 @@
 import type { PricingInventoryService } from "../../pricing-inventory/services/pricing-inventory.service";
-import { projectOpportunityPrices } from "./opportunity-prices";
+import { loadDisplayBatch, projectOpportunityPrices } from "./opportunity-prices";
 import { InvalidStateError } from "../../access-control/services";
 import type { PartnerWorkspaceContextService } from "../../partner-cabinet/services";
 import type { ProductReferenceService } from "../../catalog/services";
@@ -32,7 +32,7 @@ export class CommercialOpportunityService {
       offset: (page - 1) * pageSize,
     });
     const productIds = opportunityProductReferenceIds(result.items);
-    const [references, campaigns, views] = await Promise.all([
+    const [references, campaigns, batch] = await Promise.all([
       this.productReferences && productIds.length
         ? this.productReferences.getProductReferencesByIds(userId, productIds)
         : [],
@@ -40,12 +40,12 @@ export class CommercialOpportunityService {
         ? this.campaigns.listPartner({ companyId: context.companyId, filter: "active", limit: 12, offset: 0 })
           .then(page => page.items).catch(() => [])
         : [],
-      this.pricing && productIds.length ? this.pricing.getProductCommercialViews(userId, productIds) : [],
+      this.pricing && productIds.length ? loadDisplayBatch(this.pricing, userId, [], productIds) : null,
     ]);
     const current = withRelevantOffers(result.items, campaigns)
       .filter(item => input.filter !== "offers" || item.offer);
     const enriched = enrichOpportunityProductReferences(current, references);
-    const items = this.pricing ? await projectOpportunityPrices(enriched, views, this.pricing, userId) : enriched;
+    const items = batch ? projectOpportunityPrices(enriched, batch.pricing) : enriched;
     const totalCount = input.filter === "offers" ? items.length : Math.max(items.length, result.totalCount - result.items.length + items.length);
     return { items, totalCount, page, totalPages: Math.max(1, Math.ceil(totalCount / pageSize)) };
   }
