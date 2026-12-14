@@ -43,20 +43,8 @@ export class PublicRetailService {
   }
 
   listRetailProducts(input: PublicRetailListInput = {}) {
-    const pageSize = integerInRange(input.pageSize, 24, 1, 48);
-    const page = integerInRange(input.page, 1, 1, 209);
-    const mode = normalizeMode(input.mode, Boolean(normalizeSearch(input.search)));
-    return this.repository.listProducts({
-      locale: normalizeLocale(input.locale),
-      categorySlug: optionalSlug(input.categorySlug),
-      search: normalizeSearch(input.search),
-      availability: normalizeAvailability(input.availability),
-      facets: normalizeFacets(input.facets),
-      mode,
-      limit: pageSize,
-      offset: (page - 1) * pageSize,
-      period: resolveRollingPeriod(input.period),
-    });
+    const { page, pageSize, ...filters } = normalizePublicList(input);
+    return this.repository.listProducts({ ...filters, limit: pageSize, offset: (page - 1) * pageSize });
   }
 
   searchRetailProducts(query: string, input: Omit<PublicRetailListInput, "search"> = {}) {
@@ -76,13 +64,7 @@ export class PublicRetailService {
   }
 
   listRetailFacets(input: Pick<PublicRetailListInput, "availability" | "categorySlug" | "facets" | "locale" | "search"> = {}) {
-    return this.repository.listFacets({
-      availability: normalizeAvailability(input.availability),
-      categorySlug: optionalSlug(input.categorySlug),
-      facets: normalizeFacets(input.facets),
-      locale: normalizeLocale(input.locale),
-      search: normalizeSearch(input.search),
-    });
+    return this.repository.listFacets(normalizePublicFilters(input));
   }
 
   resolveCalculatorProducts(profileKeys: string[], locale?: string) {
@@ -93,6 +75,27 @@ export class PublicRetailService {
     }
     return this.repository.resolveCalculatorProducts(normalized, normalizeLocale(locale));
   }
+}
+
+export function normalizePublicFilters(input: PublicRetailListInput) {
+  return {
+    locale: normalizeLocale(input.locale),
+    categorySlug: optionalSlug(input.categorySlug),
+    search: normalizeSearch(input.search),
+    availability: normalizeAvailability(input.availability),
+    facets: normalizeFacets(input.facets),
+  };
+}
+
+export function normalizePublicList(input: PublicRetailListInput) {
+  const filters = normalizePublicFilters(input);
+  return {
+    ...filters,
+    page: integerInRange(input.page, 1, 1, 209),
+    pageSize: integerInRange(input.pageSize, 24, 1, 48),
+    mode: normalizeMode(input.mode, Boolean(filters.search)),
+    period: resolveRollingPeriod(input.period),
+  };
 }
 
 function normalizeMode(value: string | undefined, searchActive: boolean): PublicRetailCatalogMode | undefined {
