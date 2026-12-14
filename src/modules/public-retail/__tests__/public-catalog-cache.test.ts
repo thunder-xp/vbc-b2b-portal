@@ -1,0 +1,61 @@
+import { describe, expect, it, vi } from "vitest";
+import { coalescePublicMiss } from "@/src/lib/performance/coalesce-public-miss";
+import { publicCatalogKey } from "../public-catalog-cache";
+
+const a = "property_11111111-1111-4111-8111-111111111111";
+const b = "property_22222222-2222-4222-8222-222222222222";
+
+describe("public retail request keys", () => {
+  it("uses the service defaults before lookup and canonicalizes equivalent filters", () => {
+    const key = publicCatalogKey({ search: " nv   42 ", categorySlug: "Group-2", page: 1, facets: { [b]: ["3"], [a]: [" b", "a", "a"] } }, "products");
+    expect(key).toBe(publicCatalogKey({ locale: "ru", categorySlug: "group-2", search: "nv 42", pageSize: 24,
+      mode: "popular", period: 30, facets: { [a]: ["a", "b"], [b]: ["3"] } }, "products"));
+    expect(publicCatalogKey({}, "products")).toBe(publicCatalogKey({ facets: {}, period: 60 }, "products"));
+    expect(publicCatalogKey({ page: 2, mode: "price_asc" }, "facets")).toBe(publicCatalogKey({}, "facets"));
+  });
+
+  it("keeps all meaningful dimensions and checks bounds before lookup", () => {
+    for (const mode of ["new", "popular", "hot"]) {
+      expect(publicCatalogKey({ mode, period: 30 }, "products")).not.toBe(publicCatalogKey({ mode, period: 365 }, "products"));
+    }
+    const keys = [{}, { page: 2 }, { pageSize: 10 }, { availability: "in_stock" }, { categorySlug: "test" },
+      { search: "one" }, { mode: "price_desc" }, { locale: "ro" }, { facets: { [a]: ["red"] } }];
+    expect(new Set(keys.map((v) => publicCatalogKey(v, "products"))).size).toBe(keys.length);
+    expect(() => publicCatalogKey({ facets: { invalid: ["x"] } }, "facets")).toThrow();
+    expect(() => publicCatalogKey({ search: "s".repeat(101) }, "products")).toThrow();
+  });
+});
+
+describe("bounded anonymous miss sharing", () => {
+  it("shares only concurrent identical inputs and releases failures", async () => {
+    const load = vi.fn(async (id: string, lang: string) => id + lang);
+    const read = coalescePublicMiss(load);
+    const first = read("1", "ro");
+    expect(read("1", "ro")).toBe(first);
+    expect(await read("1", "ru")).toBe("1ru");
+    await first;
+    expect(await read("1", "ro")).toBe("1ro");
+    expect(load).toHaveBeenCalledTimes(3);
+    load.mockRejectedValueOnce(new Error("offline"));
+    await expect(read("1", "ru")).rejects.toThrow("offline");
+    expect(await read("1", "ru")).toBe("1ru");
+  });
+
+  it("bypasses a full map and does not let a late response evict its replacement", async () => {
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    try {
+      const finish: Array<() => void> = [];
+      const read = coalescePublicMiss((key: string) => new Promise<string>((resolve) => finish.push(() => resolve(key))));
+      const active = Array.from({ length: 64 }, (_, i) => read(String(i)));
+      expect(read("extra")).not.toBe(read("extra"));
+      clock.mockReturnValue(101);
+      const next = read("0");
+      expect(next).not.toBe(active[0]);
+      finish[0]();
+      await active[0];
+      expect(read("0")).toBe(next);
+      finish.forEach((f) => f());
+      await Promise.all([...active, next]);
+    } finally { clock.mockRestore(); }
+  });
+});

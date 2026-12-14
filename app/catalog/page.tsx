@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { PublicBlogInlineLinks } from "@/src/modules/public-blog/components";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
@@ -97,9 +99,6 @@ export default async function PublicCatalogPage({ searchParams }: { searchParams
   const categoryContent = activeCategory
     ? buildPublicCategoryContent({ category: activeCategory, categories: visibleCategories, facets: categoryFacets, locale })
     : null;
-  const usefulMaterials = activeCategory
-    ? await getPublicBlogForCategory(activeCategory.id, locale).catch(() => [])
-    : [];
   const canonicalUrl = publicLocalizedUrl("/catalog", locale, seoState.canonicalParams);
   const breadcrumbItems = publicCategoryBreadcrumbs(categoryContent, locale);
   const schema = [
@@ -120,7 +119,9 @@ export default async function PublicCatalogPage({ searchParams }: { searchParams
     },
     publicBreadcrumbSchema(breadcrumbItems),
   ];
-  return <PublicRetailShell deferCartSummary languagePath="/catalog" locale={locale}><PublicStructuredData data={schema} /><main><PublicRetailCatalog blogArticles={usefulMaterials} breadcrumbs={breadcrumbItems} categories={categories} categoryContent={categoryContent} facets={categoryFacets} locale={locale} products={products} state={{ q, category, availability, attributeFilters, mode: merchandisingMode, sort: priceSort, returnHref, page, period, periodState }} /></main></PublicRetailShell>;
+  return <PublicRetailShell deferCartSummary languagePath="/catalog" locale={locale}><PublicStructuredData data={schema} /><main><PublicRetailCatalog materials={activeCategory ? (
+    <Suspense fallback={null}><CategoryMaterials activeCategory={activeCategory} locale={locale} /></Suspense>
+  ) : null} breadcrumbs={breadcrumbItems} categories={categories} categoryContent={categoryContent} facets={categoryFacets} locale={locale} products={products} state={{ q, category, availability, attributeFilters, mode: merchandisingMode, sort: priceSort, returnHref, page, period, periodState }} /></main></PublicRetailShell>;
 }
 
 function publicCategoryBreadcrumbs(content: PublicCategoryContent | null, locale: "ru" | "ro") {
@@ -140,4 +141,9 @@ function hasListingIntent(params: Params): boolean {
 
 function single(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
+}
+
+async function CategoryMaterials({ activeCategory, locale }: { activeCategory: { id: string }; locale: "ru" | "ro" }) {
+  const articles = await getPublicBlogForCategory(activeCategory.id, locale).catch(() => []);
+  return <PublicBlogInlineLinks articles={articles} locale={locale} title={locale === "ro" ? "Ghiduri pentru această categorie" : "Материалы по этой категории"} />;
 }

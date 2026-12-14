@@ -2,6 +2,8 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
+import { coalescePublicMiss } from "@/src/lib/performance/coalesce-public-miss";
+import { publicCatalogKey } from "./public-catalog-cache";
 
 import { SupabasePublicRetailReadRepository } from "./repositories/supabase/public-retail.supabase-repository";
 import { PublicCctvCalculatorService } from "./services/public-cctv-calculator.service";
@@ -39,7 +41,7 @@ export function getPublicCctvCalculatorService(): PublicCctvCalculatorService {
 export const getPublicCctvServiceOptions = cache(() => new SupabaseCctvObjectConfigurationRepository().listPublicOptions());
 
 const cachedCategories = unstable_cache(
-  (locale: PublicRetailLocale) => service.listRetailCategories(locale),
+  coalescePublicMiss((locale: PublicRetailLocale) => service.listRetailCategories(locale)),
   ["public-retail-categories-v1"],
   { revalidate: PUBLIC_RETAIL_CACHE_SECONDS, tags: [PUBLIC_RETAIL_CACHE_TAG] },
 );
@@ -54,12 +56,12 @@ const cachedRelatedProducts = unstable_cache(
   { revalidate: PUBLIC_RETAIL_CACHE_SECONDS, tags: [PUBLIC_RETAIL_CACHE_TAG] },
 );
 const cachedProducts = unstable_cache(
-  (input: string) => service.listRetailProducts(JSON.parse(input) as PublicRetailListInput),
+  coalescePublicMiss((input: string) => service.listRetailProducts(JSON.parse(input) as PublicRetailListInput)),
   ["public-retail-list-v1"],
   { revalidate: PUBLIC_RETAIL_CACHE_SECONDS, tags: [PUBLIC_RETAIL_CACHE_TAG] },
 );
 const cachedFacets = unstable_cache(
-  (input: string) => service.listRetailFacets(JSON.parse(input) as PublicRetailListInput),
+  coalescePublicMiss((input: string) => service.listRetailFacets(JSON.parse(input) as PublicRetailListInput)),
   ["public-retail-facets-v1"],
   { revalidate: PUBLIC_RETAIL_CACHE_SECONDS, tags: [PUBLIC_RETAIL_CACHE_TAG] },
 );
@@ -83,10 +85,12 @@ const cachedPartnerProfile = unstable_cache(
 export const getPublicRetailCategories = cache((locale: PublicRetailLocale) => cachedCategories(locale));
 export const getPublicRetailProduct = cache((slug: string, locale: PublicRetailLocale) => cachedProduct(slug, locale));
 export const getPublicRetailRelatedProducts = cache((slug: string, locale: PublicRetailLocale) => cachedRelatedProducts(slug, locale));
-export const getPublicRetailProducts = cache((input: PublicRetailListInput) => cachedProducts(stableCatalogInput(input)));
-export const getPublicRetailFacets = cache((input: PublicRetailListInput) => cachedFacets(stableCatalogInput(input)));
-export const getPublicRetailCategoryFacets = cache((categorySlug: string, locale: PublicRetailLocale) =>
-  cachedFacets(stableCatalogInput({ categorySlug, locale })));
+const readProducts = cache(cachedProducts);
+const readFacets = cache(cachedFacets);
+export const getPublicRetailProducts = (input: PublicRetailListInput) => readProducts(publicCatalogKey(input, "products"));
+export const getPublicRetailFacets = (input: PublicRetailListInput) => readFacets(publicCatalogKey(input, "facets"));
+export const getPublicRetailCategoryFacets = (categorySlug: string, locale: PublicRetailLocale) =>
+  getPublicRetailFacets({ categorySlug, locale });
 export const getPublicRetailShowcase = cache((
   locale: PublicRetailLocale,
   rotationSeed: string,
@@ -98,20 +102,3 @@ export const getPublicPartnerDirectory = cache((input: PublicPartnerDirectoryQue
   capability: input.capability,
 })));
 export const getPublicPartnerProfile = cache((slug: string) => cachedPartnerProfile(slug.trim().toLowerCase()));
-
-function stableCatalogInput(input: PublicRetailListInput): string {
-  const facets = input.facets
-    ? Object.fromEntries(Object.entries(input.facets).sort(([left], [right]) => left.localeCompare(right)).map(([key, values]) => [key, [...new Set(values)].sort()]))
-    : undefined;
-  return JSON.stringify({
-    locale: input.locale,
-    categorySlug: input.categorySlug,
-    search: input.search,
-    availability: input.availability,
-    facets,
-    page: input.page,
-    pageSize: input.pageSize,
-    mode: input.mode,
-    period: input.period,
-  });
-}
