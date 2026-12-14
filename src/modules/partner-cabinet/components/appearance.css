@@ -14,6 +14,7 @@ body:has([data-appearance]:not([data-appearance="LIGHT"])),
   --raised: light-dark(#f4f4f5, #23313d);
   --ink: light-dark(#101725, #f0f5f8);
   --partner-muted: light-dark(#52605c, #b6c5d1);
+  --partner-field-edge: light-dark(#76818a, #8096a6);
   --partner-line: light-dark(#e4e8e7, #32424e);
   --partner-green: light-dark(#087443, #67e2ab);
   --color-white: var(--surface);
@@ -90,9 +91,10 @@ body:has([data-appearance]:not([data-appearance="LIGHT"])),
 }
 
 body:has([data-appearance]:not([data-appearance="LIGHT"])) {
-  & :is(.text-white, .hover\:text-white:hover, .group-hover\:text-white:is(:where(.group):hover *)) { color: #fff; }
-  & :is(.bg-emerald-700,.bg-emerald-600,.bg-emerald-800) { background-color:#087443; }
-  & :is(.bg-emerald-700,.bg-emerald-600,.bg-emerald-800):hover { background-color:#056137; }
+  /* Tabs use a transparent surface and their own foreground in every theme. */
+  & :is(.text-white, .hover\:text-white:hover, .group-hover\:text-white:is(:where(.group):hover *)):where(:not([data-partner-tab])) { color: #fff; }
+  & :is(.bg-emerald-700,.bg-emerald-600,.bg-emerald-800):where(:not([data-partner-tab])) { background-color:#087443; }
+  & :is(.bg-emerald-700,.bg-emerald-600,.bg-emerald-800):where(:not([data-partner-tab])):hover { background-color:#056137; }
   & :is(.bg-zinc-900,.bg-zinc-950,.bg-slate-900,.bg-slate-950) { background-color:#243344; }
   & :is(.bg-rose-600,.bg-rose-700,.bg-red-600,.bg-red-700) { background-color:#b62849; }
   & :is(.bg-blue-600,.bg-blue-700) { background-color:#1d4ed8; }
@@ -110,12 +112,12 @@ body:has([data-appearance]:not([data-appearance="LIGHT"])) {
     border-color:var(--color-rose-200);
   }
   & [data-partner-portal] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]),select,textarea) {
-    background-color:var(--surface);color:var(--ink);border-color:var(--color-zinc-300);
+    background-color:var(--surface);color:var(--ink);border-color:var(--partner-field-edge);
   }
   & [data-partner-portal] :is(input,select,textarea):focus-visible { outline:2px solid var(--partner-green);outline-offset:1px; }
-  & [data-partner-portal] :is(input,select,textarea)[aria-invalid=true] { outline:2px solid var(--color-red-600); }
+  & [data-partner-portal] :is(input,select,textarea):is([aria-invalid=true],:user-invalid) { outline:2px solid var(--color-red-600); }
   & [data-partner-portal] :is(input,select,textarea):disabled { opacity:.72; }
-  & [data-partner-portal] :is(input,textarea)::placeholder { color:var(--color-zinc-500); }
+  & [data-partner-portal] :is(input,textarea)::placeholder { color:var(--partner-muted); }
   & :is(table th,table thead,[data-table-id],[data-table-sku]) { color:var(--partner-muted); }
   & :is(table td,table th) { border-color:var(--partner-line); }
   & [data-partner-segmented] {background:var(--raised);border-color:var(--partner-line);}

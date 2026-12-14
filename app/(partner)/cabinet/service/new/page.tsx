@@ -33,7 +33,7 @@ export default async function NewServiceCasePage({
           ← {copy.backToCases}
         </Link>
         <h1 className="mt-3 text-2xl font-semibold">{copy.newTitle}</h1>
-        <p className="mt-2 text-sm text-zinc-600">{copy.newHint}</p>
+        <p className="mt-1 max-w-3xl text-xs text-zinc-600">{copy.newHint}</p>
       </header>
       {verified ? (
         <p className="rounded-md border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">

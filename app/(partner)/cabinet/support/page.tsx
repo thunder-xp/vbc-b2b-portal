@@ -22,13 +22,7 @@ export default async function SupportPage({
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between" data-partner-page-header>
-        <div>
-          <p className="text-xs font-semibold uppercase text-emerald-700">
-            {copy.eyebrow}
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold">{copy.title}</h1>
-          <p className="mt-2 text-sm text-zinc-600">{copy.description}</p>
-        </div>
+        <h1 className="mt-1 text-2xl font-semibold">{copy.title}</h1>
         <Link
           className="inline-flex min-h-11 items-center justify-center rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white"
           href="/cabinet/support/new"

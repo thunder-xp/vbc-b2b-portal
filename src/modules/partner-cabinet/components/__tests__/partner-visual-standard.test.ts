@@ -34,7 +34,9 @@ describe("Partner Cabinet visual standard", () => {
     const ungoverned = collectPageFiles(cabinetRoot).flatMap((file) => {
       const source = fs.readFileSync(file, "utf8");
       const headers = [...source.matchAll(/<header\b([^>]*)>([\s\S]*?)<\/header>/g)];
-      return headers.some((match) => match[2]?.includes("<h1") && !match[1]?.includes("data-partner-page-header"))
+      // The dedicated campaign hero is a banner with its own typography and coverage.
+      return headers.some(([, attrs, body]) => body.includes("<h1") &&
+        !attrs.includes("data-partner-page-header") && !(file === path.join(cabinetRoot, "offers", "[campaignId]", "page.tsx") && attrs.includes('data-testid="campaign-hero"')))
         ? [path.relative(root, file)]
         : [];
     });
@@ -42,7 +44,9 @@ describe("Partner Cabinet visual standard", () => {
     expect(ungoverned).toEqual([]);
     const css = read("app/globals.css");
     expect(css).toContain("[data-partner-page-header] h1");
-    expect(css).toContain("[data-partner-page-header] p");
+    expect(css).not.toMatch(/\[data-partner-page-header\]\s+p\b[^{]*\{[^}]*display:\s*none/);
+    const orders = read("app/(partner)/cabinet/orders/page.tsx");
+    expect(orders).toMatch(/data-order-freshness>[\s\S]*copy\.ordersUpdated[\s\S]*<time dateTime=\{result\.data\.freshness\.updatedAt\}[\s\S]*copy\.updateTimeUnknown/);
   });
 
   it("inherits the global system UI font and tabular numerals in the Partner Cabinet", () => {

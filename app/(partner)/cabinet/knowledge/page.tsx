@@ -1,4 +1,4 @@
-import { BookOpen } from "lucide-react";
+import { PageHeader } from "@/src/modules/platform-ui/PageHeader";
 import {
   getKnowledgeLandingAction,
   searchKnowledgeAction,
@@ -29,16 +29,7 @@ export default async function KnowledgePage({
     );
   return (
     <div className="space-y-6">
-      <header data-partner-page-header>
-        <p className="flex items-center gap-2 text-xs font-semibold uppercase text-emerald-700">
-          <BookOpen className="size-4" />
-          {copy.knowledgeEyebrow}
-        </p>
-        <h1 className="mt-2 text-2xl font-semibold">{copy.knowledgeTitle}</h1>
-        <p className="mt-2 text-sm text-zinc-600">
-          {copy.knowledgeDescription}
-        </p>
-      </header>
+      <PageHeader compact partner title={copy.knowledgeTitle} />
       <KnowledgeLandingView
         data={landing.data}
         locale={locale}

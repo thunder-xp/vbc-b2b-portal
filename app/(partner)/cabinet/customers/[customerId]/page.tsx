@@ -45,7 +45,7 @@ export default async function CustomerDetailPage({
           ← {copy.customers}
         </Link>
         <h1 className="mt-2 text-2xl font-semibold">{customer.displayName}</h1>
-        <p className="mt-1 text-sm text-zinc-500">
+        <p className="mt-1 max-w-3xl text-xs text-zinc-600">
           {copy.lastActivity}:{" "}
           {customer.lastActivityAt
             ? formatPartnerDate(customer.lastActivityAt, locale)

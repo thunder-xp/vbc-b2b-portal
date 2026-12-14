@@ -17,7 +17,7 @@
   font-size: 11px;
   font-weight: 500;
   line-height: 1;
-  color: rgb(82 82 91);
+  color: var(--partner-muted);
 }
 
 .selectionStandard :global([data-partner-segment][aria-pressed="true"]),
@@ -41,12 +41,12 @@
 .selectionStandard :global([data-sales-trend-summary]:has(#dashboard-sales-period-60:focus-visible) [data-sales-period-label="60"]),
 .selectionStandard :global([data-sales-trend-summary]:has(#dashboard-sales-period-90:focus-visible) [data-sales-period-label="90"]),
 .selectionStandard :global([data-sales-trend-summary]:has(#dashboard-sales-period-180:focus-visible) [data-sales-period-label="180"]) {
-  outline: 2px solid rgb(5 150 105);
+  outline: 2px solid var(--partner-green);
   outline-offset: 1px;
 }
 
 .selectionStandard :global([data-partner-segment]:focus-visible) {
-  outline: 2px solid rgb(5 150 105);
+  outline: 2px solid var(--partner-green);
   outline-offset: 1px;
 }
 
@@ -54,7 +54,7 @@
   gap: 12px;
   max-width: 100%;
   overflow-x: auto;
-  border-bottom: 1px solid rgb(228 228 231);
+  border-bottom: 1px solid var(--partner-line);
   padding-bottom: 0;
 }
 
@@ -73,26 +73,26 @@
   font-size: 11px;
   font-weight: 500;
   line-height: 1.2;
-  color: rgb(82 82 91);
+  color: var(--partner-muted);
   white-space: nowrap;
 }
 
-.selectionStandard :global([data-partner-tab][aria-current="page"]),
-.selectionStandard :global([data-partner-tab][aria-selected="true"]) {
-  border-bottom-color: rgb(4 120 87);
+.selectionStandard :global([data-partner-tabs] [data-partner-tab][aria-current="page"]),
+.selectionStandard :global([data-partner-tabs] [data-partner-tab][aria-selected="true"]) {
+  border-bottom-color: var(--partner-green);
   background: transparent;
   font-weight: 600;
-  color: rgb(4 120 87);
+  color: var(--partner-green);
 }
 
-.selectionStandard :global([data-partner-tab]:hover) {
-  color: rgb(4 120 87);
+.selectionStandard :global([data-partner-tabs] [data-partner-tab]:hover) {
+  color: var(--partner-green);
 }
 
-.selectionStandard :global([data-partner-tab]:focus-visible),
+.selectionStandard :global([data-partner-tabs] [data-partner-tab]:focus-visible),
 .selectionStandard :global([data-partner-filter-chip]:focus-visible) {
-  outline: 2px solid rgb(5 150 105);
-  outline-offset: 2px;
+  outline: 2px solid var(--partner-green);
+  outline-offset: -2px;
 }
 
 .selectionStandard :global([data-partner-filter-chips]) {

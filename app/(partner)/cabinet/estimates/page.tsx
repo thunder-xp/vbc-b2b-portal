@@ -78,10 +78,7 @@ async function renderEstimatesPage({
         sourceSurface="estimate_list"
       />
       <header className="flex flex-col gap-4 border-b border-zinc-200 pb-5 sm:flex-row sm:items-end sm:justify-between" data-partner-page-header>
-        <div>
-          <h1 className="text-2xl font-semibold text-zinc-950">{copy.title}</h1>
-          <p className="mt-1 text-sm text-zinc-500">{copy.subtitle}</p>
-        </div>
+        <h1 className="text-2xl font-semibold text-zinc-950">{copy.title}</h1>
         <Link
           className="inline-flex items-center justify-center gap-2 rounded-md bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white"
           href="/cabinet/estimates/new"

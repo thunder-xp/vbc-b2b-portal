@@ -33,12 +33,21 @@ describe("Partner tabs and segmented-control visual standard", () => {
     expect(sales).toContain('type="radio"');
   });
 
+  it("uses theme tokens for tab text, active indicators and keyboard focus", () => {
+    const css = read("src/modules/partner-cabinet/components/PartnerSelectionStandard.module.css");
+    expect(css).toMatch(/\[data-partner-tab\]\)\s*\{[^}]*color: var\(--partner-muted\)/);
+    expect(css).toContain("border-bottom-color: var(--partner-green)");
+    expect(css).toContain("outline: 2px solid var(--partner-green)");
+  });
+
   it("preserves URL-backed navigation and period values", () => {
     const orders = read("app/(partner)/cabinet/orders/page.tsx");
     const estimates = read("app/(partner)/cabinet/estimates/page.tsx");
     const finance = read("src/modules/partner-cabinet/components/FinancePeriodPanel.tsx");
 
-    expect(orders).toContain("href={filterHref(value, result.data.search)}");
+    expect(orders).toContain("href={linkFor(value)}");
+    expect(orders).toContain('if (status !== "all") url.set("status", status)');
+    expect(orders).toContain('if (search) url.set("query", search)');
     expect(estimates).toContain("href={filter.href}");
     expect(finance).toContain("const PERIODS: DashboardAnalyticsPeriod[] = [30, 60, 90, 180]");
   });

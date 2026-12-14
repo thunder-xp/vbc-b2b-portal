@@ -75,6 +75,7 @@ body {
   --partner-green: #087443;
   --partner-line: #e4e8e7;
   --partner-muted: #52605c;
+  --partner-field-edge: #76818a;
   --color-emerald-700: var(--partner-green);
   --color-emerald-800: #075c35;
   --color-emerald-50: #ecf8f2;
@@ -143,19 +144,6 @@ body {
     min-width: 0;
     flex: 1;
   }
-}
-
-[data-partner-page-header] p {
-  display: none !important;
-}
-
-[data-partner-page-header] p[role="status"],
-[data-partner-page-header] p[aria-live] {
-  display: block !important;
-}
-
-[data-partner-page-header] p.inline-flex {
-  display: inline-flex !important;
 }
 
 [data-partner-content] :where(.space-y-3, .space-y-4, .space-y-5, .space-y-6) > [data-partner-page-header] + * {

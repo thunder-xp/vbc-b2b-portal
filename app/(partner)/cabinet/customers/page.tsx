@@ -31,13 +31,7 @@ export default async function CustomersPage({
   return (
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-zinc-200 pb-5" data-partner-page-header>
-        <div>
-          <p className="text-xs font-semibold uppercase text-emerald-700">
-            {copy.title}
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold">{copy.customers}</h1>
-          <p className="mt-1 text-sm text-zinc-500">{copy.customersHint}</p>
-        </div>
+        <h1 className="mt-1 text-2xl font-semibold">{copy.customers}</h1>
         <FinalCustomerDialog label={copy.addCustomer} />
       </header>
       <form className="grid min-w-0 gap-3 border-b border-zinc-200 pb-5 sm:grid-cols-[minmax(0,1fr)_16rem_auto]">

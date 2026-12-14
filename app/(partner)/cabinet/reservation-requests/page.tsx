@@ -55,11 +55,8 @@ export default async function PlannedShipmentsPage({
         sourceSurface="planned_shipments"
       />
       <header className="border-b border-zinc-200 pb-5" data-partner-page-header>
-        <p className="text-xs font-semibold uppercase text-emerald-700">
-          {copy.reservationEyebrow}
-        </p>
         <h1 className="mt-1 text-2xl font-semibold">{copy.shipmentsTitle}</h1>
-        <p className="mt-2 text-sm text-zinc-600">
+        <p className="mt-1 max-w-3xl text-xs text-zinc-600">
           {copy.shipmentsDescription}
         </p>
       </header>
