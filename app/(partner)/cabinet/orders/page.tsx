@@ -93,9 +93,9 @@ async function renderOrdersPage({ searchParams }: OrdersPageProps) {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" data-partner-page-header>
         <div>
           <h1 className="text-2xl font-semibold">{copy.title}</h1>
-          <p className="mt-0.5 text-xs text-zinc-500">
+          <p className="mt-0.5 text-xs text-zinc-600" data-order-freshness>
             {result.data.freshness.updatedAt
-              ? `${copy.ordersUpdated} ${formatPartnerRelativeAge(result.data.freshness.updatedAt, locale)}`
+              ? <>{copy.ordersUpdated} <time dateTime={result.data.freshness.updatedAt}>{formatPartnerRelativeAge(result.data.freshness.updatedAt, locale)}</time></>
               : copy.updateTimeUnknown}
           </p>
         </div>

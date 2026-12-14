@@ -35,9 +35,6 @@ export default async function SupportDetailPage({
         >
           ← {copy.backTickets}
         </Link>
-        <p className="mt-4 text-xs font-semibold uppercase text-emerald-700">
-          {copy.title}
-        </p>
         <h1 className="mt-1 text-2xl font-semibold">{detail.ticketNumber}</h1>
         {query.created === "1" ? (
           <p

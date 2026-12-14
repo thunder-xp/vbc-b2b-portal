@@ -16,7 +16,7 @@ export default async function NewSupportTicketPage() {
           ← {copy.backToTickets}
         </Link>
         <h1 className="mt-3 text-2xl font-semibold">{copy.newTitle}</h1>
-        <p className="mt-2 text-sm text-zinc-600">{copy.newHint}</p>
+        <p className="mt-1 max-w-3xl text-xs text-zinc-600">{copy.newHint}</p>
       </header>
       <SupportTicketForm idempotencyKey={randomUUID()} />
     </div>

@@ -7,6 +7,7 @@ export function PageHeader({
   description,
   eyebrow,
   filters,
+  partner = false,
   status,
   title,
 }: {
@@ -16,11 +17,12 @@ export function PageHeader({
   description?: ReactNode;
   eyebrow?: string;
   filters?: ReactNode;
+  partner?: boolean;
   status?: ReactNode;
   title: ReactNode;
 }) {
   return (
-    <header className={compact ? "min-w-0" : "border-b border-zinc-200 pb-5"} data-page-header>
+    <header className={compact ? "min-w-0" : "border-b border-zinc-200 pb-5"} data-page-header data-partner-page-header={partner || undefined}>
       {breadcrumbs ? <nav aria-label="Хлебные крошки" className="mb-3 text-sm text-zinc-600">{breadcrumbs}</nav> : null}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">

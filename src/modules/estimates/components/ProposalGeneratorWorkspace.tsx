@@ -1,5 +1,7 @@
 "use client";
 
+import { PageHeader } from "@/src/modules/platform-ui/PageHeader";
+
 import dynamic from "next/dynamic";
 import { AlertTriangle, Check, ChevronLeft, CircleCheck, Loader2, WandSparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -104,7 +106,7 @@ export function ProposalGeneratorWorkspace({ currencies }: { currencies: string[
 
   if (!session && !mode) return <ModeChoice copy={copy} onChoose={chooseMode} />;
   if (!session && mode === "quick_calculation") return <div className="mx-auto w-full max-w-6xl space-y-6">
-    <GeneratorHeader copy={copy} description={copy.quickDescription} title={copy.quickTitle} />
+    <PageHeader compact partner description={copy.quickDescription} title={copy.quickTitle} />
     <ProposalQuickCalculator currencyCode={currencyCode} flowId={guidedFlowId} initialValue={guidedDraft} onDraftChange={setGuidedDraft} onBack={() => chooseMode(null)} onCalculated={(result) => {
       reviewRevision.current += 1; setReviewPending(false); setReviewFailed(false);
       setSession({ id: result.sessionId, fingerprint: result.fingerprint }); setRequirements(result.requirements); setCompatibility(result.compatibility);
@@ -112,7 +114,7 @@ export function ProposalGeneratorWorkspace({ currencies }: { currencies: string[
     }} />
   </div>;
   if (!session) return <div className="mx-auto w-full max-w-4xl space-y-6">
-    <GeneratorHeader copy={copy} description={copy.descriptionHint} title={copy.descriptionTitle} />
+    <PageHeader compact partner description={copy.descriptionHint} title={copy.descriptionTitle} />
     <section className="space-y-5 border-y border-zinc-200 bg-white px-4 py-6 sm:px-6">
       <button className={actionClassName.secondary} onClick={() => chooseMode(null)} type="button"><ChevronLeft className="size-4" />{copy.chooseMethod}</button>
       <fieldset disabled={pending}>
@@ -212,15 +214,11 @@ function CommercialSummary({ requirements, currencyCode, pricingSummary, vatMode
 }
 
 function ModeChoice({ onChoose, copy }: { onChoose: (mode: GeneratorMode) => void; copy: ProposalGeneratorCopy }) {
-  return <div className="mx-auto w-full max-w-4xl space-y-6"><GeneratorHeader copy={copy} description={copy.methodQuestion} title={copy.generatorTitle} /><div className="grid gap-3 sm:grid-cols-2">
+  return <div className="mx-auto w-full max-w-4xl space-y-6"><PageHeader compact partner title={copy.generatorTitle} /><div className="grid gap-3 sm:grid-cols-2">
     <button className="min-h-28 rounded-md border-2 border-emerald-600 bg-emerald-50 p-5 text-left hover:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-300" onClick={() => onChoose("quick_calculation")} type="button"><strong className="text-lg">{copy.quickTitle}</strong><span className="mt-2 block text-sm text-zinc-600">{copy.quickMethodHint}</span></button>
     <button className="min-h-28 rounded-md border border-zinc-200 bg-white p-5 text-left hover:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-300" onClick={() => onChoose("description")} type="button"><strong className="text-lg">{copy.descriptionTitle}</strong><span className="mt-2 block text-sm text-zinc-600">{copy.descriptionMethodHint}</span></button>
   </div></div>;
 }
-function GeneratorHeader({ title, description, copy }: { title: string; description: string; copy: ProposalGeneratorCopy }) {
-  return <header data-partner-page-header><p className="text-sm font-semibold text-emerald-700">{copy.estimatesAndProposals}</p><h1 className="mt-1 text-2xl font-semibold text-zinc-950">{title}</h1><p className="mt-2 max-w-2xl text-sm text-zinc-600">{description}</p></header>;
-}
-
 function GeneratorLoading() {
   const copy = getProposalGeneratorCopy(usePartnerLocale());
   return <p className="py-8 text-sm text-zinc-500">{copy.loading}</p>;

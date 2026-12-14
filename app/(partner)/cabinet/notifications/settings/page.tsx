@@ -15,7 +15,7 @@ export default async function NotificationSettingsPage() {
       <header data-partner-page-header>
         <Link className="text-sm font-medium text-emerald-700" href="/cabinet/notifications">← {copy.title}</Link>
         <h1 className="mt-2 text-2xl font-semibold text-zinc-950">{copy.settingsTitle}</h1>
-        <p className="mt-2 text-sm text-zinc-600">{copy.settingsIntro}</p>
+        <p className="mt-1 max-w-3xl text-xs text-zinc-600">{copy.settingsIntro}</p>
       </header>
       {result.success ? <NotificationPreferences preferences={result.data} /> : (
         <p className="rounded-md border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{copy.settingsLoadError}</p>

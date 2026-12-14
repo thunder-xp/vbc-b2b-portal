@@ -32,7 +32,6 @@ export default async function NewEstimatePage({
           ← {copy.title}
         </Link>
         <h1 className="mt-2 text-2xl font-semibold">{copy.newEstimate}</h1>
-        <p className="mt-1 text-sm text-zinc-500">{copy.newHint}</p>
       </header>
       {!currencies.success ? (
         <p className="border-l-4 border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800">
