@@ -7,7 +7,6 @@ export const notificationCopy = definePartnerCopy(
   {
     title: "Уведомления",
     workspace: "Рабочий кабинет",
-    intro: "События по заказам, товарам и работе вашей компании.",
     settings: "Настройки",
     filters: "Фильтры уведомлений",
     filterAll: "Все",
@@ -94,7 +93,6 @@ export const notificationCopy = definePartnerCopy(
   {
     title: "Notificări",
     workspace: "Cabinet de lucru",
-    intro: "Evenimente privind comenzile, produsele și activitatea companiei.",
     settings: "Setări",
     filters: "Filtre pentru notificări",
     filterAll: "Toate",

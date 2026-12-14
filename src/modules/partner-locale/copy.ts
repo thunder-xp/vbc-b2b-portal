@@ -73,9 +73,9 @@ const ru = {
   "quick.shipments": "Ближайшие отгрузки",
   "quick.finance": "Открыть финансы",
   "quick.company_users": "Сотрудники и доступ",
-  "dashboard.loadErrorTitle": "Данные временно недоступны",
+  "dashboard.loadErrorTitle": "Рабочее пространство",
   "dashboard.loadErrorMessage":
-    "Не удалось загрузить данные рабочего пространства. Попробуйте ещё раз позже.",
+    "Не удалось загрузить данные. Попробуйте позже.",
   "dashboard.refreshPage": "Обновить страницу",
   "dashboard.attention": "Требует внимания",
   "dashboard.allWell": "Нет задач, требующих внимания",
@@ -322,9 +322,9 @@ const ro: Record<PartnerTranslationKey, string> = {
   "quick.shipments": "Livrări apropiate",
   "quick.finance": "Deschide finanțele",
   "quick.company_users": "Angajați și acces",
-  "dashboard.loadErrorTitle": "Datele sunt temporar indisponibile",
+  "dashboard.loadErrorTitle": "Spațiu de lucru",
   "dashboard.loadErrorMessage":
-    "Datele spațiului de lucru nu au putut fi încărcate. Încercați din nou mai târziu.",
+    "Datele nu au putut fi încărcate. Încercați mai târziu.",
   "dashboard.refreshPage": "Actualizează pagina",
   "dashboard.attention": "Necesită atenție",
   "dashboard.allWell": "Nu există sarcini care necesită atenție",

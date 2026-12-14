@@ -835,12 +835,12 @@ export function EstimateCommercialEditor({
                 {dirty ? `● ${copy.unsaved}` : `✓ ${copy.saved}`}
               </span>
             </div>
-            <h2
+            <h1 data-compact-page-title
               className="mt-1 truncate text-base font-semibold text-zinc-950"
               title={draft.name}
             >
               {draft.name || copy.unnamed}
-            </h2>
+            </h1>
             <dl className="mt-1 hidden flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-600 sm:flex">
               <Meta
                 label={copy.customer}
@@ -1048,7 +1048,7 @@ export function EstimateCommercialEditor({
       </details>
 
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <main className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-4">
           {commercialCheck ? (
             <section className="border-y border-zinc-200 bg-white p-4">
               <PriceCheckPanel
@@ -1476,7 +1476,7 @@ export function EstimateCommercialEditor({
               <Charges copy={copy} draft={draft} disabled={controlsDisabled} update={update} />
             </details>
           ) : null}
-        </main>
+        </div>
         <aside className="min-w-0 self-start rounded-lg border border-zinc-200 bg-white p-4 xl:sticky xl:top-56">
           <Summary
             availableCurrencies={commercialOptions.currencies}

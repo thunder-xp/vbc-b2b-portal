@@ -10,7 +10,7 @@ const copy = {
     VERIFIED: {
       status: "✓ Номер подтверждён",
       description: "Этот номер используется для быстрого входа по SMS.",
-      action: "Номер подтверждён",
+      action: null,
     },
     VERIFICATION_REQUIRED: {
       status: "Требуется подтверждение",
@@ -33,7 +33,7 @@ const copy = {
     VERIFIED: {
       status: "✓ Număr confirmat",
       description: "Acest număr este utilizat pentru autentificarea rapidă prin SMS.",
-      action: "Număr confirmat",
+      action: null,
     },
     VERIFICATION_REQUIRED: {
       status: "Este necesară confirmarea",

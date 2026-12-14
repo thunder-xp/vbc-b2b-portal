@@ -7,7 +7,7 @@ export default async function CompetitorProfilePage({ params, searchParams }: { 
   await requireAdminPagePermission("admin.analytics.view");
   const [{ competitorId }, query] = await Promise.all([params, searchParams]);
   const data = await new CompetitiveIntelligenceRepository().getCompetitorProfile(competitorId, parseWindow(query?.window));
-  return <main className="space-y-6"><AdminPageHeader eyebrow="Рыночная аналитика" title={data.name} description="Фактическая позиция конкурента по сопоставимым когортам без стратегических предположений." /><AdminCompetitorProfile data={data} /></main>;
+  return <div className="space-y-6"><AdminPageHeader eyebrow="Рыночная аналитика" title={data.name} description="Фактическая позиция конкурента по сопоставимым когортам без стратегических предположений." /><AdminCompetitorProfile data={data} /></div>;
 }
 
 function parseWindow(value: string | undefined): CompetitiveWindowDays { return value === "7" ? 7 : value === "90" ? 90 : value === "36500" ? 36500 : 30; }

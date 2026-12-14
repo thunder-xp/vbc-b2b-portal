@@ -5,7 +5,7 @@ import { getPartnerLocale } from "@/src/modules/partner-locale/server";
 export default async function AffiliateProgramPage() {
   const copy = secondaryCopy(await getPartnerLocale());
   return (
-    <main className="mx-auto max-w-4xl space-y-5">
+    <div className="mx-auto max-w-4xl space-y-5">
       <header className="border-b border-zinc-200 pb-5" data-partner-page-header>
         <h1 className="mt-1 text-2xl font-semibold text-zinc-950">
           {copy.affiliateTitle}
@@ -18,6 +18,6 @@ export default async function AffiliateProgramPage() {
           {copy.affiliateDescription}
         </p>
       </section>
-    </main>
+    </div>
   );
 }

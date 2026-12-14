@@ -7,7 +7,7 @@ export default async function CommercialAgentApplicationsAdminPage() {
   await requireAdminPagePermission("admin.agents.manage");
   const applications = await createCommercialAgentApplicationService().listForAdmin();
   return (
-    <main className="space-y-5">
+    <div className="space-y-5">
       <header>
         <Link className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-800" href="/admin/agents">← Коммерческие агенты</Link>
         <h1 className="mt-2 text-3xl font-semibold">Заявки коммерческих агентов</h1>
@@ -21,7 +21,7 @@ export default async function CommercialAgentApplicationsAdminPage() {
           </Link>
         ))}</div> : <p className="p-6 text-sm text-zinc-600">Заявок пока нет.</p>}
       </section>
-    </main>
+    </div>
   );
 }
 

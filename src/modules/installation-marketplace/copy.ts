@@ -1,6 +1,27 @@
-import type { InstallationDeclineReason, InstallationNeedType, InstallationObjectType, InstallationProjectStatus } from "./types";
+import type { InstallationParticipationStatus, InstallationDeclineReason, InstallationNeedType, InstallationObjectType, InstallationProjectStatus } from "./types";
 
 export type InstallationMarketplaceLocale = "ru" | "ro";
+
+export const participationLabels = {
+  ru: {
+    NOT_ENROLLED: "Не подключено",
+    DRAFT: "Черновик",
+    PENDING_REVIEW: "На проверке",
+    APPROVED: "Одобрено",
+    ACTIVE: "Активно",
+    SUSPENDED: "Приостановлено",
+    REJECTED: "Отклонено",
+  },
+  ro: {
+    NOT_ENROLLED: "Neînscris",
+    DRAFT: "Ciornă",
+    PENDING_REVIEW: "În verificare",
+    APPROVED: "Aprobat",
+    ACTIVE: "Activ",
+    SUSPENDED: "Suspendat",
+    REJECTED: "Respins",
+  },
+} satisfies Record<InstallationMarketplaceLocale, Record<InstallationParticipationStatus, string>>;
 
 export const marketplaceCopy = {
   ru: {

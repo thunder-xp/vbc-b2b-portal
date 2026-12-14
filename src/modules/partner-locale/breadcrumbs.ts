@@ -35,7 +35,6 @@ type BreadcrumbCopy = Readonly<{
   documents: string;
   estimate: string;
   estimatePreview: string;
-  estimates: string;
   estimatesGroup: string;
   expertise: string;
   favorites: string;
@@ -117,7 +116,6 @@ const COPY: Record<PartnerLocale, BreadcrumbCopy> = {
     documents: "Документы",
     estimate: "Смета",
     estimatePreview: "Предпросмотр КП",
-    estimates: "Мои сметы",
     estimatesGroup: "Сметы и КП",
     expertise: "Экспертиза Novotech",
     favorites: "Избранное",
@@ -197,7 +195,6 @@ const COPY: Record<PartnerLocale, BreadcrumbCopy> = {
     documents: "Documente",
     estimate: "Deviz",
     estimatePreview: "Previzualizare ofertă",
-    estimates: "Devizele mele",
     estimatesGroup: "Devize și oferte",
     expertise: "Expertiza Novotech",
     favorites: "Favorite",
@@ -303,7 +300,7 @@ export function resolvePartnerBreadcrumbs(
     ["procurement", destination("catalog")], ["products", destination("catalog")],
     ["purchases", "/cabinet/quick-order"], ["collections", destination("purchase_templates")],
     ["sales", destination("proposals")], ["estimatesGroup", destination("proposals")],
-    ["estimates", destination("proposals")], ["estimate", second ? `/cabinet/estimates/${second}` : destination("proposals")],
+    ["estimate", second ? `/cabinet/estimates/${second}` : destination("proposals")],
     ["ordersFinance", destination("orders")], ["orders", destination("orders")],
     ["documents", destination("documents")], ["company", destination("company")],
     ["notifications", "/cabinet/notifications"], ["installation", destination("installation_marketplace")],
@@ -363,7 +360,7 @@ export function resolvePartnerBreadcrumbs(
     if (second === "new") return items("sales", "estimatesGroup", "createEstimate");
     if (second === "generator") return items("sales", "estimatesGroup", "proposalGenerator");
     if (third === "preview" || (third === "versions" && fifth === "preview")) return items("sales", "estimatesGroup", "estimatePreview");
-    return items("sales", "estimatesGroup", second ? "estimate" : "estimates");
+    return second ? items("sales", "estimatesGroup", "estimate") : items("sales", "estimatesGroup");
   }
   if (area === "customers") return items("sales", "estimatesGroup", second ? "customer" : "customers");
   if (area === "nomenclature") return items("sales", "estimatesGroup", "nomenclature");

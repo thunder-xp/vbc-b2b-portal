@@ -10,6 +10,7 @@ import {
   optInInstallationMarketplaceAction,
 } from "@/src/modules/installation-marketplace/actions";
 import { getInstallationMarketplaceService } from "@/src/modules/installation-marketplace/server";
+import { participationLabels } from "@/src/modules/installation-marketplace/copy";
 import type { InstallationPartnerActivation } from "@/src/modules/installation-marketplace/types";
 import { PartnerInstallationLists } from "@/src/modules/installation-marketplace/partner-installation-lists";
 import { PartnerActivationForm } from "@/src/modules/installation-marketplace/partner-activation-form";
@@ -69,14 +70,14 @@ export default async function InstallationMarketplaceActivationPage({ searchPara
     getInstallationAssignmentDispatcher().list(context.data.companyId, assignmentView),
     getInstallationMarketplaceService().listPartner(context.data.companyId, view as "new" | "active" | "completed", locale),
   ]) : [[], []];
-  return <main className="mx-auto max-w-6xl space-y-6">
-    <header className="flex flex-wrap items-start justify-end gap-4" data-partner-page-header><h1 className="text-2xl font-semibold">{workspace.title}</h1><span className="rounded-full bg-zinc-100 px-3 py-2 text-xs font-semibold">{t.status}: {state.status}</span></header>
+  return <div className="mx-auto max-w-6xl space-y-6">
+    <header className="flex flex-wrap items-start justify-end gap-4" data-partner-page-header><h1 className="text-2xl font-semibold">{workspace.title}</h1><span className="rounded-full bg-zinc-100 px-3 py-2 text-xs font-semibold">{t.status}: {participationLabels[locale][state.status]}</span></header>
     {view !== "profile" ? <PartnerWorkspaceTabs activeKey={view} ariaLabel={workspace.title} tabs={operationalViews.map((entry) => ({ key: entry, label: workspace.tabs[entry], href: `/cabinet/installation-marketplace?view=${entry}` }))} /> : null}
     {query.result && <PartnerFeedback kind="success">{query.result === "saved" ? t.saved : query.result === "submitted" ? t.submitted : t.enrolled}</PartnerFeedback>}
     {view === "overview" ? <Overview locale={locale} state={state} workspace={workspace} /> : null}
     {assignmentView ? <PartnerInstallationLists assignments={assignments} locale={locale} marketplaceProjects={marketplaceProjects} view={assignmentView} /> : null}
     {view === "profile" ? state.status === "NOT_ENROLLED" ? <NotEnrolled t={t} /> : <ActivationWorkspace locale={locale} state={state} t={t} /> : null}
-  </main>;
+  </div>;
 }
 
 function Overview({ locale, state, workspace }: { locale: "ru" | "ro"; state: InstallationPartnerActivation; workspace: typeof workspaceCopy.ru | typeof workspaceCopy.ro }) {
@@ -100,7 +101,7 @@ function ActivationWorkspace({ locale, state, t }: { locale: "ru" | "ro"; state:
     {state.status === "REJECTED" && <PartnerFeedback kind="warning"><strong>{t.rejected}.</strong>{state.rejectionNote ? ` ${state.rejectionNote}` : ""}</PartnerFeedback>}
     {state.status === "DRAFT" && state.correctionReason ? <PartnerFeedback kind="warning"><strong>{t.correction}.</strong> {state.correctionReason}</PartnerFeedback> : null}
     {state.status === "SUSPENDED" && <PartnerFeedback kind="error">{t.suspend}</PartnerFeedback>}
-    <section className="border border-zinc-200 bg-white p-5"><h2 className="text-lg font-semibold">{t.checklist}</h2><div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">{state.readiness.items.map((item)=>{const key=readinessLabels[item.code as keyof typeof readinessLabels];return <div className="flex min-h-11 items-center justify-between gap-3 border border-zinc-200 px-3 text-sm" key={item.code}><span>{key ? t[key] : item.code}</span><span className={item.ready ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>{item.ready ? t.ready : t.missing}</span></div>;})}</div></section>
+    <section className="border border-zinc-200 bg-white p-5"><h2 className="text-lg font-semibold">{t.checklist}</h2><div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">{state.readiness.items.map((item)=>{const key=readinessLabels[item.code as keyof typeof readinessLabels];return <div className="flex min-h-11 items-center justify-between gap-3 border border-zinc-200 px-3 text-sm" key={item.code}><span>{key ? t[key] : t.checklist}</span><span className={item.ready ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>{item.ready ? t.ready : t.missing}</span></div>;})}</div></section>
     {locked ? <PartnerFeedback kind="info">{t.locked}</PartnerFeedback> : <PartnerActivationForm activation={state} locale={locale} showSubmit={!['ACTIVE','APPROVED'].includes(state.status)} />}
   </>;
 }

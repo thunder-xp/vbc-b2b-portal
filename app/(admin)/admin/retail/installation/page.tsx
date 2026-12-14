@@ -44,7 +44,7 @@ export default async function RetailInstallationAdminPage({ searchParams }: { se
   const published = report.tariffSets.find((set) => set.status === "published");
   const executionView = executionViews.some((view) => view.key === query.executionView) ? String(query.executionView) : "all";
   const filteredRequirements = assignments.requirements.filter((requirement) => executionView === "all" || executionView === "scheduled" && requirement.execution?.state === "scheduled" || executionView === "in_progress" && requirement.execution?.state === "in_progress" || executionView === "confirmation" && requirement.execution?.state === "customer_confirmation_pending" || executionView === "issues" && ["issue_reported", "disputed"].includes(requirement.execution?.state ?? "") || executionView === "completed" && ["customer_confirmed", "resolved", "cancelled"].includes(requirement.execution?.state ?? ""));
-  return <main className="space-y-8">
+  return <div className="space-y-8">
     <nav className="flex justify-end"><a className="inline-flex min-h-11 items-center rounded-md border border-zinc-300 px-4 text-sm font-semibold" href="/admin/retail/installation?section=supply">Supply pilot</a></nav>
     <header><p className="text-sm font-semibold text-emerald-700">Retail Marketplace</p><h1 className="mt-1 text-2xl font-semibold">Монтаж: тарифы и исполнители</h1><p className="mt-2 max-w-3xl text-sm text-zinc-600">Тарифы Novotech и допуск исполнителей. Назначение заказов и выплаты в этот раздел не входят.</p></header>
     {query.saved ? <p className="border-l-4 border-emerald-600 bg-emerald-50 p-3 text-sm">Изменение сохранено.</p> : null}
@@ -105,7 +105,7 @@ export default async function RetailInstallationAdminPage({ searchParams }: { se
         {requirement.execution ? <AdminExecutionActions execution={requirement.execution}/> : null}
       </article>) : <p className="border border-zinc-200 bg-white p-4 text-sm text-zinc-600">Активированных монтажных требований пока нет.</p>}</div>
     </section>
-  </main>;
+  </div>;
 }
 
 function InstallationMarketplaceAdmin({ report,ranking }: { report: InstallationMarketplaceAdminReport;ranking:InstallationRankingAdminDiagnostics }) {

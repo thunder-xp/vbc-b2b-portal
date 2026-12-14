@@ -6,12 +6,9 @@ import { estimateWorkLabelKey } from "../estimates/estimate-work-labels";
 export const getEstimatesCopy = definePartnerCopy(
   {
     title: "Сметы и КП",
-    subtitle: "Коммерческие расчёты и предложения для объектов заказчиков.",
     create: "Создать смету",
     createAndContinue: "Создать и добавить товары",
     newEstimate: "Новая смета",
-    newHint:
-      "Сначала выберите заказчика. Остальное можно уточнить после создания.",
     all: "Все",
     drafts: "Черновики",
     readyForProposal: "Готовы к КП",
@@ -534,13 +531,9 @@ export const getEstimatesCopy = definePartnerCopy(
   },
   {
     title: "Devize și oferte comerciale",
-    subtitle:
-      "Calcule și oferte comerciale pentru proiectele clienților finali.",
     create: "Creează deviz",
     createAndContinue: "Creează și adaugă produse",
     newEstimate: "Deviz nou",
-    newHint:
-      "Selectați mai întâi clientul. Restul poate fi completat după creare.",
     all: "Toate",
     drafts: "Ciorne",
     readyForProposal: "Gata pentru ofertă",

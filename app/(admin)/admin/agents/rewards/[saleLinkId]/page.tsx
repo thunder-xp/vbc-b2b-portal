@@ -18,7 +18,7 @@ export default async function AgentRewardFinanceDetailPage({ params }: { params:
   if (!reward) notFound();
   const amountLabel = money(reward.amount, reward.currency);
   return (
-    <main className="space-y-6">
+    <div className="space-y-6">
       <header>
         <Link className="text-sm font-semibold text-emerald-800 hover:underline" href="/admin/agents/rewards">← К очереди выплат</Link>
         <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
@@ -58,7 +58,7 @@ export default async function AgentRewardFinanceDetailPage({ params }: { params:
         <h2 className="text-lg font-semibold">История решений</h2>
         {reward.events.length ? <ol className="mt-4 space-y-3">{reward.events.map((event) => <li className="border-l-2 border-zinc-200 pl-4 text-sm" key={event.id}><p className="font-medium">{event.fromState ?? "Создано"} → {event.toState}</p><p className="mt-1 text-xs text-zinc-500">{dateTime(event.createdAt)}{event.amount !== null && event.currency ? ` · ${money(event.amount, event.currency)}` : ""}{event.payoutReference ? ` · документ ${event.payoutReference}` : ""}</p>{event.reason ? <p className="mt-1 text-zinc-600">{event.reason}</p> : null}</li>)}</ol> : <p className="mt-3 text-sm text-zinc-600">Решений пока нет.</p>}
       </section>
-    </main>
+    </div>
   );
 }
 

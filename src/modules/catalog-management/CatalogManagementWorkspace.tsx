@@ -163,7 +163,7 @@ export function CatalogManagementWorkspace({
         />
       ) : null}
 
-      <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+      <div role="region" aria-label="Товары каталога" tabIndex={0} className="relative overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-700 rounded-xl border border-zinc-200 bg-white">
         <table className="w-full min-w-[1080px] text-left text-sm">
           <thead className="bg-zinc-50 text-xs uppercase tracking-wide text-zinc-500">
             <tr>

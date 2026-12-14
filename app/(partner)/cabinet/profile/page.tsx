@@ -18,9 +18,9 @@ export default async function CabinetProfilePage() {
     return (
       <EmptyState
         actionHref="/onboarding/profile"
-        actionLabel="Create profile"
-        message="Create your portal profile before using the partner cabinet."
-        title="Profile required"
+        actionLabel={locale === "ro" ? "Creează profilul" : "Создать профиль"}
+        message={locale === "ro" ? "Creați profilul pentru a accesa cabinetul partenerului." : "Создайте профиль для доступа в кабинет партнёра."}
+        title={locale === "ro" ? "Este necesar un profil" : "Требуется профиль"}
       />
     );
   }
@@ -31,6 +31,7 @@ export default async function CabinetProfilePage() {
   return (
     <div className="grid gap-5">
       <ProfileForm
+        locale={locale}
         phoneStatus={
           <BusinessPhoneEnrollmentLink
             canEnroll={isBusinessPhoneOtpEnabled()}

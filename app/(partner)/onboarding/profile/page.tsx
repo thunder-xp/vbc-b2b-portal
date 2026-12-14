@@ -4,6 +4,7 @@ import { UnauthenticatedError } from "@/src/modules/access-control/services";
 import {
   OnboardingStateCard,
 } from "@/src/modules/access-control/components/onboarding";
+import { getPartnerLocale } from "@/src/modules/partner-locale/server";
 import { redirect } from "next/navigation";
 
 export default async function OnboardingProfilePage() {
@@ -21,16 +22,17 @@ export default async function OnboardingProfilePage() {
 
   const profileResult = await ensureCurrentProfileAction();
   if (!profileResult.success) {
+    const ro = (await getPartnerLocale()) === "ro";
     return (
       <main className="min-h-screen bg-zinc-50 px-6 py-12 text-zinc-950">
         <div className="mx-auto w-full max-w-3xl">
           <OnboardingStateCard
-            message="We could not prepare your profile right now. Please try again."
+            message={ro ? "Nu am putut pregăti profilul. Încercați din nou." : "Не удалось подготовить профиль. Попробуйте ещё раз."}
             primaryHref="/onboarding/profile"
-            primaryLabel="Try again"
+            primaryLabel={ro ? "Reîncearcă" : "Повторить"}
             secondaryHref="/auth/sign-in"
-            secondaryLabel="Sign in again"
-            title="Profile setup"
+            secondaryLabel={ro ? "Autentifică-te din nou" : "Войти снова"}
+            title={ro ? "Configurarea profilului" : "Настройка профиля"}
           />
         </div>
       </main>

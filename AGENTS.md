@@ -22,6 +22,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Keep contract settlement currency separate from authoritative 1C price-type currency and published local price currency. Validate settlement independently; only authoritative and published price currencies must match. Never add settlement-to-price equality, implicit FX conversion, or a fallback price type.
 
+## DESIGN CONSISTENCY FIRST
+
+Reuse the existing design system, shared components, agreed tokens and localization. Avoid page-specific visual styles. Preserve useful commercial information and remove redundant actions, headings and explanations. Verify RU and RO, responsive layouts and supported themes with real browser screenshots.
+
 ## PERFORMANCE FIRST
 
 Every product sprint must use existing diagnostics to compare affected user journeys under comparable conditions and confirm no material performance regression before release. Report server and browser timings separately.

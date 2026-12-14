@@ -97,7 +97,8 @@ body {
   line-height: 1.2;
 }
 
-[data-partner-portal] :where(main h2) {
+[data-partner-portal] :where(main h2),
+[data-partner-portal] :where(main h1[data-compact-page-title]) {
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.015em;

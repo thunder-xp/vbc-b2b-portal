@@ -7,12 +7,16 @@ import { createProfileAction } from "../../actions/create-profile.action";
 import { updateOwnProfileAction } from "../../actions/update-profile.action";
 import type { CurrentProfileDto } from "../../actions/current-profile.action";
 
+import type { PartnerLocale } from "@/src/modules/partner-locale";
+
 type ProfileFormProps = {
+  locale?: PartnerLocale;
   profile: CurrentProfileDto | null;
   phoneStatus?: ReactNode;
 };
 
-export function ProfileForm({ profile, phoneStatus }: ProfileFormProps) {
+export function ProfileForm({ profile, phoneStatus, locale = "ru" }: ProfileFormProps) {
+  const ro = locale === "ro";
   const router = useRouter();
   const isNewProfile = !profile;
   const [fullName, setFullName] = useState(profile?.fullName ?? "");
@@ -56,18 +60,16 @@ export function ProfileForm({ profile, phoneStatus }: ProfileFormProps) {
     >
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-950">
-          Profile
+          {ro ? "Profil" : "Профиль"}
         </h1>
         <p className="mt-2 text-sm text-zinc-600">
-          {isNewProfile
-            ? "Create your contact profile to start partner onboarding."
-            : "Update your contact details for Novotech partner onboarding."}
+          {ro ? "Date de contact" : "Контактные данные"}
         </p>
       </div>
 
       <div className="mt-6 grid gap-5">
         <label className="grid gap-2 text-sm font-medium text-zinc-800">
-          Full name
+          {ro ? "Nume și prenume" : "Имя и фамилия"}
           <input
             className="h-10 rounded-md border border-zinc-300 px-3 text-sm outline-none focus:border-zinc-950"
             name="fullName"
@@ -77,7 +79,7 @@ export function ProfileForm({ profile, phoneStatus }: ProfileFormProps) {
         </label>
 
         <label className="grid gap-2 text-sm font-medium text-zinc-800">
-          Phone
+          {ro ? "Telefon" : "Телефон"}
           <input
             className="h-10 rounded-md border border-zinc-300 px-3 text-sm outline-none focus:border-zinc-950"
             name="phone"
@@ -105,10 +107,10 @@ export function ProfileForm({ profile, phoneStatus }: ProfileFormProps) {
         type="submit"
       >
         {isPending
-          ? "Saving..."
+          ? (ro ? "Se salvează…" : "Сохранение…")
           : isNewProfile
-            ? "Create profile"
-            : "Save profile"}
+            ? (ro ? "Creează profilul" : "Создать профиль")
+            : (ro ? "Salvează" : "Сохранить")}
       </button>
     </form>
   );
