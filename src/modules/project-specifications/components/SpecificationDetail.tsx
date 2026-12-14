@@ -38,9 +38,9 @@ export function SpecificationDetail({
           >
             ← {copy.specificationsBack}
           </Link>
-          <h2 className="mt-2 text-lg font-semibold text-zinc-950">
+          <h1 data-compact-page-title className="mt-2 text-lg font-semibold text-zinc-950">
             {specification.projectName}
-          </h2>
+          </h1>
           <p className="mt-1 text-sm text-zinc-500">
             {specification.customerSiteName}
           </p>

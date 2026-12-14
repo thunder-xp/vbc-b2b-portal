@@ -6,6 +6,8 @@ vi.mock("next/navigation", () => ({ usePathname: () => navigationState.pathname,
 import { PartnerPageBreadcrumbs } from "../PartnerPageBreadcrumbs";
 describe("canonical linked Partner breadcrumbs", () => {
   it.each([
+    ["ru", "/cabinet/estimates", "", ["Рабочий стол", "Продажи", "Сметы и КП"]],
+    ["ro", "/cabinet/estimates", "", ["Spațiu de lucru", "Vânzări", "Devize și oferte"]],
     ["ru", "/cabinet/finance", "", ["Рабочий стол", "Заказы и финансы", "Финансы"]],
     ["ru", "/cabinet/orders/order-id", "", ["Рабочий стол", "Заказы и финансы", "Заказы", "Заказ"]],
     ["ru", "/cabinet/repeat-purchase", "sort=frequent", ["Рабочий стол", "Закупки", "Покупки", "Мои товары"]],
@@ -32,14 +34,15 @@ describe("canonical linked Partner breadcrumbs", () => {
     expect(links.at(-1)).toHaveAttribute("href", pathname + (query ? `?${query}` : ""));
     expect(links.at(-1)).toHaveAttribute("aria-current", "page");
     for (const link of links) expect(link.getAttribute("href")).toMatch(/^\/cabinet(?:[/?]|$)/);
+    expect(within(navigation).queryByRole("heading")).toBeNull();
+    expect(navigation.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(navigation).toHaveAttribute("data-partner-breadcrumb-header");
   });
-  it("uses an icon-only dashboard identity in a compact overflow container", () => {
+  it("leaves the dashboard title to the page without a self-only breadcrumb", () => {
     navigationState.pathname = "/cabinet";
     navigationState.query = "";
-    render(<PartnerPageBreadcrumbs locale="ru" />);
-    expect(screen.getByRole("link", { name: "Рабочий стол" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("list")).toHaveClass("min-w-0", "overflow-hidden");
+    const { container } = render(<PartnerPageBreadcrumbs locale="ru" />);
+    expect(container).toBeEmptyDOMElement();
   });
   it.each(["ru", "ro"] as const)("resolves section and subsection routes by semantic identity in %s", (locale) => {
     const breadcrumbs = resolvePartnerBreadcrumbs("/cabinet/quick-order", new URLSearchParams(), locale);

@@ -7,7 +7,7 @@ export default async function ProductMarketProfilePage({ params, searchParams }:
   const context = await requireAdminPagePermission("admin.analytics.view");
   const [{ productId }, query] = await Promise.all([params, searchParams]);
   const data = await new CompetitiveIntelligenceRepository().getProductProfile(productId, parseWindow(query?.window));
-  return <main className="space-y-6"><AdminPageHeader eyebrow="Рыночная аналитика" title={`${data.sku} · ${data.name}`} description="Медианы, тренды, объём наблюдений и детерминированные сигналы по товару." /><AdminProductMarketProfile canManage={context.permissions.includes("admin.market_intelligence.manage")} data={data} /></main>;
+  return <div className="space-y-6"><AdminPageHeader eyebrow="Рыночная аналитика" title={`${data.sku} · ${data.name}`} description="Медианы, тренды, объём наблюдений и детерминированные сигналы по товару." /><AdminProductMarketProfile canManage={context.permissions.includes("admin.market_intelligence.manage")} data={data} /></div>;
 }
 
 function parseWindow(value: string | undefined): CompetitiveWindowDays { return value === "7" ? 7 : value === "90" ? 90 : value === "36500" ? 36500 : 30; }

@@ -7,7 +7,7 @@ export default async function AgentRewardFinanceQueuePage() {
   await requireAdminPagePermission("admin.agent_rewards.approve");
   const rewards = await createAgentCommercialService().financeQueue(50);
   return (
-    <main className="space-y-6">
+    <div className="space-y-6">
       <header>
         <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Финансы / Агенты</p>
         <h1 className="mt-1 text-3xl font-semibold">К выплате агентам</h1>
@@ -38,7 +38,7 @@ export default async function AgentRewardFinanceQueuePage() {
         ) : <p className="p-6 text-sm text-zinc-600">Вознаграждений, требующих действия Finance, нет.</p>}
       </section>
       {rewards.length === 50 ? <p className="text-xs text-zinc-500">Показаны первые 50 вознаграждений. Очередь ограничена для предсказуемой нагрузки.</p> : null}
-    </main>
+    </div>
   );
 }
 

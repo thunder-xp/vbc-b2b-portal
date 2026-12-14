@@ -19,9 +19,12 @@ export default async function NewReservationRequestPage({
   const result = await getReservationEntryAction(specificationId);
   if (!result.success)
     return (
-      <p className="border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-        {copy.requestLoadError}
-      </p>
+      <>
+        <h1 className="sr-only">{copy.newRequest}</h1>
+        <p className="border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          {copy.requestLoadError}
+        </p>
+      </>
     );
   if (result.data.existingRequestId)
     return (
@@ -37,9 +40,12 @@ export default async function NewReservationRequestPage({
     );
   if (!result.data.approved)
     return (
-      <p className="border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        {copy.approvedOnly}
-      </p>
+      <>
+        <h1 className="sr-only">{copy.newRequest}</h1>
+        <p className="border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          {copy.approvedOnly}
+        </p>
+      </>
     );
   return (
     <div className="mx-auto max-w-3xl space-y-6">

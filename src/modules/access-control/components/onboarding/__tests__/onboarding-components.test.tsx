@@ -50,11 +50,20 @@ describe("ProfileForm", () => {
     vi.resetAllMocks();
   });
 
+  it("renders Romanian contact labels and the save action", () => {
+    render(<ProfileForm locale="ro" profile={makeProfile()} />);
+    expect(screen.getByRole("heading", { name: "Profil", level: 1 })).toBeInTheDocument();
+    expect(screen.getByText("Date de contact")).toBeInTheDocument();
+    expect(screen.getByLabelText("Nume și prenume")).toHaveValue("Partner User");
+    expect(screen.getByLabelText("Telefon")).toHaveValue("+359 1 234");
+    expect(screen.getByRole("button", { name: "Salvează" })).toBeEnabled();
+  });
+
   it("renders fullName and phone fields", () => {
     render(<ProfileForm profile={makeProfile()} />);
 
-    expect(screen.getByLabelText("Full name")).toHaveValue("Partner User");
-    expect(screen.getByLabelText("Phone")).toHaveValue("+359 1 234");
+    expect(screen.getByLabelText("Имя и фамилия")).toHaveValue("Partner User");
+    expect(screen.getByLabelText("Телефон")).toHaveValue("+359 1 234");
   });
 
   it("creates a missing profile instead of showing an unavailable state", async () => {
@@ -70,9 +79,9 @@ describe("ProfileForm", () => {
     });
     render(<ProfileForm profile={null} />);
 
-    await user.type(screen.getByLabelText("Full name"), "New Partner");
-    await user.type(screen.getByLabelText("Phone"), "+359 8 888");
-    await user.click(screen.getByRole("button", { name: "Create profile" }));
+    await user.type(screen.getByLabelText("Имя и фамилия"), "New Partner");
+    await user.type(screen.getByLabelText("Телефон"), "+359 8 888");
+    await user.click(screen.getByRole("button", { name: "Создать профиль" }));
 
     expect(mocks.createProfileAction).toHaveBeenCalledWith({
       fullName: "New Partner",
@@ -96,11 +105,11 @@ describe("ProfileForm", () => {
     });
     render(<ProfileForm profile={makeProfile()} />);
 
-    await user.clear(screen.getByLabelText("Full name"));
-    await user.type(screen.getByLabelText("Full name"), "Updated User");
-    await user.clear(screen.getByLabelText("Phone"));
-    await user.type(screen.getByLabelText("Phone"), "+359 9 999");
-    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    await user.clear(screen.getByLabelText("Имя и фамилия"));
+    await user.type(screen.getByLabelText("Имя и фамилия"), "Updated User");
+    await user.clear(screen.getByLabelText("Телефон"));
+    await user.type(screen.getByLabelText("Телефон"), "+359 9 999");
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
 
     expect(mocks.updateOwnProfileAction).toHaveBeenCalledWith({
       fullName: "Updated User",
@@ -109,38 +118,44 @@ describe("ProfileForm", () => {
     expect(mocks.routerRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it("displays success result", async () => {
-    const user = userEvent.setup();
+  it.each(["ru", "ro"] as const)("localizes profile success in %s", async (locale) => {
     mocks.updateOwnProfileAction.mockResolvedValue({
       success: true,
       errorCode: null,
       message: "Profile updated.",
-      data: makeProfile({
-        fullName: "Updated User",
-      }),
+      data: makeProfile({ fullName: "Updated User" }),
     });
-    render(<ProfileForm profile={makeProfile()} />);
-
-    await user.click(screen.getByRole("button", { name: "Save profile" }));
-
-    expect(await screen.findByText("Profile updated.")).toBeInTheDocument();
+    render(<ProfileForm profile={makeProfile()} locale={locale} />);
+    await userEvent.click(screen.getByRole("button", { name: locale === "ro" ? "Salvează" : "Сохранить" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(locale === "ro" ? "Profilul a fost salvat." : "Профиль сохранён.");
+    expect(mocks.routerRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it("displays error result", async () => {
-    const user = userEvent.setup();
-    mocks.updateOwnProfileAction.mockResolvedValue({
-      success: false,
-      errorCode: "FORBIDDEN",
-      message: "This action is not allowed.",
-      data: null,
+  it.each([
+    ["ru", "FORBIDDEN", "У вас нет прав на изменение профиля."],
+    ["ro", "FORBIDDEN", "Nu aveți permisiunea de a modifica profilul."],
+    ["ru", "INVALID_STATE", "Проверьте данные профиля и номер телефона."],
+    ["ro", "INVALID_STATE", "Verificați datele profilului și numărul de telefon."],
+    ["ru", "SYSTEM_ERROR", "Не удалось сохранить профиль. Попробуйте ещё раз."],
+    ["ro", "SYSTEM_ERROR", "Profilul nu a putut fi salvat. Încercați din nou."],
+  ] as const)("localizes %s profile error %s without exposing internal text", async (locale, errorCode, expected) => {
+    mocks.updateOwnProfileAction.mockResolvedValue({ success: false, errorCode, message: "This action is not allowed.", data: null });
+    render(<ProfileForm profile={makeProfile()} locale={locale} />);
+    await userEvent.click(screen.getByRole("button", { name: locale === "ro" ? "Salvează" : "Сохранить" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
+    expect(screen.queryByText(/This action/)).toBeNull();
+    expect(mocks.routerRefresh).not.toHaveBeenCalled();
+  });
+
+  it("keeps the support reference on a Romanian creation error", async () => {
+    const id = "b37dbe80-8a48-4d08-bbef-d350f27b0d23";
+    mocks.createProfileAction.mockResolvedValue({
+      success: false, errorCode: "TEMPORARY_SERVER_ERROR", message: "Contact support with code " + id + ".", data: null,
     });
-    render(<ProfileForm profile={makeProfile()} />);
-
-    await user.click(screen.getByRole("button", { name: "Save profile" }));
-
-    expect(
-      await screen.findByText("This action is not allowed."),
-    ).toBeInTheDocument();
+    render(<ProfileForm profile={null} locale="ro" />);
+    await userEvent.click(screen.getByRole("button", { name: "Creează profilul" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cod: " + id);
+    expect(mocks.routerReplace).not.toHaveBeenCalled();
   });
 
   it("shows an actionable phone ownership error during profile creation", async () => {
@@ -153,10 +168,11 @@ describe("ProfileForm", () => {
     });
     render(<ProfileForm profile={null} />);
 
-    await user.type(screen.getByLabelText("Phone"), "+37367497101");
-    await user.click(screen.getByRole("button", { name: "Create profile" }));
+    await user.type(screen.getByLabelText("Телефон"), "+37367497101");
+    await user.click(screen.getByRole("button", { name: "Создать профиль" }));
 
-    expect(await screen.findByText(/ownership review/)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Номер требует сверки.*поддержку Novotech/);
+    expect(screen.queryByText(/another account/)).toBeNull();
     expect(mocks.routerReplace).not.toHaveBeenCalled();
   });
 });

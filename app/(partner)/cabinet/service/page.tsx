@@ -58,7 +58,7 @@ export default async function ServicePage({ searchParams }: { searchParams: Prom
   const tabs = SERVICE_WORKSPACE_VIEWS.map((key) => ({ key, label: copy.tabs[key], href: `/cabinet/service?view=${key}` }));
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between" data-partner-page-header>
         <h1 className="text-2xl font-semibold">{copy.title}</h1>
         <Link className="inline-flex min-h-11 items-center justify-center rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white" href="/cabinet/service/new">{copy.create}</Link>
@@ -77,7 +77,7 @@ export default async function ServicePage({ searchParams }: { searchParams: Prom
       ) : (
         <HistorySection filter={params.filter} locale={locale} page={result.data.history} query={params.query} view={result.data.view} />
       )}
-    </main>
+    </div>
   );
 }
 

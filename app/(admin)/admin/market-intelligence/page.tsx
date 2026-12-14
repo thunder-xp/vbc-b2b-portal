@@ -7,6 +7,6 @@ export default async function MarketIntelligencePage({ searchParams }: { searchP
   const [context, params] = await Promise.all([requireAdminPagePermission("admin.analytics.view"), searchParams]);
   const windowDays = parseWindow(params?.window);
   const data = await new CompetitiveIntelligenceRepository().getAdminDashboard(windowDays);
-  return <main className="space-y-6"><AdminPageHeader eyebrow="Коммерческие данные" title="Рыночная аналитика" description="Агрегированная конкурентная информация из портальных наблюдений. Рекомендации носят консультативный характер и не изменяют цены Novotech." /><AdminMarketIntelligence canManage={context.permissions.includes("admin.market_intelligence.manage")} data={data} windowDays={windowDays} /></main>;
+  return <div className="space-y-6"><AdminPageHeader eyebrow="Коммерческие данные" title="Рыночная аналитика" description="Агрегированная конкурентная информация из портальных наблюдений. Рекомендации носят консультативный характер и не изменяют цены Novotech." /><AdminMarketIntelligence canManage={context.permissions.includes("admin.market_intelligence.manage")} data={data} windowDays={windowDays} /></div>;
 }
 function parseWindow(value: string | undefined): CompetitiveWindowDays { return value === "7" ? 7 : value === "90" ? 90 : value === "36500" ? 36500 : 30; }

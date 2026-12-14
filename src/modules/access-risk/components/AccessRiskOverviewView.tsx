@@ -25,7 +25,7 @@ export function AccessRiskOverviewView({ data, filters }: {
       <Select label="Сортировка" name="sort" value={filters.sort} options={[['risk_desc','По риску'],['activity_desc','По активности'],['company_asc','По компании']]} />
       <button className="h-10 self-end bg-zinc-950 px-4 text-sm font-semibold text-white">Применить</button>
     </form>
-    <div className="overflow-x-auto border border-zinc-200 bg-white">
+    <div role="region" aria-label="Риски доступа по компаниям" tabIndex={0} className="relative overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-700 border border-zinc-200 bg-white">
       <table className="min-w-[1320px] w-full text-sm">
         <thead className="bg-zinc-50 text-left text-xs uppercase tracking-wide text-zinc-500"><tr><th className="px-3 py-2">Компания</th><th className="px-3 py-2">Риск</th><th className="px-3 py-2">Причины</th><th className="px-3 py-2">Пользователи</th><th className="px-3 py-2">Устройства</th><th className="px-3 py-2">Сети</th><th className="px-3 py-2">SKU просмотры</th><th className="px-3 py-2">Коммерческие действия</th><th className="px-3 py-2">Активность</th><th className="px-3 py-2">Мониторинг</th><th className="px-3 py-2"><span className="sr-only">Действие</span></th></tr></thead>
         <tbody className="divide-y divide-zinc-100">{data.items.map((item) => <tr key={item.id}>

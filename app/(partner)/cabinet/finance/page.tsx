@@ -21,6 +21,7 @@ export default async function FinancePage() {
   if (!result.success) {
     return (
       <section className="mx-auto max-w-6xl px-4 py-8">
+        <h1 className="sr-only">{copy.title}</h1>
         <p className="mt-4 text-sm text-zinc-600">
           {copy.unavailable}
         </p>
@@ -29,6 +30,7 @@ export default async function FinancePage() {
   }
   return (
     <div className="mx-auto max-w-6xl space-y-4">
+      <h1 className="sr-only">{copy.title}</h1>
       <BehaviorViewEvent
         dedupeKey="finance"
         eventName="finance_viewed"

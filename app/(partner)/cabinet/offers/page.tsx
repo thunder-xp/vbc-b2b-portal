@@ -97,6 +97,7 @@ async function renderOffers(searchParams: Promise<Params>) {
       sortUsed={params.sort !== undefined}
       sortMode={sort}
     >
+      <h1 className="sr-only">{copy.offersTitle}</h1>
       <nav
         aria-label={ro ? "Tipul ofertei" : "Тип предложения"}
         className="flex max-w-full gap-2 overflow-x-auto pb-1"

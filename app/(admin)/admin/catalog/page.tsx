@@ -27,7 +27,7 @@ export default async function AdminCatalogManagementPage({
   const firebase = inspectFirebaseProductImageStorageConfiguration();
 
   return (
-    <main className="space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <AdminPageHeader description="Качество карточек, изображения, публикация и редакционные метки в одном рабочем пространстве." eyebrow="Коммерческие данные" title="Управление каталогом" />
         <Link className="inline-flex h-11 items-center rounded-md border border-zinc-300 px-4 text-sm font-semibold" href="/admin/commercial/merchandising/preview">Предпросмотр витрины</Link>
@@ -45,7 +45,7 @@ export default async function AdminCatalogManagementPage({
           <PageLink disabled={data.page * data.pageSize >= data.totalCount} filter={activeFilter} label="Далее" page={data.page + 1} search={query.q} />
         </nav>
       ) : null}
-    </main>
+    </div>
   );
 }
 

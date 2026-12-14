@@ -23,8 +23,8 @@ export async function PartnerExpertisePage({ section }: { section: ExpertiseSect
   if (!context.success || context.data.accessState !== "active" || !context.data.companyId) redirect("/cabinet");
   const videos = await getPartnerExpertiseService().listPartner(context.data.companyId, section, locale);
   const t = copy[section][locale];
-  return <main className="mx-auto max-w-6xl space-y-6">
+  return <div className="mx-auto max-w-6xl space-y-6">
     <PageHeader compact partner title={t.title} />
     <PartnerExpertiseGrid empty={t.empty} locale={locale} videos={videos} />
-  </main>;
+  </div>;
 }

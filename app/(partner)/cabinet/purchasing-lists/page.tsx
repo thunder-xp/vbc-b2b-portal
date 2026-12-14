@@ -18,9 +18,10 @@ export default async function PurchasingListsPage({ searchParams }: { searchPara
   const copy = procurementCopy(locale);
   const kitCopy = getSavedKitCopy(locale);
   const favoritesView = query.filter === "favorites";
+  const title = <h1 className="sr-only">{favoritesView ? copy.favorites : kitCopy.title}</h1>;
   const actionFilter = query.filter === "favorites" ? "all" : query.filter;
   const result = await listPurchasingListsAction({ search: query.search, filter: actionFilter, page: Number(query.page) || 1 });
-  if (!result.success) return <p className="rounded-md border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">{copy.unavailable}</p>;
+  if (!result.success) return <>{title}<p className="rounded-md border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">{copy.unavailable}</p></>;
 
   const page = result.data;
   const records = page.records.filter((record) => favoritesView ? record.isSystemFavorites : !record.isSystemFavorites);
@@ -28,11 +29,12 @@ export default async function PurchasingListsPage({ searchParams }: { searchPara
 
   if (favoritesView && records[0]) {
     const detail = await getPurchasingListAction(records[0].id);
-    if (!detail.success) return <p className="rounded-md border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">{copy.unavailable}</p>;
+    if (!detail.success) return <>{title}<p className="rounded-md border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">{copy.unavailable}</p></>;
     return <PurchasingListEditor initial={detail.data} />;
   }
 
   return <div className="mx-auto max-w-7xl space-y-5">
+    {title}
     {!favoritesView ? <form className="grid gap-2 sm:grid-cols-[minmax(220px,1fr)_180px_auto]">
       <input className="h-10 rounded-md border border-zinc-300 px-3 text-sm" defaultValue={query.search ?? ""} name="search" placeholder={copy.searchNameDescription} />
       <select className="h-10 rounded-md border border-zinc-300 px-3 text-sm" defaultValue={query.filter ?? "all"} name="filter">

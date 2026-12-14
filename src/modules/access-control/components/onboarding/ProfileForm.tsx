@@ -7,12 +7,52 @@ import { createProfileAction } from "../../actions/create-profile.action";
 import { updateOwnProfileAction } from "../../actions/update-profile.action";
 import type { CurrentProfileDto } from "../../actions/current-profile.action";
 
+import type { FailedActionResult } from "../../actions/action-result";
+import type { PartnerLocale } from "@/src/modules/partner-locale";
+
 type ProfileFormProps = {
+  locale?: PartnerLocale;
   profile: CurrentProfileDto | null;
   phoneStatus?: ReactNode;
 };
 
-export function ProfileForm({ profile, phoneStatus }: ProfileFormProps) {
+function profileFailureMessage(error: FailedActionResult, locale: PartnerLocale) {
+  const ro = locale === "ro";
+  switch (error.errorCode) {
+    case "AUTH_REQUIRED":
+      return ro ? "Autentificați-vă din nou pentru a salva profilul." : "Войдите снова, чтобы сохранить профиль.";
+    case "FORBIDDEN":
+    case "PERMISSION_REQUIRED":
+      return ro ? "Nu aveți permisiunea de a modifica profilul." : "У вас нет прав на изменение профиля.";
+    case "INVALID_PHONE":
+      return ro ? "Introduceți un număr de telefon valid din Moldova." : "Введите действительный номер телефона Молдовы.";
+    case "INVALID_STATE":
+    case "INVALID_INPUT":
+      return ro ? "Verificați datele profilului și numărul de telefon." : "Проверьте данные профиля и номер телефона.";
+    case "PHONE_ALREADY_IN_USE":
+      return ro
+        ? "Numărul necesită verificare. Contactați echipa de asistență Novotech."
+        : "Номер требует сверки. Обратитесь в поддержку Novotech.";
+    case "ONBOARDING_STATE_CONFLICT":
+    case "TEMPORARY_SERVER_ERROR": {
+      // The creation action includes the support reference only in the message.
+      const reference = error.message.match(/\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/i)?.[0];
+      const help = ro
+        ? "Încercați din nou sau contactați echipa de asistență Novotech."
+        : "Повторите попытку или обратитесь в поддержку Novotech.";
+      return reference ? help + (ro ? " Cod: " : " Код: ") + reference : help;
+    }
+    case "ACCESS_CONTROL_ERROR":
+      return ro
+        ? "Verificați datele profilului sau contactați echipa de asistență Novotech."
+        : "Проверьте данные профиля или обратитесь в поддержку Novotech.";
+    default:
+      return ro ? "Profilul nu a putut fi salvat. Încercați din nou." : "Не удалось сохранить профиль. Попробуйте ещё раз.";
+  }
+}
+
+export function ProfileForm({ profile, phoneStatus, locale = "ru" }: ProfileFormProps) {
+  const ro = locale === "ro";
   const router = useRouter();
   const isNewProfile = !profile;
   const [fullName, setFullName] = useState(profile?.fullName ?? "");
@@ -40,12 +80,12 @@ export function ProfileForm({ profile, phoneStatus }: ProfileFormProps) {
 
         setFullName(result.data.fullName ?? "");
         setPhone(result.data.phone ?? "");
-        setMessage(result.message);
+        setMessage(ro ? "Profilul a fost salvat." : "Профиль сохранён.");
         router.refresh();
         return;
       }
 
-      setError(result.message);
+      setError(profileFailureMessage(result, locale));
     });
   }
 
@@ -56,18 +96,16 @@ export function ProfileForm({ profile, phoneStatus }: ProfileFormProps) {
     >
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-950">
-          Profile
+          {ro ? "Profil" : "Профиль"}
         </h1>
         <p className="mt-2 text-sm text-zinc-600">
-          {isNewProfile
-            ? "Create your contact profile to start partner onboarding."
-            : "Update your contact details for Novotech partner onboarding."}
+          {ro ? "Date de contact" : "Контактные данные"}
         </p>
       </div>
 
       <div className="mt-6 grid gap-5">
         <label className="grid gap-2 text-sm font-medium text-zinc-800">
-          Full name
+          {ro ? "Nume și prenume" : "Имя и фамилия"}
           <input
             className="h-10 rounded-md border border-zinc-300 px-3 text-sm outline-none focus:border-zinc-950"
             name="fullName"
@@ -77,7 +115,7 @@ export function ProfileForm({ profile, phoneStatus }: ProfileFormProps) {
         </label>
 
         <label className="grid gap-2 text-sm font-medium text-zinc-800">
-          Phone
+          {ro ? "Telefon" : "Телефон"}
           <input
             className="h-10 rounded-md border border-zinc-300 px-3 text-sm outline-none focus:border-zinc-950"
             name="phone"
@@ -89,12 +127,12 @@ export function ProfileForm({ profile, phoneStatus }: ProfileFormProps) {
       </div>
 
       {message && (
-        <p className="mt-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <p role="status" className="mt-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
           {message}
         </p>
       )}
       {error && (
-        <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
           {error}
         </p>
       )}
@@ -105,10 +143,10 @@ export function ProfileForm({ profile, phoneStatus }: ProfileFormProps) {
         type="submit"
       >
         {isPending
-          ? "Saving..."
+          ? (ro ? "Se salvează…" : "Сохранение…")
           : isNewProfile
-            ? "Create profile"
-            : "Save profile"}
+            ? (ro ? "Creează profilul" : "Создать профиль")
+            : (ro ? "Salvează" : "Сохранить")}
       </button>
     </form>
   );

@@ -33,7 +33,8 @@ describe("BusinessPhoneEnrollmentCard", () => {
       />,
     );
 
-    expect(screen.getByText("+37369982220")).toBeInTheDocument();
+    expect(screen.getByText("+373 ** *** 20")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("+37369982220");
     expect(screen.queryByRole("textbox", { name: /телефон/i })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Отправить SMS-код" }));
     expect(mocks.start).toHaveBeenCalledWith();
@@ -80,9 +81,10 @@ describe("BusinessPhoneEnrollmentCard", () => {
     const { unmount } = render(
       <BusinessPhoneEnrollmentCard initialState="CONFLICT" locale="ru" nextPath="/cabinet/profile" targetPhone="+37369982220" />,
     );
-    expect(screen.getByRole("heading", { name: "Номер связан с другой учётной записью" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Номер требует сверки" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /отправить/i })).not.toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent(/@|user id/i);
+    expect(screen.getByText(/SMS-код не отправлен.*Обратитесь в Novotech/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/@|user id|связан с другой учётной записью/i);
 
     unmount();
     render(
@@ -102,11 +104,12 @@ describe("BusinessPhoneEnrollmentCard", () => {
 });
 
 describe("BusinessPhoneEnrollmentLink", () => {
-  it("renders explicit RU VERIFIED status with a disabled action", () => {
+  it("keeps the verified phone and SMS explanation without a duplicate action", () => {
     render(<BusinessPhoneEnrollmentLink locale="ru" returnTo="/cabinet/profile" state="VERIFIED" />);
     expect(screen.getByText("✓ Номер подтверждён")).toBeInTheDocument();
     expect(screen.getByText("Этот номер используется для быстрого входа по SMS.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Номер подтверждён" })).toBeDisabled();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Номер подтверждён/)).toHaveLength(1);
   });
 
   it("renders an enabled RO verification action only for VERIFICATION_REQUIRED", () => {

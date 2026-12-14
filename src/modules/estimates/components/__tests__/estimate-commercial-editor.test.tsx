@@ -424,7 +424,7 @@ describe("EstimateCommercialEditor", () => {
     expect(within(sheet).getByRole("button", { name: "Архивировать" })).toHaveFocus();
     await user.click(within(sheet).getByRole("button", { name: "Закрыть действия" }));
     expect(screen.queryByTestId("estimate-mobile-action-sheet")).not.toBeInTheDocument();
-    expect(screen.getByTestId("estimate-mobile-actions-trigger")).toHaveFocus();
+    await waitFor(() => expect(screen.getByTestId("estimate-mobile-actions-trigger")).toHaveFocus());
   });
 
   it("uses a compact expandable description, governed stock tone, and authoritative pricing helper", async () => {

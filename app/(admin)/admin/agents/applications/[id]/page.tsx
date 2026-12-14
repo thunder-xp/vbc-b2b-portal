@@ -11,7 +11,7 @@ export default async function CommercialAgentApplicationAdminDetailPage({ params
   if (!application) notFound();
   const reviewable = application.status === "SUBMITTED";
   return (
-    <main className="space-y-5">
+    <div className="space-y-5">
       <header>
         <Link className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-800" href="/admin/agents/applications">← Все заявки</Link>
         <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
@@ -57,7 +57,7 @@ export default async function CommercialAgentApplicationAdminDetailPage({ params
         </section>
       ) : null}
       {application.provisionedAgentId ? <p className="text-sm text-zinc-600">Создан профиль Agent: <Link className="font-semibold text-emerald-800" href={`/admin/agents/${application.provisionedAgentId}`}>{application.provisionedAgentId}</Link></p> : null}
-    </main>
+    </div>
   );
 }
 

@@ -11,7 +11,7 @@ export function WorkspaceEmptyState({
     <div aria-live="assertive" data-partner-feedback="error" role="alert">
       <CircleX aria-hidden="true" data-partner-feedback-icon />
       <div>
-        <h3 data-partner-feedback-title>{title}</h3>
+        <h1 data-partner-feedback-title>{title}</h1>
         <p data-partner-feedback-body="with-title">{message}</p>
         <p className="mt-2 font-semibold">{actionLabel}</p>
       </div>

@@ -3,7 +3,6 @@ import type { PartnerLocale } from "./locale";
 
 export const projectCopy = definePartnerCopy(
   {
-    newSpecification: "Новая спецификация",
     specificationDescription:
       "Комплектация оборудования для объектов заказчиков.",
     specifications: "Проектные спецификации",
@@ -124,7 +123,6 @@ export const projectCopy = definePartnerCopy(
     notSpecified: "Не указано",
   },
   {
-    newSpecification: "Specificație nouă",
     specificationDescription:
       "Completarea echipamentelor pentru obiectivele clienților.",
     specifications: "Specificații de proiect",

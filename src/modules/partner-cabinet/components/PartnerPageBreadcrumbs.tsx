@@ -27,9 +27,7 @@ export function PartnerPageBreadcrumbs({ locale }: { locale: PartnerLocale }) {
                   <DashboardIcon aria-hidden="true" className="size-4" />
                 </Link>
               ) : current ? (
-                <h1 className="min-w-0 truncate text-xs font-medium">
-                  <Link aria-current="page" className="inline-flex max-w-full items-center truncate rounded outline-none hover:text-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-600" href={item.href} prefetch={false} title={item.label}>{item.label}</Link>
-                </h1>
+                <Link aria-current="page" className="min-w-0 truncate rounded text-xs font-medium outline-none hover:text-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-600" href={item.href} prefetch={false} title={item.label}>{item.label}</Link>
               ) : (
                 <Link className="min-w-0 truncate rounded outline-none hover:text-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-600" href={item.href} prefetch={false} title={item.label}>{item.label}</Link>
               )}

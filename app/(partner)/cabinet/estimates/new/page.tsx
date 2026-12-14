@@ -39,11 +39,11 @@ export default async function NewEstimatePage({
         </p>
       ) : (
         <section className="border-y border-zinc-200 bg-white px-4 py-5 sm:px-6">
-          <h2 className="mb-4 text-lg font-semibold">
-            {initialProductId || source === "selection"
-              ? (ro ? "Ofertă cu produsele selectate" : "Смета с выбранным оборудованием")
-              : (ro ? "Deviz nou" : "Новая смета")}
-          </h2>
+          {(initialProductId || source === "selection") && (
+            <h2 className="mb-4 text-lg font-semibold">
+              {ro ? "Ofertă cu produsele selectate" : "Смета с выбранным оборудованием"}
+            </h2>
+          )}
           <EstimateCreateForm
             currencies={currencies.data}
             fromWorkingSelection={source === "selection"}
