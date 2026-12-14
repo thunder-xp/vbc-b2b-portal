@@ -1,5 +1,6 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { isPublicLocale } from "@/src/modules/public-locale/public-locale";
 import { createClient } from "@/src/lib/supabase/server";
 
 const TARGET = "/auth/password-recovery";
@@ -14,6 +15,8 @@ export async function GET(request: Request) {
   if (tokenHash && type) ({ error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type }));
   else if (code) ({ error } = await supabase.auth.exchangeCodeForSession(code));
   const target = new URL(TARGET, url.origin);
+  const lang = url.searchParams.get("lang");
+  if (isPublicLocale(lang)) target.searchParams.set("lang", lang);
   if (error) target.searchParams.set("recovery_error", classify(error));
   return NextResponse.redirect(target);
 }

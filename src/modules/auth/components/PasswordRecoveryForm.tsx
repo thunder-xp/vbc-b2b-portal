@@ -7,7 +7,7 @@ import { PASSWORD_MIN_LENGTH, passwordPolicyIssue } from "../password-policy";
 
 import type { PublicLocale } from "@/src/modules/public-locale";
 
-export function PasswordRecoveryForm({ locale = "ru" }: { locale?: PublicLocale }) {
+export function PasswordRecoveryForm({ locale }: { locale?: PublicLocale }) {
   const ro = locale === "ro";
   const invalidSession = ro
     ? "Sesiunea de recuperare este nevalidă. Solicitați un link nou."
@@ -42,7 +42,11 @@ export function PasswordRecoveryForm({ locale = "ru" }: { locale?: PublicLocale 
     if (!data.user) { setBusy(false); setError(invalidSession); return; }
     const { error: updateError } = await supabase.auth.updateUser({ password });
     if (updateError) { setBusy(false); setError(ro ? "Parola nu a putut fi schimbată. Solicitați un link nou." : "Не удалось изменить пароль. Запросите новую ссылку."); return; }
-    await supabase.auth.signOut(); router.replace("/auth/sign-in?password_reset=1"); router.refresh();
+    await supabase.auth.signOut();
+    const query = new URLSearchParams({ password_reset: "1" });
+    if (locale) query.set("lang", locale);
+    router.replace(`/auth/sign-in?${query}`);
+    router.refresh();
   }
   return <form className="mt-6 grid gap-4" onSubmit={submit}><label className="grid gap-1 text-sm font-medium">{ro ? "Parolă nouă" : "Новый пароль"}<input autoComplete="new-password" className="min-h-11 border border-zinc-300 px-3" disabled={busy || !ready} minLength={PASSWORD_MIN_LENGTH} name="password" required type="password"/></label><label className="grid gap-1 text-sm font-medium">{ro ? "Repetați parola" : "Повторите пароль"}<input autoComplete="new-password" className="min-h-11 border border-zinc-300 px-3" disabled={busy || !ready} minLength={PASSWORD_MIN_LENGTH} name="confirmation" required type="password"/></label>{!ready && !error ? <p className="text-sm text-amber-800" role="status">{ro ? "Verificăm linkul securizat…" : "Проверяем защищённую ссылку…"}</p> : null}{error ? <p className="text-sm text-red-700" role="alert">{error}</p> : null}<button className="min-h-11 bg-zinc-950 px-4 text-sm font-semibold text-white disabled:bg-zinc-400" disabled={busy || !ready} type="submit">{busy ? (ro ? "Se salvează…" : "Сохраняем…") : (ro ? "Salvează parola nouă" : "Сохранить новый пароль")}</button></form>;
 }
