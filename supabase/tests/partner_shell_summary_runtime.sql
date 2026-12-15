@@ -26,6 +26,16 @@ begin
   end if;
   assert not has_function_privilege('anon','public.get_partner_shell_summary_v1(uuid)','EXECUTE');
   assert has_function_privilege('authenticated','public.get_partner_shell_summary_v1(uuid)','EXECUTE');
+  assert not has_table_privilege('authenticated', 'public.partner_order_history_bootstrap_state', 'SELECT');
+  assert not exists (
+    select from pg_proc p, lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl
+    where p.oid in ('public.get_partner_shell_summary_v1(uuid)'::regprocedure,
+                    'private.partner_shell_summary_v1(uuid)'::regprocedure)
+      and (acl.grantee = 0 or has_function_privilege('anon',p.oid,'EXECUTE')
+        or has_function_privilege('service_role',p.oid,'EXECUTE')
+        or p.prosecdef <> (p.pronamespace='private'::regnamespace)
+        or not coalesce(p.proconfig @> array['search_path=""'],false))
+  );
   select m.user_id, m.company_id into strict actor, company
     from public.company_memberships m join auth.users u on u.id=m.user_id
     where u.email='b2b-qa-partner@example.test' and m.status='active';
@@ -107,6 +117,28 @@ begin
   summary := public.get_partner_shell_summary_v1(other_company);
   assert summary->'priceName'='null'::jsonb and summary->'cart'='null'::jsonb and summary->>'needsBootstrap'='false';
   raise notice 'PASS actor isolation, permission revocation and anon ACL';
+
+  -- Change only this fixture's membership within the rollback transaction.
+  update public.company_memberships set status='suspended' where id=member_id;
+  insert into public.company_memberships(user_id,company_id,role_id,status)
+    select other_actor,company,m.role_id,'active' from public.company_memberships m where m.id=member_id;
+  set local role authenticated;
+  begin
+    perform public.get_partner_shell_summary_v1(other_company);
+    raise exception 'Previous company still accessible';
+  exception when insufficient_privilege then null;
+  end;
+  summary := public.get_partner_shell_summary_v1(company);
+  assert summary#>'{cart,choices}'='[]'::jsonb;
+  assert summary->>'priceName'=label;
+  perform set_config('request.jwt.claim.sub','',true);
+  begin
+    perform public.get_partner_shell_summary_v1(company);
+    raise exception 'Missing identity accepted';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+  raise notice 'PASS switched company, suspended membership and missing identity';
 end;
 $$;
 rollback;

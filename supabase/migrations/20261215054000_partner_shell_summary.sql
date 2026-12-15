@@ -1,7 +1,10 @@
 -- Read-only cabinet projection. No side effects on carts, prices or bootstrap state.
 -- The caller supplies only the company selected by the server. Recheck membership
 -- and all visibility decisions here, including when called directly over PostgREST.
-create function public.get_partner_shell_summary_v1(target_company_id uuid)
+-- Bootstrap state has no client SELECT grant. As in get_partner_cart_workspace,
+-- enforce orders.manage + actor ownership once, even for many parked carts.
+-- Keep privileged execution in the unexposed schema. No schema or table grants.
+create function private.partner_shell_summary_v1(target_company_id uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
   actor uuid := auth.uid();
@@ -65,6 +68,15 @@ begin
   return jsonb_build_object('priceName', price_name, 'cart', cart_header, 'needsBootstrap', needs_bootstrap);
 end;
 $$;
+
+revoke all on function private.partner_shell_summary_v1(uuid) from public, anon, service_role;
+grant execute on function private.partner_shell_summary_v1(uuid) to authenticated;
+
+-- Bind the private function at definition time. The API role needs no USAGE
+-- on private and cannot pass an actor, price reference or permission list.
+create function public.get_partner_shell_summary_v1(target_company_id uuid)
+returns jsonb language sql stable security invoker set search_path = ''
+return private.partner_shell_summary_v1(target_company_id);
 
 revoke all on function public.get_partner_shell_summary_v1(uuid) from public, anon, service_role;
 grant execute on function public.get_partner_shell_summary_v1(uuid) to authenticated;

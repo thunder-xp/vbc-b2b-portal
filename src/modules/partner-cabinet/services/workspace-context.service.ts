@@ -70,7 +70,7 @@ export type PartnerShellSummary = {
 
 export interface PartnerPriceTypeReadModel {
   findName(externalReference: string): Promise<string | null>;
-  readSummary?(companyId: string): Promise<PartnerShellSummary>;
+  readSummary?(companyId: string): Promise<PartnerShellSummary | null>;
 }
 
 export interface PartnerHistoryBootstrapEnsurer {
@@ -103,14 +103,9 @@ export class DefaultPartnerWorkspaceContextService
   }
 
   // Keep the cart and queue hint out of the public workspace action response.
-  private readonly readShell = cacheAccessRead(async (_userId: string, companyId: string) => {
-    try {
-      return (await this.priceTypeReadModel.readSummary?.(companyId)) ?? null;
-    } catch {
-      // Missing migration or transient failure: retain the legacy authorized reads and enqueue.
-      return null;
-    }
-  });
+  private readonly readShell = cacheAccessRead(async (_userId: string, companyId: string) =>
+    (await this.priceTypeReadModel.readSummary?.(companyId)) ?? null,
+  );
 
   async getCartHeader(context: PartnerWorkspaceContext): Promise<CartHeaderDto | null | undefined> {
     if (!context.companyId || !context.capabilities.productCard.canAddToOrder) return null;
@@ -226,7 +221,8 @@ export class DefaultPartnerWorkspaceContextService
         new Set(permissionContext.effectivePermissionCodes),
       ),
     };
-    if (this.historyBootstrapEnsurer && (summary?.needsBootstrap ?? true)) {
+    if (this.historyBootstrapEnsurer && permissionContext.effectivePermissionCodes.includes("orders.view")
+      && (summary?.needsBootstrap ?? true)) {
       await this.scheduleDeferredTask(() =>
         this.ensureHistoryBootstrap(context.companyId!, userId),
       );

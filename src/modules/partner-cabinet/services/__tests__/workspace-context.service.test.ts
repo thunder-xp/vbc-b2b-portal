@@ -54,8 +54,8 @@ describe("DefaultPartnerWorkspaceContextService", () => {
     expect(findName).not.toHaveBeenCalled();
   });
 
-  it("retains authorized fallback reads and first-access recovery if the projection is unavailable", async () => {
-    const readSummary = vi.fn().mockRejectedValue(new Error("RPC unavailable"));
+  it("retains authorized fallback reads and first-access recovery on the pre-migration schema", async () => {
+    const readSummary = vi.fn().mockResolvedValue(null);
     const findName = vi.fn().mockResolvedValue("GOLD");
     const ensureFirstAccess = vi.fn();
     const workspace = service({ priceTypeReadModel: { findName, readSummary }, historyBootstrapEnsurer: { ensureFirstAccess } });
@@ -67,6 +67,17 @@ describe("DefaultPartnerWorkspaceContextService", () => {
     expect(readSummary).toHaveBeenCalledOnce();
     expect(findName).toHaveBeenCalledOnce();
     expect(ensureFirstAccess).toHaveBeenCalledOnce();
+  });
+
+  it.each(["42501", "PGRST301", "57014"])("does not issue fallback reads after a rejected summary (%s)", async (code) => {
+    const error = Object.assign(new Error("projection rejected"), { code });
+    const readSummary = vi.fn().mockRejectedValue(error);
+    const findName = vi.fn();
+    const ensureFirstAccess = vi.fn();
+    const workspace = service({ priceTypeReadModel: { findName, readSummary }, historyBootstrapEnsurer: { ensureFirstAccess } });
+    await expect(workspace.getWorkspaceContext("partner-1")).rejects.toBe(error);
+    expect(findName).not.toHaveBeenCalled();
+    expect(ensureFirstAccess).not.toHaveBeenCalled();
   });
 
   it("never exposes a price label or project selector without the effective permissions", async () => {
