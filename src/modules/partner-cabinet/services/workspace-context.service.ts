@@ -17,6 +17,7 @@ import {
 } from "../../access-control/types";
 import { getReleaseMetadata } from "../../../lib/observability/release-metadata";
 import { OrderHistoryBootstrapRepositoryError } from "../../orders/repositories";
+import type { CartHeaderDto } from "../../orders/services/cart.service";
 import { cacheAccessRead } from "@/src/modules/access-control/services/access-read-scope";
 import {
   resolveWorkspaceCapabilities,
@@ -61,8 +62,15 @@ export interface PartnerWorkspaceContextService {
   getWorkspaceContext(userId: string): Promise<PartnerWorkspaceContext>;
 }
 
+export type PartnerShellSummary = {
+  priceName: string | null;
+  cart: CartHeaderDto | null;
+  needsBootstrap: boolean;
+};
+
 export interface PartnerPriceTypeReadModel {
   findName(externalReference: string): Promise<string | null>;
+  readSummary?(companyId: string): Promise<PartnerShellSummary | null>;
 }
 
 export interface PartnerHistoryBootstrapEnsurer {
@@ -92,6 +100,16 @@ export class DefaultPartnerWorkspaceContextService
 
   async getWorkspaceContext(userId: string): Promise<PartnerWorkspaceContext> {
     return this.resolveWorkspaceContext(userId);
+  }
+
+  // Keep the cart and queue hint out of the public workspace action response.
+  private readonly readShell = cacheAccessRead(async (_userId: string, companyId: string) =>
+    (await this.priceTypeReadModel.readSummary?.(companyId)) ?? null,
+  );
+
+  async getCartHeader(context: PartnerWorkspaceContext): Promise<CartHeaderDto | null | undefined> {
+    if (!context.companyId || !context.capabilities.productCard.canAddToOrder) return null;
+    return (await this.readShell(context.userId, context.companyId))?.cart;
   }
 
   private async loadWorkspaceContext(userId: string): Promise<PartnerWorkspaceContext> {
@@ -174,8 +192,9 @@ export class DefaultPartnerWorkspaceContextService
       permissionContext.effectivePermissionCodes.includes(
         "pricing.partner_price.view",
       );
-    const priceTypeName = canViewPartnerPrice
-      ? await this.resolvePriceTypeName(priceTypeReference)
+    const summary = await this.readShell(userId, activeContext.company.id);
+    const priceTypeName = canViewPartnerPrice && priceTypeReference
+      ? summary ? summary.priceName : await this.resolvePriceTypeName(priceTypeReference)
       : null;
     const accessState: PartnerWorkspaceAccessState = priceTypeReference ? "active" : "missing_price_type";
 
@@ -202,7 +221,8 @@ export class DefaultPartnerWorkspaceContextService
         new Set(permissionContext.effectivePermissionCodes),
       ),
     };
-    if (this.historyBootstrapEnsurer) {
+    if (this.historyBootstrapEnsurer && permissionContext.effectivePermissionCodes.includes("orders.view")
+      && (summary?.needsBootstrap ?? true)) {
       await this.scheduleDeferredTask(() =>
         this.ensureHistoryBootstrap(context.companyId!, userId),
       );

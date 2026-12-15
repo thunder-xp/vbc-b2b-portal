@@ -10,7 +10,7 @@ import { PartnerHeader } from "./PartnerHeader";
 import { PartnerMobileNavigation } from "./PartnerMobileNavigation";
 import { PartnerLocaleProvider, type PartnerLocale } from "../../partner-locale";
 import { CartWorkspaceProvider } from "../../orders/components/CartWorkspaceProvider";
-import type { CartWorkspaceDto } from "../../orders/services/cart.service";
+import type { CartHeaderDto } from "../../orders/services/cart.service";
 import { LiveCommerceSelectionProvider } from "../../catalog/components/LiveCommerceSelectionProvider";
 import { PartnerDesktopSidebar } from "./PartnerDesktopSidebar";
 import formStyles from "./PartnerFormStandard.module.css";
@@ -31,7 +31,7 @@ export type PartnerWorkspaceShellContext = {
   accessState: PartnerWorkspaceAccessState;
   navigation: WorkspaceNavigationItem[];
   cartItemCount: number;
-  cartWorkspace?: CartWorkspaceDto | null;
+  cartWorkspace?: CartHeaderDto | null;
   notificationSummary: NotificationSummary;
   productCard?: ProductCardCapabilityModel;
   canAddSelectionToCart?: boolean;

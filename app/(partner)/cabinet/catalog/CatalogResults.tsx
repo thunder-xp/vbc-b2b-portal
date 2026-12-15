@@ -88,6 +88,16 @@ async function renderCatalogResults({
   workspacePromise,
 }: Omit<Props, "performanceMeasurement">) {
   const copy = getCatalogCopy(locale);
+  // Overlap one independent facet read with the product page. Its action
+  // still checks catalog access. Keep brands behind the results boundary.
+  const facetsPromise = workspacePromise.then((workspace) =>
+    workspace.success && workspace.data.companyId
+      ? listCatalogFacetsAction({
+          attributeFilters, availability, brandId, categoryId, categoryIds,
+          collection, merchandisingLabel, period, search,
+        })
+      : null,
+  );
   const [productsResult, workspaceContextResult] = await Promise.all([
     productsPromise,
     workspacePromise,
@@ -147,6 +157,7 @@ async function renderCatalogResults({
     <div className="grid min-w-0 gap-3 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-6">
       <Suspense fallback={<CatalogFacetFallback copy={copy} />}>
         <CatalogFacetResults
+          facetsPromise={facetsPromise}
           {...state}
           locale={locale}
           performanceMeasurement={facetPerformanceMeasurement}
@@ -176,6 +187,7 @@ async function renderCatalogResults({
 }
 
 type FacetProps = Pick<Props, "attributeFilters" | "availability" | "brandId" | "categoryId" | "categoryIds" | "categorySet" | "collection" | "explicitAll" | "locale" | "merchandisingLabel" | "period" | "search" | "sort"> & {
+  facetsPromise: Promise<Awaited<ReturnType<typeof listCatalogFacetsAction>> | null>;
   recognizedCount: number;
   showPriceRange: boolean;
   showAvailability: boolean;
@@ -190,6 +202,7 @@ export async function CatalogFacetResults({
 }
 
 async function renderCatalogFacetResults({
+  facetsPromise,
   attributeFilters,
   availability,
   categoryId,
@@ -208,19 +221,7 @@ async function renderCatalogFacetResults({
   showAvailability,
   totalCount,
 }: FacetProps) {
-  const brandsPromise = listCatalogBrandsAction();
-  const result = await listCatalogFacetsAction({
-    attributeFilters,
-    availability,
-    brandId,
-    categoryId,
-    categoryIds,
-    collection,
-    merchandisingLabel,
-    period,
-    search,
-  });
-  const brands = await brandsPromise;
+  const [result, brands] = await Promise.all([facetsPromise, listCatalogBrandsAction()]);
   return <CatalogFilters
     brands={brands.success ? brands.data : []}
     recognizedCount={recognizedCount}
@@ -238,7 +239,7 @@ async function renderCatalogFacetResults({
     locale={locale}
     merchandisingLabel={merchandisingLabel}
     period={period}
-    facets={result.success ? result.data : []}
+    facets={result?.success ? result.data : []}
     search={search}
     sort={sort}
   />;
