@@ -6,13 +6,13 @@ import { createContext, useContext, useEffect, useRef, useState, useTransition, 
 import type { ActionResult } from "../../access-control/actions/action-result";
 import { getCartWorkspaceCopy, usePartnerLocale } from "../../partner-locale";
 import { getCartWorkspaceAction } from "../actions/cart.actions";
-import type { CartWorkspaceDto } from "../services/cart.service";
+import type { CartHeaderDto, CartWorkspaceDto } from "../services/cart.service";
 import { notifyAuthoritativeCartCount } from "./cart-badge-events";
 
 type WorkspaceMutation = () => Promise<ActionResult<CartWorkspaceDto>>;
 type AddMutation = (cartId: string | null) => Promise<number | boolean>;
 type CartWorkspace = {
-  workspace: CartWorkspaceDto | null;
+  workspace: CartHeaderDto | null;
   busy: boolean;
   change: (operation: WorkspaceMutation, confirmation?: string) => Promise<boolean>;
   add: (operation: AddMutation) => Promise<boolean>;
@@ -32,7 +32,7 @@ export function useCartWorkspace() {
   return { ...context, copy, active, name: active?.name ?? copy.main };
 }
 
-export function CartWorkspaceProvider({ initial, children }: { initial: CartWorkspaceDto | null; children: ReactNode }) {
+export function CartWorkspaceProvider({ initial, children }: { initial: CartHeaderDto | null; children: ReactNode }) {
   const router = useRouter();
   const copy = getCartWorkspaceCopy(usePartnerLocale());
   const [override, setOverride] = useState<{ base: typeof initial; value: CartWorkspaceDto } | null>(null);

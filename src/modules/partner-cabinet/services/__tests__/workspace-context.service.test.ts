@@ -9,6 +9,7 @@ import type {
   UserProfileService,
 } from "../../../access-control/services";
 import { InvalidStateError, NotFoundError } from "../../../access-control/services";
+import { withAccessReads } from "../../../access-control/services/access-read-scope";
 import {
   AccessRequestStatus,
   CompanyStatus,
@@ -27,6 +28,55 @@ import {
 } from "../workspace-context.service";
 
 describe("DefaultPartnerWorkspaceContextService", () => {
+  it("shares the authorized shell only within a request and keeps internal hints off the action DTO", async () => {
+    const cart = { activeCartId: null, carts: [] };
+    const findName = vi.fn();
+    const readSummary = vi.fn().mockResolvedValueOnce({ priceName: "GOLD", needsBootstrap: false, cart })
+      .mockResolvedValueOnce({ priceName: "SILVER", needsBootstrap: true, cart: null });
+    const ensureFirstAccess = vi.fn();
+    const workspace = service({ priceTypeReadModel: { findName, readSummary }, historyBootstrapEnsurer: { ensureFirstAccess } });
+    await withAccessReads(async () => {
+      const context = await workspace.getWorkspaceContext("partner-1");
+      expect(context.priceTypeName).toBe("GOLD");
+      expect(context).not.toHaveProperty("cart");
+      expect(context).not.toHaveProperty("needsBootstrap");
+      expect(await workspace.getCartHeader(context)).toEqual(cart);
+      expect(readSummary).toHaveBeenCalledExactlyOnceWith("company-1");
+      expect(ensureFirstAccess).not.toHaveBeenCalled();
+    });
+    await withAccessReads(async () => {
+      const context = await workspace.getWorkspaceContext("partner-1");
+      expect(context.priceTypeName).toBe("SILVER");
+      expect(await workspace.getCartHeader(context)).toBeNull();
+    });
+    expect(readSummary).toHaveBeenCalledTimes(2);
+    expect(ensureFirstAccess).toHaveBeenCalledExactlyOnceWith("company-1", "partner-1");
+    expect(findName).not.toHaveBeenCalled();
+  });
+
+  it("retains authorized fallback reads and first-access recovery if the projection is unavailable", async () => {
+    const readSummary = vi.fn().mockRejectedValue(new Error("RPC unavailable"));
+    const findName = vi.fn().mockResolvedValue("GOLD");
+    const ensureFirstAccess = vi.fn();
+    const workspace = service({ priceTypeReadModel: { findName, readSummary }, historyBootstrapEnsurer: { ensureFirstAccess } });
+    await withAccessReads(async () => {
+      const context = await workspace.getWorkspaceContext("partner-1");
+      expect(context.priceTypeName).toBe("GOLD");
+      expect(await workspace.getCartHeader(context)).toBeUndefined();
+    });
+    expect(readSummary).toHaveBeenCalledOnce();
+    expect(findName).toHaveBeenCalledOnce();
+    expect(ensureFirstAccess).toHaveBeenCalledOnce();
+  });
+
+  it("never exposes a price label or project selector without the effective permissions", async () => {
+    const readSummary = vi.fn().mockResolvedValue({ priceName: "GOLD", needsBootstrap: false, cart: { carts: [] } });
+    const workspace = service({ hasCommercialPermission: false, priceTypeReadModel: { findName: vi.fn(), readSummary } });
+    const context = await workspace.getWorkspaceContext("partner-1");
+    expect(context.priceTypeName).toBeNull();
+    expect(await workspace.getCartHeader(context)).toBeNull();
+  });
+
   it("serves company logos through a bounded image transform", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
     const context = await service({
@@ -257,7 +307,7 @@ function service(fixtures: Fixtures = {}) {
       if (fixtures.permissionLookupFails) throw new Error("unavailable permissions");
       const permissionCodes = fixtures.hasCommercialPermission === false
         ? []
-        : ["catalog.view", "pricing.partner_price.view", "pricing.retail_price.view", "stock.view", "orders.create", "documents.view_company"];
+        : ["catalog.view", "pricing.partner_price.view", "pricing.retail_price.view", "stock.view", "orders.create", "orders.manage", "orders.view", "documents.view_company"];
       return {
         userId: currentProfile.id, companyId: currentCompany.id,
         profileStatus: currentProfile.status, companyStatus: currentCompany.status,

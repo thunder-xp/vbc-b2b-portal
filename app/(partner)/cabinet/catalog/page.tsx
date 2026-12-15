@@ -53,6 +53,7 @@ async function renderCatalogPage({ searchParams }: CatalogPageProps) {
   const copy = getCatalogCopy(locale);
   const routeState = parseCatalogRouteState(params);
   const initialViewMode = parseCatalogViewMode(cookieStore.get(CATALOG_VIEW_COOKIE)?.value);
+  const workspacePromise = measurePerformanceStage("catalog", "commercial_context", getPartnerWorkspaceContextAction);
   const categoriesResult = await measurePerformanceStage(
     "catalog",
     "taxonomy",
@@ -92,7 +93,6 @@ async function renderCatalogPage({ searchParams }: CatalogPageProps) {
     attributeFilters: routeState.attributeFilters, collection: routeState.collection,
     merchandisingLabel: routeState.merchandisingLabel, period: routeState.period,
   };
-  const workspacePromise = measurePerformanceStage("catalog", "commercial_context", getPartnerWorkspaceContextAction);
   const resultsPerformanceMeasurement = deferRoutePerformance();
   const searchStarted = performance.now();
 

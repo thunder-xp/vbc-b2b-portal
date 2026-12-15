@@ -117,6 +117,11 @@ export type EstimateToCartPreviewLine = EstimateToCartSourceLine & {
 export type EstimateToCartResult = EstimateCartTransferResult;
 
 export type CartWorkspaceDto = CartWorkspace;
+// The selector needs line counts for every project, but units only for the active one.
+export type CartHeaderDto = {
+  activeCartId: string | null;
+  carts: Array<Omit<CartWorkspaceDto["carts"][number], "totalUnitCount"> & { totalUnitCount?: number }>;
+};
 
 export interface CartService {
   getWorkspace(userId: string): Promise<CartWorkspaceDto>;

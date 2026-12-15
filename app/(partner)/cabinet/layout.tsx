@@ -5,6 +5,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { getPartnerWorkspaceContextAction } from "@/src/modules/partner-cabinet/actions/workspace-context.action";
+import { createPartnerWorkspaceContextService } from "@/src/modules/partner-cabinet/actions/workspace-context.factory";
+import type { PartnerWorkspaceContext } from "@/src/modules/partner-cabinet/services/workspace-context.service";
 import { partnerAppearance } from "@/src/modules/partner-cabinet/components/appearance";
 import { PartnerLayout } from "@/src/modules/partner-cabinet/components/PartnerLayout";
 import { buildQuickActions } from "@/src/modules/partner-cabinet/services";
@@ -14,6 +16,13 @@ import { getCartWorkspaceAction } from "@/src/modules/orders/actions/cart.action
 import { getPartnerLocale } from "@/src/modules/partner-locale/server";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
+
+async function loadCartHeader(context: PartnerWorkspaceContext) {
+  const summary = await createPartnerWorkspaceContextService().getCartHeader(context);
+  if (summary !== undefined) return summary;
+  const workspaceResult = await getCartWorkspaceAction();
+  return workspaceResult?.success ? workspaceResult.data : null;
+}
 
 export default async function CabinetLayout({ children }: { children: ReactNode }) {
   const [result, locale, cookieStore] = await Promise.all([getPartnerWorkspaceContextAction(), getPartnerLocale(), cookies()]);
@@ -30,13 +39,13 @@ export default async function CabinetLayout({ children }: { children: ReactNode 
     redirect("/onboarding/waiting");
   }
 
-  const [workspaceResult, notificationSummaryResult] = await Promise.all([
-    context.capabilities.productCard.canAddToOrder ? getCartWorkspaceAction() : null,
+  const [cartWorkspace, notificationSummaryResult, appearance] = await Promise.all([
+    loadCartHeader(context),
     getNotificationSummaryAction(),
+    partnerAppearance(context.userId),
   ]);
-  const cartWorkspace = workspaceResult?.success ? workspaceResult.data : null;
   const shell = {
-    appearance: await partnerAppearance(context.userId),
+    appearance,
     locale,
     userDisplayName: context.userDisplayName,
     userEmail: context.userEmail,
