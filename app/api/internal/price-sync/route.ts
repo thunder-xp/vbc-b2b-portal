@@ -47,7 +47,6 @@ export async function POST(request: Request) {
     try {
       await launchPriceSync(
         parsed.data.syncId,
-        new URL(request.url).origin,
         parsed.data.continuationHopsRemaining - 1,
       );
     } catch {

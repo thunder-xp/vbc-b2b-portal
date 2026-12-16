@@ -14,13 +14,13 @@ export async function GET(request: Request) {
   }
 
   if (request.headers.get("x-sync-signal") === "checkpoint") {
-    after(async () => { await resume(request); });
+    after(async () => { await resume(); });
     return NextResponse.json({ accepted: true }, { status: 202 });
   }
-  return resume(request);
+  return resume();
 }
 
-async function resume(request: Request) {
+async function resume() {
   const service = createChunkedStockSyncService(getOneCEnv());
   let state = await service.getState();
   let heartbeat: Awaited<ReturnType<typeof service.heartbeat>> = fallbackHeartbeat(state);
@@ -43,7 +43,7 @@ async function resume(request: Request) {
       const recovered = "resumed" in recovery ? recovery.resumed : recovery.started;
       if (recovered && state.activeSyncId) {
         try {
-          await launchStockSync(state.activeSyncId, new URL(request.url).origin);
+          await launchStockSync(state.activeSyncId);
         } catch {
           console.warn({ event: "stock_sync_watchdog_launch_deferred", syncId: state.activeSyncId });
         }
@@ -62,7 +62,7 @@ async function resume(request: Request) {
   const result = await service.continue(state.activeSyncId);
   if (result.needsContinuation) {
     try {
-      await launchStockSync(state.activeSyncId, new URL(request.url).origin);
+      await launchStockSync(state.activeSyncId);
     } catch {
       console.warn({ event: "stock_sync_watchdog_chain_deferred", syncId: state.activeSyncId });
     }

@@ -1,7 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
-
 import { failureFromError, success, type ActionResult } from "../../access-control/actions/action-result";
 import { requireAdminPermission } from "../../admin/services";
 import { getOneCCommercialRatesEnv, getOneCEnv } from "../../../lib/env";
@@ -25,7 +23,6 @@ export type CommercialSyncAllResult = {
 export async function syncAllCommercialDataAction(): Promise<ActionResult<CommercialSyncAllResult>> {
   try {
     await requireAdminPermission("admin.integrations.manage");
-    const origin = requestOrigin(await headers());
     const result: CommercialSyncAllResult = {
       rates: "failed",
       prices: "deferred",
@@ -42,7 +39,7 @@ export async function syncAllCommercialDataAction(): Promise<ActionResult<Commer
         step: "rates",
         errorType: error instanceof Error ? error.name : typeof error,
       });
-      await startStock(origin, result);
+      await startStock(result);
       return success("Проверка курса не выполнена. Цены не запускались; остатки и поступления обрабатываются независимо.", result);
     }
 
@@ -56,7 +53,7 @@ export async function syncAllCommercialDataAction(): Promise<ActionResult<Commer
     }
 
     try {
-      await launchPriceSync(priceStart.state.activeSyncId, origin);
+      await launchPriceSync(priceStart.state.activeSyncId);
       result.prices = "queued";
       // The persisted price continuation starts stock only after successful price publication.
       result.stock = "deferred";
@@ -67,7 +64,7 @@ export async function syncAllCommercialDataAction(): Promise<ActionResult<Commer
         : "Price worker launch failed.";
       await priceService.failLaunch(priceStart.state.activeSyncId, safeError);
       result.prices = "failed";
-      await startStock(origin, result);
+      await startStock(result);
     }
 
     return success("Обновление коммерческих данных запущено.", result);
@@ -76,7 +73,7 @@ export async function syncAllCommercialDataAction(): Promise<ActionResult<Commer
   }
 }
 
-async function startStock(origin: string, result: CommercialSyncAllResult): Promise<void> {
+async function startStock(result: CommercialSyncAllResult): Promise<void> {
   const stockService = createChunkedStockSyncService(getOneCEnv());
   const stockStart = await stockService.start("manual");
   if (!stockStart.started || !stockStart.state.activeSyncId) {
@@ -85,7 +82,7 @@ async function startStock(origin: string, result: CommercialSyncAllResult): Prom
     return;
   }
   try {
-    await launchStockSync(stockStart.state.activeSyncId, origin);
+    await launchStockSync(stockStart.state.activeSyncId);
     result.stock = "queued";
     result.arrivals = "queued";
   } catch (error) {
@@ -96,11 +93,4 @@ async function startStock(origin: string, result: CommercialSyncAllResult): Prom
     result.stock = "failed";
     result.arrivals = "failed";
   }
-}
-
-function requestOrigin(value: Headers): string {
-  const protocol = value.get("x-forwarded-proto") ?? "https";
-  const host = value.get("x-forwarded-host") ?? value.get("host");
-  if (!host) throw new Error("Application origin is unavailable.");
-  return `${protocol}://${host}`;
 }

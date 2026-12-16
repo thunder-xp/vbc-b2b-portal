@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   }
   const syncId = start.state.activeSyncId;
   after(async () => {
-    try { await launchStockSync(syncId, new URL(request.url).origin); }
+    try { await launchStockSync(syncId); }
     catch (error) { await service.failLaunch(syncId, error instanceof Error ? error.message : "Stock continuation launch failed."); }
   });
   console.info({ event: "sync_started", domain: "stock_arrivals", runId: syncId, triggerResponseDurationMs: Date.now() - triggerStartedAt, deployedCommitSha: process.env.VERCEL_GIT_COMMIT_SHA?.trim() || "local" });

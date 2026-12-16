@@ -9,7 +9,9 @@ describe("commercial signal isolation", () => {
   const request = vi.fn();
   const hint = (data: unknown) => rpc.mockReturnValue({abortSignal: async () => ({data})});
   beforeEach(() => {
-    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://portal.example");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://nsd.md");
     vi.stubEnv("CRON_SECRET", "fixture");
     vi.stubGlobal("fetch", request);
     request.mockResolvedValue({status: 202});
@@ -30,7 +32,7 @@ describe("commercial signal isolation", () => {
     hint({prices:true,stock:false});
     await signalCommercialSync(false);
     expect(request).toHaveBeenCalledOnce();
-    expect(String(request.mock.calls[0][0])).toBe("https://portal.example/api/cron/price-sync-resume");
+    expect(String(request.mock.calls[0][0])).toBe("https://www.nsd.md/api/cron/price-sync-resume");
     expect(request.mock.calls[0][1]).toMatchObject({redirect:"error",headers:{Authorization:"Bearer fixture","x-sync-signal":"checkpoint"}});
   });
 
@@ -42,6 +44,19 @@ describe("commercial signal isolation", () => {
     hint({prices:true});
     await signalCommercialSync(true);
     expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([200, 308, 401, 503])("leaves HTTP %s unacknowledged and defers to recovery", async status => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      hint({ prices: true });
+      request.mockResolvedValueOnce({ status });
+      await signalCommercialSync(false);
+      expect(request).toHaveBeenCalledOnce();
+      expect(log).toHaveBeenCalledWith({ event: "commercial_sync_signal_deferred", worker: "price", backup: false });
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("contains database and configuration failures",async () => {

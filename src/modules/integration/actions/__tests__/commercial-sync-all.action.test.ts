@@ -16,10 +16,7 @@ vi.mock("../../../admin/services", () => ({
   requireAdminPermission: mocks.requireAdminPermission,
 }));
 
-vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ host: "portal.example", "x-forwarded-proto": "https" }),
-}));
-vi.mock("../../../../lib/env", () => ({ getOneCEnv: () => ({}) }));
+vi.mock("../../../../lib/env", () => ({ getOneCEnv: () => ({}), getOneCCommercialRatesEnv: () => ({}) }));
 vi.mock("../../../access-control/actions/service-factory", () => ({
   getAuthenticatedUserId: async () => "internal-1",
   createUserProfileService: () => ({ ensureActiveUser: mocks.ensureActiveUser }),
@@ -61,7 +58,7 @@ describe("manual commercial synchronization sequence", () => {
     const result = await syncAllCommercialDataAction();
     expect(result.success).toBe(true);
     expect(mocks.rateSync.mock.invocationCallOrder[0]).toBeLessThan(mocks.priceStart.mock.invocationCallOrder[0]!);
-    expect(mocks.launchPrice).toHaveBeenCalledWith("price-1", "https://portal.example");
+    expect(mocks.launchPrice).toHaveBeenCalledWith("price-1");
     expect(mocks.stockStart).not.toHaveBeenCalled();
     if (result.success) expect(result.data).toEqual({
       rates: "completed",
@@ -76,7 +73,7 @@ describe("manual commercial synchronization sequence", () => {
     const result = await syncAllCommercialDataAction();
     expect(result.success).toBe(true);
     expect(mocks.priceStart).not.toHaveBeenCalled();
-    expect(mocks.launchStock).toHaveBeenCalledWith("stock-1", "https://portal.example");
+    expect(mocks.launchStock).toHaveBeenCalledWith("stock-1");
     if (result.success) expect(result.data).toEqual({
       rates: "failed",
       prices: "deferred",
