@@ -21,13 +21,13 @@ export async function GET(request: Request) {
   }
 
   if (request.headers.get("x-sync-signal") === "checkpoint") {
-    after(async () => { await resume(request); });
+    after(async () => { await resume(); });
     return NextResponse.json({ accepted: true }, { status: 202 });
   }
-  return resume(request);
+  return resume();
 }
 
-async function resume(request: Request) {
+async function resume() {
   const service = createChunkedPriceSyncService(getOneCEnv());
   const heartbeat = await service.heartbeat();
   let state = await service.getState();
@@ -38,7 +38,7 @@ async function resume(request: Request) {
       state = recovery.state;
       if (recovery.started && state.activeSyncId) {
         try {
-          await launchPriceSync(state.activeSyncId, new URL(request.url).origin);
+          await launchPriceSync(state.activeSyncId);
         } catch {
           console.warn({ event: "price_sync_watchdog_launch_deferred", syncId: state.activeSyncId });
         }
@@ -67,7 +67,7 @@ async function resume(request: Request) {
 
   if (result.needsContinuation && result.pagesProcessedThisInvocation > 0 && result.state.activeSyncId === state.activeSyncId) {
     try {
-      await launchPriceSync(state.activeSyncId, new URL(request.url).origin);
+      await launchPriceSync(state.activeSyncId);
     } catch {
       console.warn({
         event: "price_sync_watchdog_chain_deferred",
@@ -83,10 +83,7 @@ async function resume(request: Request) {
     const start = await stock.start(result.projection?.trigger ?? "scheduled");
     if (start.started && start.state.activeSyncId) {
       try {
-        await launchStockSync(
-          start.state.activeSyncId,
-          new URL(request.url).origin,
-        );
+        await launchStockSync(start.state.activeSyncId);
       } catch (error) {
         await stock.failLaunch(
           start.state.activeSyncId,

@@ -31,7 +31,7 @@ export async function GET(request: Request) {
 
   after(async () => {
     try {
-      await launchPriceSync(syncId, new URL(request.url).origin);
+      await launchPriceSync(syncId);
     } catch (error) {
       const safeError = error instanceof PriceSyncLaunchError
         ? error.safeMessage

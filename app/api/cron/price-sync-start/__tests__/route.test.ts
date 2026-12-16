@@ -49,7 +49,7 @@ describe("price synchronization daily start", () => {
     expect(mocks.start).toHaveBeenCalledWith("scheduled", "full_reconciliation");
     expect(mocks.launch).not.toHaveBeenCalled();
     await mocks.afterCallbacks[0]!();
-    expect(mocks.launch).toHaveBeenCalledWith("price-sync-1", "https://portal.example");
+    expect(mocks.launch).toHaveBeenCalledWith("price-sync-1");
   });
 
   it("does not launch a second run when the database lock is held", async () => {

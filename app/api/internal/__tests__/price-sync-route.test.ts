@@ -38,7 +38,7 @@ describe("internal price worker route", () => {
     expect(mocks.continueSync).not.toHaveBeenCalled();
     await mocks.afterCallbacks[0]!();
     expect(mocks.continueSync).toHaveBeenCalledOnce();
-    expect(mocks.launch).toHaveBeenCalledWith(syncId, "https://portal.example", 1);
+    expect(mocks.launch).toHaveBeenCalledWith(syncId, 1);
   });
 
   it("stops the immediate chain when the bounded hop budget is exhausted", async () => {

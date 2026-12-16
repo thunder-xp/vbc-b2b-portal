@@ -78,7 +78,7 @@ describe("commercial freshness cron routes", () => {
     await stockCron(request());
     expect(mocks.launchStock).not.toHaveBeenCalled();
     await mocks.afterCallbacks[0]!();
-    expect(mocks.launchStock).toHaveBeenCalledWith("sync-1", "https://portal.example");
+    expect(mocks.launchStock).toHaveBeenCalledWith("sync-1");
   });
 
   it("does not schedule active or full history work when the database lock is held", async () => {

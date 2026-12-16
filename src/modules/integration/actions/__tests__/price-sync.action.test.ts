@@ -21,7 +21,7 @@ describe("price sync actions", () => {
     const result = await syncPricesFromOneCAction();
     expect(result).toMatchObject({ success: true, data: { status: "queued" } });
     expect(mocks.start).toHaveBeenCalledWith("manual");
-    expect(mocks.launch).toHaveBeenCalledWith(state.activeSyncId, "https://portal.example");
+    expect(mocks.launch).toHaveBeenCalledWith(state.activeSyncId);
   });
 
   it("reads persisted state without contacting 1C", async () => {

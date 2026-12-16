@@ -1,7 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
-
 import { failureFromError, success, type ActionResult } from "../../access-control/actions/action-result";
 import { requireAdminPermission } from "../../admin/services";
 import { getOneCEnv } from "../../../lib/env";
@@ -18,9 +16,7 @@ export async function syncPricesFromOneCAction(): Promise<ActionResult<PriceSync
     const syncId = result.state.activeSyncId;
     if (result.started && syncId) {
       console.info({ event: "price_sync_queued", syncId, stage: result.state.currentStage, nextSkip: result.state.nextSkip, pagesProcessed: result.state.pagesProcessed, rowsScanned: result.state.rowsScanned });
-      const requestHeaders = await headers();
-      const origin = requestOrigin(requestHeaders);
-      try { await launchPriceSync(syncId, origin); }
+      try { await launchPriceSync(syncId); }
       catch (error) { const safeError = error instanceof PriceSyncLaunchError ? error.safeMessage : "Internal endpoint launch failed."; await service.failLaunch(syncId, safeError); throw error; }
     }
     return success(result.started ? "Price synchronization queued." : "Price synchronization is already running.", result.state);
@@ -74,9 +70,8 @@ export async function startRetailPriceHistoryBackfillAction(
       };
     }
 
-    const requestHeaders = await headers();
     try {
-      await launchPriceSync(syncId, requestOrigin(requestHeaders));
+      await launchPriceSync(syncId);
     } catch (error) {
       const safeError = error instanceof PriceSyncLaunchError
         ? error.safeMessage
@@ -90,8 +85,6 @@ export async function startRetailPriceHistoryBackfillAction(
     return failureFromError(error);
   }
 }
-
-function requestOrigin(value: Headers): string { const protocol = value.get("x-forwarded-proto") ?? "https"; const host = value.get("x-forwarded-host") ?? value.get("host"); if (!host) throw new Error("Application origin is unavailable."); return `${protocol}://${host}`; }
 
 function backfillErrorCode(code?: string, message?: string) {
   if (code === "55P03" || message?.includes("RETAIL_HISTORY_BACKFILL_LOCKED")) {

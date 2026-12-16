@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const result = await service.continue(syncId);
     if (!result.needsContinuation || !continuationHopsRemaining) return;
     try {
-      await launchStockSync(syncId, undefined, continuationHopsRemaining - 1);
+      await launchStockSync(syncId, continuationHopsRemaining - 1);
     } catch {
       console.warn({ event: "stock_sync_handoff_deferred", syncId });
     }

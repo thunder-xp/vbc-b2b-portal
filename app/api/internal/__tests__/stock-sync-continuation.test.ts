@@ -36,7 +36,7 @@ describe("bounded stock continuation", () => {
     mock.launch.mockRejectedValueOnce(new Error("signal lost"));
     expect((await send(2)).status).toBe(202);
     await mock.queue.mock.calls[0][0]();
-    expect(mock.launch).toHaveBeenCalledWith(syncId,undefined,1);
+    expect(mock.launch).toHaveBeenCalledWith(syncId,1);
     await send(0);
     await mock.queue.mock.calls[1][0]();
     mock.resume.mockResolvedValueOnce({needsContinuation:false});
