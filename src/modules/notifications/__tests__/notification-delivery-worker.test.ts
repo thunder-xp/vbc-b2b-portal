@@ -31,6 +31,16 @@ describe("NotificationDeliveryWorkerService", () => {
     expect(dependencies.adapter.send).not.toHaveBeenCalled();
   });
 
+  it("returns immediately after an empty claim without reserving or completing deliveries", async () => {
+    const { worker, repository, adapter } = makeDependencies();
+    repository.claim.mockResolvedValueOnce([]);
+    expect(await worker.run()).toMatchObject({ claimed: 0, attempts: [], durationMs: 0 });
+    expect(repository.claim).toHaveBeenCalledOnce();
+    expect(repository.reserveRateLimits).not.toHaveBeenCalled();
+    expect(repository.completeBatch).not.toHaveBeenCalled();
+    expect(adapter.send).not.toHaveBeenCalled();
+  });
+
   it("rechecks the kill switch after claim and immediately before SMTP invocation", async () => {
     const dependencies = makeDependencies();
     dependencies.repository.claim.mockImplementationOnce(async () => {

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   buildPublicCategoryContent,
+  loadPublicCategoryMetadata,
   needsPublicProductFallback,
   publicProductMetaDescription,
   resolvePublicProductDescription,
@@ -126,4 +127,18 @@ describe("public SEO content", () => {
     expect(first.length).toBeLessThanOrEqual(158);
     expect(first).not.toBe(second);
   });
+});
+
+it.each(["ru", "ro"] as const)("only loads base facets for fallback %s metadata", async (locale) => {
+  const facets = [{ key: "resolution", label: "MPx", values: [{ value: "4", count: 8 }], coverage: 8 }];
+  const read = vi.fn(async () => facets);
+  for (const category of [
+    { ...leaf, seoDescription: "SEO" },
+    { ...leaf, description: "Governed product description with enough editorial detail." },
+    { ...leaf, description: "N/A" },
+  ]) {
+    const { metaTitle, metaDescription } = buildPublicCategoryContent({ category, categories: [root, leaf], facets, locale });
+    expect(await loadPublicCategoryMetadata(category, locale, read)).toEqual({ metaTitle, metaDescription });
+  }
+  expect(read).toHaveBeenCalledExactlyOnceWith(leaf.slug, locale);
 });

@@ -36,6 +36,26 @@ describe("catalog product reference projection", () => {
     expect(result.every((item) => item.publicationState === "published")).toBe(true);
   });
 
+  it("loads one bounded batch in caller order and never retries a denied read via the legacy path", async () => {
+    const listReferenceProducts = vi.fn().mockResolvedValue([
+      { ...product("a", null), fallbackImageUrl: "/fallback.jpg" },
+      { ...product("b", "/main.jpg"), fallbackImageUrl: "/unused.jpg" },
+      { ...product("hidden", null), isVisible: false },
+    ]);
+    const listProducts = vi.fn();
+    const access = {
+      getOwnMemberships: vi.fn().mockResolvedValue([{ companyId: "company-1", status: "active" }]),
+      getActiveCompanyContext: vi.fn().mockResolvedValue({}),
+    } as unknown as CompanyAccessService;
+    const service = new DefaultCatalogService({ listProducts, listReferenceProducts } as unknown as CatalogRepository, access);
+    const rows = await service.getProductReferencesByIds("user-1", ["b", "a", "b", "hidden"]);
+    expect(rows.map((item) => item.thumbnail)).toEqual(["/main.jpg", "/fallback.jpg"]);
+    expect(listReferenceProducts).toHaveBeenCalledExactlyOnceWith(["b", "a", "hidden"]);
+    listReferenceProducts.mockRejectedValueOnce(new Error("denied"));
+    await expect(service.getProductReferencesByIds("user-1", ["a"])).rejects.toThrow("denied");
+    expect(listProducts).not.toHaveBeenCalled();
+  });
+
   it("excludes inactive and unpublished products", async () => {
     const repository = {
       listProducts: vi.fn().mockResolvedValue([

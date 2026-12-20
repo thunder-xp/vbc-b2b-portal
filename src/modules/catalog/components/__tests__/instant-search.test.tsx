@@ -45,6 +45,20 @@ describe("shared catalog suggestions", () => {
     vi.unstubAllGlobals();
   });
 
+  it("cancels the pending term during composition and queries only the committed value", async () => {
+    render(<CatalogSearch />);
+    const field = type("IP");
+    fireEvent.compositionStart(field);
+    type("IP ка");
+    await tick(300);
+    expect(fetch).not.toHaveBeenCalled();
+    type("IP камера");
+    fireEvent.compositionEnd(field);
+    await tick();
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(new URL(String(vi.mocked(fetch).mock.calls[0][0]), "https://example.test").searchParams.get("q")).toBe("IP камера");
+  });
+
   it("debounces typing, preserves filters and keeps short manual submissions native", async () => {
     render(<CatalogSearch hiddenFields={[{ name: "search", value: "old" }, { name: "brand", value: "wd" }]} sort="price_desc" />);
     const field = type("4");

@@ -39,6 +39,18 @@ describe("instant search API", () => {
     expect(JSON.stringify(data)).not.toMatch(/commercialOpportunity|grossProfit|conversionEvidence|private/);
   });
 
+  it("bounds six suggestions even when the repository returns oversized internal data", async () => {
+    const internal = "X".repeat(12_000);
+    const products = Array.from({ length: 10 }, (_, n) => ({ ...product, id: String(n), fullDescription: internal }));
+    const commercialViews = products.map(({ id }) => ({ ...partnerView, productId: id, internal }));
+    list.mockResolvedValue({ success: true, data: { products, commercialViews } });
+    const body = await (await partner(request())).text();
+    expect(JSON.parse(body).data).toHaveLength(6);
+    expect(new TextEncoder().encode(body).length).toBeLessThan(8_192);
+    expect(body).not.toContain(internal);
+    expect(list).toHaveBeenCalledOnce();
+  });
+
   it("does not reintroduce partner currency equivalents or inventory when server permission is absent", async () => {
     list.mockResolvedValue({ success: true, data: { products: [product], commercialViews: [
       { productId: "disk", partnerPrice: null, partnerPriceMdl: price, stock: null, retailPrice: price },

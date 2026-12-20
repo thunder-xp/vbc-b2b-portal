@@ -24,13 +24,18 @@ export async function GET(request: Request) {
       new SupabaseNotificationDeliveryRepository(),
       [new SmtpNotificationChannelAdapter(), createMoldcellSmsChannelAdapter()],
     ).run();
-    console.info({
-      event: "notification_delivery_worker_completed",
-      ...result,
-      executionRegion: process.env.VERCEL_REGION ?? null,
-      durationMs: Math.round(performance.now() - startedAt),
-      deployedCommitSha: process.env.VERCEL_GIT_COMMIT_SHA?.trim() || "local",
-    });
+    // Retain every delivery outcome and a ten-minute idle heartbeat.
+    // The scheduler, commercial signal and claim still run every minute.
+    if (result.claimed !== 0 || process.env.COMMUNICATION_OUTBOUND_KILL_SWITCH === "ON"
+      || new Date().getUTCMinutes() % 10 === 0) {
+      console.info({
+        event: "notification_delivery_worker_completed",
+        ...result,
+        executionRegion: process.env.VERCEL_REGION ?? null,
+        durationMs: Math.round(performance.now() - startedAt),
+        deployedCommitSha: process.env.VERCEL_GIT_COMMIT_SHA?.trim() || "local",
+      });
+    }
     return NextResponse.json(result, {
       headers: { "Cache-Control": "no-store" },
     });
