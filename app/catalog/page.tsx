@@ -8,7 +8,7 @@ import { PublicRetailShowcase } from "@/src/modules/public-retail/components/Pub
 import { PublicRetailShell } from "@/src/modules/public-retail/components/PublicRetailShell";
 import { PublicStructuredData } from "@/src/modules/public-retail/components/PublicStructuredData";
 import { publicRetailLocale, publicRetailVisibleCategories } from "@/src/modules/public-retail/presentation";
-import { buildPublicCategoryContent, type PublicCategoryContent } from "@/src/modules/public-retail/content";
+import { buildPublicCategoryContent, loadPublicCategoryMetadata, type PublicCategoryContent } from "@/src/modules/public-retail/content";
 import { buildPublicMetadata, publicBreadcrumbSchema, publicCatalogSeoState, publicCategorySeoDescription, publicLocalizedUrl } from "@/src/modules/public-retail/seo";
 import { getPublicRetailCategories, getPublicRetailCategoryFacets, getPublicRetailFacets, getPublicRetailProducts, getPublicRetailShowcase } from "@/src/modules/public-retail/server";
 import { parseCatalogAttributeFilters } from "@/src/modules/catalog/services/catalog-sort-state";
@@ -28,8 +28,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const categories = requestedCategory ? publicRetailVisibleCategories(await getPublicRetailCategories(locale)) : [];
   const state = publicCatalogSeoState(params, new Set(categories.map((category) => category.slug)));
   const category = categories.find((item) => item.slug === state.categorySlug);
-  const facets = category ? await getPublicRetailCategoryFacets(category.slug, locale) : [];
-  const content = category ? buildPublicCategoryContent({ category, categories, facets, locale }) : null;
+  const content = category ? await loadPublicCategoryMetadata(category, locale, getPublicRetailCategoryFacets) : null;
   const title = content
     ? content.metaTitle
     : locale === "ro" ? "Catalog de sisteme de securitate | Novotech" : "Каталог систем безопасности | Novotech";

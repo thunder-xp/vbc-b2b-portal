@@ -583,6 +583,20 @@ export class DefaultCatalogService implements CatalogService, ProductReferenceSe
     });
   }
 
+  private async referenceProducts(normalizedIds: string[]) {
+    if (this.catalogRepository.listReferenceProducts) {
+      return this.catalogRepository.listReferenceProducts(normalizedIds);
+    }
+    const [products, images] = await Promise.all([
+      this.catalogRepository.listProducts({ productIds: normalizedIds }),
+      this.catalogRepository.listProductImagesForProducts?.(normalizedIds) ?? Promise.resolve([]),
+    ]);
+    const imagesByProduct = Map.groupBy(images, (image) => image.productId);
+    return products.map((product) => ({
+      ...product, fallbackImageUrl: imagesByProduct.get(product.id)?.[0]?.url ?? null,
+    }));
+  }
+
   async getProductReferencesByIds(
     userId: string,
     productIds: string[],
@@ -591,18 +605,13 @@ export class DefaultCatalogService implements CatalogService, ProductReferenceSe
     const normalizedIds = [...new Set(productIds.map((id) => id.trim()).filter(Boolean))].slice(0, 200);
     if (!normalizedIds.length) return [];
 
-    const [products, images] = await Promise.all([
-      this.catalogRepository.listProducts({ productIds: normalizedIds }),
-      this.catalogRepository.listProductImagesForProducts?.(normalizedIds) ?? Promise.resolve([]),
-    ]);
-    const imagesByProduct = Map.groupBy(images, (image) => image.productId);
+    const products = await this.referenceProducts(normalizedIds);
     const productsById = new Map(products.map((product) => [product.id, product]));
 
     const references = normalizedIds.flatMap((productId) => {
       const product = productsById.get(productId);
       if (!product?.isActive || !product.isVisible) return [];
-      const fallback = imagesByProduct.get(productId)?.[0]?.url ?? null;
-      const thumbnail = product.imageSourceUrl ?? product.imageUrl ?? fallback;
+      const thumbnail = product.imageSourceUrl ?? product.imageUrl ?? product.fallbackImageUrl;
       return [{
         productId: product.id,
         slug: product.slug,

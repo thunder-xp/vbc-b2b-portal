@@ -46,6 +46,7 @@ export function InstantSearchInput<T extends InstantProduct>({
   categories = [], presentation, commercial, commercialHeader, details, id, initialSearch, label, locale, mode, onSelect, placeholder,
 }: Props<T>) {
   const input = useRef<HTMLInputElement>(null);
+  const composing = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -62,6 +63,7 @@ export function InstantSearchInput<T extends InstantProduct>({
   }
 
   function requestFor(field: HTMLInputElement) {
+    if (composing.current) return;
     const query = field.value.trim();
     if (!field.form || query.length < 2 || query.length > 100) return close();
     const params = new URLSearchParams();
@@ -174,6 +176,8 @@ export function InstantSearchInput<T extends InstantProduct>({
         data-catalog-toolbar-control={!retail || undefined}
         defaultValue={initialSearch} enterKeyHint="search" id={id} inputMode="search"
         name={mode === "catalog" ? "search" : "q"}
+        onCompositionStart={() => { composing.current = true; close(); }}
+        onCompositionEnd={(event) => { composing.current = false; requestFor(event.currentTarget); }}
         onChange={(event) => requestFor(event.currentTarget)} placeholder={placeholder} ref={input}
         spellCheck={false} type="search"
       />

@@ -136,6 +136,11 @@ export type UpsertCatalogProductInput = {
   isVisible: boolean;
 };
 
+export type CatalogReferenceRow = Pick<CatalogProduct,
+  "id" | "slug" | "sku" | "name" | "description" | "shortDescription" | "fullDescription"
+  | "imageSourceUrl" | "imageUrl" | "isActive" | "isVisible"
+> & { fallbackImageUrl: string | null };
+
 export interface CatalogRepository {
   searchSuggestions?(input: {
     companyId: string;
@@ -170,6 +175,7 @@ export interface CatalogRepository {
     input: UpsertCatalogProductInput,
   ): Promise<CatalogUpsertResult<CatalogProduct>>;
   listProductImages(productId: string): Promise<CatalogProductImage[]>;
+  listReferenceProducts?(productIds: string[]): Promise<CatalogReferenceRow[]>;
   listProductImagesForProducts?(productIds: string[]): Promise<CatalogProductImage[]>;
   listProductDocuments(productId: string): Promise<CatalogProductDocument[]>;
   listProductDocumentsForProducts(productIds: string[]): Promise<CatalogProductDocument[]>;

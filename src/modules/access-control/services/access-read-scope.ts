@@ -7,6 +7,10 @@ import { cache } from "react";
 // lifetime. Opt in only at read boundaries, never across an access mutation.
 const reads = new AsyncLocalStorage<Map<symbol, Map<string, Promise<unknown>>>>();
 
+export function hasAccessReadScope(): boolean {
+  return reads.getStore() !== undefined;
+}
+
 export function withAccessReads<T>(operation: () => Promise<T>): Promise<T> {
   return reads.run(new Map(), operation);
 }

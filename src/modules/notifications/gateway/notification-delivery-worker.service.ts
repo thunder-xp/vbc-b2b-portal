@@ -62,13 +62,12 @@ export class NotificationDeliveryWorkerService {
   }
 
   private async process(deliveries: ClaimedNotificationDelivery[]): Promise<NotificationWorkerResult> {
+    if (!deliveries.length) return emptyResult();
     const startedAt = performance.now();
-    const rateLimits = deliveries.length
-      ? await this.repository.reserveRateLimits(deliveries.map((delivery) => ({
-        deliveryId: delivery.deliveryId,
-        leaseToken: delivery.leaseToken,
-      })))
-      : [];
+    const rateLimits = await this.repository.reserveRateLimits(deliveries.map((delivery) => ({
+      deliveryId: delivery.deliveryId,
+      leaseToken: delivery.leaseToken,
+    })));
     const rateLimitByDelivery = new Map(rateLimits.map((result) => [result.deliveryId, result.outcome]));
     const attempts = await mapWithConcurrency(
       deliveries,

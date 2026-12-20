@@ -7,8 +7,10 @@ import {
 } from "../../access-control/actions/action-result";
 import {
   createCompanyAccessService,
+  createUserProfileService,
   getAuthenticatedUserId,
 } from "../../access-control/actions/service-factory";
+import { hasAccessReadScope } from "../../access-control/services/access-read-scope";
 import { SupabaseCatalogRepository } from "../repositories/supabase";
 import { createPricingInventoryService } from "../../pricing-inventory/actions/service-factory";
 import type {
@@ -35,7 +37,7 @@ export async function listCatalogProductsAction(
     const availability = normalizeCatalogAvailability(input.availability);
     const pricingInventoryService = createPricingInventoryService();
     const merchandisingLabel = normalizeMerchandisingLabel(input.merchandisingLabel);
-    const products = await measurePerformanceStage("catalog", "page_aggregate", () => createCatalogService(pricingInventoryService).listProducts(userId, {
+    const page = measurePerformanceStage("catalog", "page_aggregate", () => createCatalogService(pricingInventoryService).listProducts(userId, {
       categoryId: normalizeCatalogOptionalText(input.categoryId),
       categoryIds: normalizeCatalogCategoryIds(input.categoryIds),
       brandId: normalizeCatalogOptionalText(input.brandId),
@@ -50,6 +52,13 @@ export async function listCatalogProductsAction(
       period: resolveRollingPeriod(input.period),
     }));
 
+    // In a scoped handler, overlap the caller's profile with their membership
+    // read. ensureActiveUser still validates that same promise before any RPC
+    // for products. Outside the scope this would issue a second profile read.
+    const [products] = await Promise.all([
+      page,
+      hasAccessReadScope() ? createUserProfileService().getCurrentProfile(userId) : undefined,
+    ]);
     return success("Catalog products loaded.", products);
   } catch (error) {
     return failureFromError(error);

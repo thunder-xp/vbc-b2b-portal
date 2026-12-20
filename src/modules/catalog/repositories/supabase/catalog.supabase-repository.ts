@@ -1,6 +1,7 @@
 import { createClient } from "@/src/lib/supabase/server";
 import type {
   CatalogRepository,
+  CatalogReferenceRow,
   CatalogUpsertResult,
   ListCatalogProductsInput,
   CatalogAttributeFilters,
@@ -518,6 +519,39 @@ export class SupabaseCatalogRepository implements CatalogRepository {
     }
 
     return (data as CatalogProductImageRow[]).map(mapCatalogProductImageRow);
+  }
+
+  async listReferenceProducts(productIds: string[]): Promise<CatalogReferenceRow[]> {
+    const ids = [...new Set(productIds)].slice(0, 200);
+    if (!ids.length) return [];
+    // 200 UUIDs plus the embedded projection exceed the gateway's request
+    // line limit. Keep the usual dashboard at one read and cap fan-out at two.
+    if (ids.length <= 100) return this.readReferenceBatch(ids);
+    const batches = await Promise.all([
+      this.readReferenceBatch(ids.slice(0, 100)),
+      this.readReferenceBatch(ids.slice(100)),
+    ]);
+    return batches.flat();
+  }
+
+  private async readReferenceBatch(ids: string[]): Promise<CatalogReferenceRow[]> {
+    // Left embed: a missing image must never remove a visible product. Apply
+    // the same deterministic fallback order as listProductImagesForProducts.
+    const { data, error } = await (await createClient())
+      .from("catalog_products")
+      .select("id,slug,sku,name,description,shortDescription:short_description,fullDescription:full_description,imageSourceUrl:image_source_url,imageUrl:image_url,isActive:is_active,isVisible:is_visible,images:catalog_product_images(url)")
+      .eq("is_active", true)
+      .eq("is_visible", true)
+      .in("id", ids)
+      .order("is_primary", { referencedTable: "images", ascending: false })
+      .order("sort_order", { referencedTable: "images", ascending: true })
+      .order("id", { referencedTable: "images", ascending: true })
+      .limit(1, { referencedTable: "images" });
+    if (error) throw new CatalogRepositoryUnexpectedError();
+    type Row = Omit<CatalogReferenceRow, "fallbackImageUrl"> & { images: { url: string }[] };
+    return (data as unknown as Row[]).map(({ images, ...product }) => ({
+      ...product, fallbackImageUrl: images[0]?.url ?? null,
+    }));
   }
 
   async listProductImagesForProducts(productIds: string[]): Promise<CatalogProductImage[]> {

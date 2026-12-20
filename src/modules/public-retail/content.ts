@@ -26,6 +26,32 @@ export type PublicCategoryContent = {
   path: PublicRetailCategoryDto[];
 };
 
+function categoryMetadata(
+  category: PublicRetailCategoryDto,
+  locale: PublicRetailLocale,
+  description: string | null,
+  facets: string[],
+) {
+  return {
+    metaTitle: category.seoTitle ?? categoryMetaTitle(category.name, locale),
+    metaDescription: category.seoDescription ?? categoryMetaDescription(category.name, facets, locale, description),
+  };
+}
+
+// A filtered listing still needs its own dynamic facets. Only fallback SEO
+// copy needs a second, unfiltered projection for the category.
+export async function loadPublicCategoryMetadata(
+  category: PublicRetailCategoryDto,
+  locale: PublicRetailLocale,
+  loadFacets: (slug: string, locale: PublicRetailLocale) => Promise<PublicRetailFacetDto[]>,
+) {
+  const description = usefulText(category.description);
+  const facets = category.seoDescription == null && !description
+    ? selectCategoryFacets(await loadFacets(category.slug, locale))
+    : [];
+  return categoryMetadata(category, locale, description, facets);
+}
+
 export function buildPublicCategoryContent(input: {
   category: PublicRetailCategoryDto;
   categories: PublicRetailCategoryDto[];
@@ -54,8 +80,7 @@ export function buildPublicCategoryContent(input: {
     heading: category.name,
     intro,
     source,
-    metaTitle: category.seoTitle ?? categoryMetaTitle(category.name, locale),
-    metaDescription: category.seoDescription ?? categoryMetaDescription(category.name, facets, locale, authored ?? governed),
+    ...categoryMetadata(category, locale, authored ?? governed, facets),
     facets,
     parent,
     children,
