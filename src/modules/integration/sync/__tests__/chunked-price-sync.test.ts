@@ -13,7 +13,86 @@ describe("ChunkedPriceSyncService", () => {
     const result = await new ChunkedPriceSyncService(provider, store).continue(syncId);
     expect(result.pagesProcessedThisInvocation).toBe(PRICE_SYNC_PAGES_PER_INVOCATION);
     expect(result.needsContinuation).toBe(true);
+    expect(store.state.nextSkip).toBe((PRICE_SYNC_PAGES_PER_INVOCATION - 2) * 500);
+  });
+
+  it.each([[34, 3], [81, 6]])("finishes %i requests in %i fast invocations", async (requests, expected) => {
+    const store = storeFixture();
+    const rows = requests === 34 ? 15_864 : 39_484;
+    const provider = providerFixture({ priceRows: 500, totalPriceRows: rows });
+    const service = new ChunkedPriceSyncService(provider, store, () => 0);
+    for (let i = 0; i < expected; i++) {
+      const result = await service.continue(syncId);
+      expect(result.needsContinuation).toBe(i < expected - 1);
+    }
+    expect(store.state).toMatchObject({ status: "succeeded", rowsScanned: rows, odataRequestCount: requests });
+    expect(store.publish).toHaveBeenCalledTimes(1);
+    expect(store.checkpoint).toHaveBeenCalledTimes(requests + 1);
+    expect(store.claimChunk).toHaveBeenCalledTimes(expected);
+    expect(store.releaseChunk).toHaveBeenCalledTimes(expected - 1);
+  });
+
+  it("keeps the original batch size when the first five pages take 20 seconds", async () => {
+    const store = storeFixture();
+    const provider = providerFixture({ priceRows: 500 });
+    const service = new ChunkedPriceSyncService(provider, store, () => store.state.pagesProcessed * 4000);
+    const result = await service.continue(syncId);
+    expect(result.pagesProcessedThisInvocation).toBe(5);
+    expect(result.needsContinuation).toBe(true);
     expect(store.state.nextSkip).toBe(1500);
+  });
+
+  it("reserves the configured remote timeout and durable writes before another read", async () => {
+    const store = storeFixture();
+    const provider = providerFixture();
+    const service = new ChunkedPriceSyncService(provider, store, () => store.state.pagesProcessed * 10_000, {}, undefined, 30_000);
+    const result = await service.continue(syncId);
+    expect(result.pagesProcessedThisInvocation).toBe(1);
+    expect(provider.fetchCurrencies).not.toHaveBeenCalled();
+    expect(store.releaseChunk).toHaveBeenCalledOnce();
+  });
+
+  it("does not start a retry that would consume the checkpoint and release reserve", async () => {
+    const store = storeFixture({ currentStage: "price_register_scan", nextSkip: 500 });
+    const provider = providerFixture();
+    let time = 0;
+    provider.fetchPrices.mockImplementationOnce(async () => { time = 25_000; throw httpError(429, 6000); });
+    const sleep = vi.fn(async () => undefined);
+    await new ChunkedPriceSyncService(provider, store, () => time, { sleep }).continue(syncId);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(provider.fetchPrices).toHaveBeenCalledOnce();
+    expect(store.state.nextSkip).toBe(500);
+    expect(store.fail).toHaveBeenCalledWith(syncId, expect.any(String), "price_register_scan", 1, undefined, expect.any(String), true);
+    expect(store.publish).not.toHaveBeenCalled();
+  });
+
+  it("hands off a complete scan with too little publication time and resumes without another source read", async () => {
+    const store = storeFixture({ currentStage: "price_register_scan" });
+    const provider = providerFixture();
+    let time = 0;
+    store.stageRetailHistory.mockImplementationOnce(async () => { time = 36_000; return 0; });
+    const service = new ChunkedPriceSyncService(provider, store, () => time);
+    expect((await service.continue(syncId)).needsContinuation).toBe(true);
+    expect(store.state.currentStage).toBe("price_publication");
+    expect(store.releaseChunk).toHaveBeenCalledOnce();
+    expect(store.publish).not.toHaveBeenCalled();
+    await service.continue(syncId);
+    await service.continue(syncId);
+    expect(store.publish).toHaveBeenCalledOnce();
+    expect(provider.fetchPrices).toHaveBeenCalledOnce();
+  });
+
+  it("recovers a stale lease between the final scan checkpoint and publication", async () => {
+    const store = storeFixture({ currentStage: "price_aggregation", scanComplete: true });
+    const provider = providerFixture();
+    store.claimChunk.mockResolvedValueOnce(false);
+    const service = new ChunkedPriceSyncService(provider, store);
+    await service.continue(syncId);
+    expect(store.publish).not.toHaveBeenCalled();
+    await service.continue(syncId);
+    expect(store.state.status).toBe("succeeded");
+    expect(store.publish).toHaveBeenCalledOnce();
+    expect(provider.fetchPrices).not.toHaveBeenCalled();
   });
 
   it("resumes from persisted next_skip", async () => {
@@ -45,7 +124,11 @@ describe("ChunkedPriceSyncService", () => {
     const store = storeFixture();
     const provider = providerFixture({ priceRows: 500 });
     let time = 0;
-    const result = await new ChunkedPriceSyncService(provider, store, () => (time += 30_000)).continue(syncId);
+    provider.fetchPriceTypes.mockImplementationOnce(async () => {
+      time += 30_000;
+      return { items: [], rowCount: 0, integrity: integrity("types") };
+    });
+    const result = await new ChunkedPriceSyncService(provider, store, () => time).continue(syncId);
     expect(result.pagesProcessedThisInvocation).toBe(1);
     expect(result.needsContinuation).toBe(true);
   });

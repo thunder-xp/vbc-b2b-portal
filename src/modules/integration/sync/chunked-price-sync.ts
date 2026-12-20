@@ -10,7 +10,15 @@ import { projectPartnerProductTransitions } from "./product-notification-project
 import type { CatalogProjectionOutcome, CatalogSynchronizationOrchestrator, CatalogSynchronizationTrigger } from "./catalog-synchronization-orchestrator";
 
 export const PRICE_SYNC_PAGE_SIZE = 500;
-export const PRICE_SYNC_PAGES_PER_INVOCATION = 5;
+// A healthy 34-page delta fits in one dispatch plus two immediate handoffs.
+// Only extend the original batch on fast runs. Keep time for retries and release.
+export const PRICE_SYNC_PAGES_PER_INVOCATION = 14;
+const PRICE_SYNC_BASE_PAGES = 5;
+const PRICE_SYNC_EXTENSION_CUTOFF_MS = 20_000;
+// The final page can hand off publication via the durable checkpoint.
+// Leave room for staging/checkpoint and token release, or both discovery and publish RPCs (8s each) plus headroom.
+const WRITE_AND_RELEASE_MS = 6_000;
+const PUBLISH_AND_RELEASE_MS = 18_000;
 export const PRICE_SYNC_DURATION_BUDGET_MS = 45_000;
 export const PRICE_SYNC_STALE_LOCK_MS = 10 * 60 * 1000;
 export const PRICE_SYNC_MAX_PAGE_RETRIES = 3;
@@ -111,7 +119,7 @@ export interface PriceSyncStateStore {
 
 export class ChunkedPriceSyncService {
   private readonly retry: { maxRetries: number; sleep: (ms: number) => Promise<void>; random: () => number };
-  constructor(private readonly provider: PriceChunkProvider, private readonly store: PriceSyncStateStore, private readonly now: () => number = Date.now, retry: Partial<{ maxRetries: number; sleep: (ms: number) => Promise<void>; random: () => number }> = {}, private readonly orchestrator?: CatalogSynchronizationOrchestrator) {
+  constructor(private readonly provider: PriceChunkProvider, private readonly store: PriceSyncStateStore, private readonly now: () => number = Date.now, retry: Partial<{ maxRetries: number; sleep: (ms: number) => Promise<void>; random: () => number }> = {}, private readonly orchestrator?: CatalogSynchronizationOrchestrator, private readonly requestTimeoutMs = 10_000) {
     this.retry = { maxRetries: retry.maxRetries ?? PRICE_SYNC_MAX_PAGE_RETRIES, sleep: retry.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))), random: retry.random ?? Math.random };
   }
 
@@ -122,23 +130,32 @@ export class ChunkedPriceSyncService {
   async failLaunch(syncId: string, safeError: string) { await this.store.failLaunch(syncId, safeError); await this.orchestrator?.failSourceSync(syncId, "prices", "CONTINUATION_LAUNCH_FAILED"); }
 
   async continue(syncId: string): Promise<PriceSyncChunkResult> {
+    const started = this.now();
+    const deadline = started + PRICE_SYNC_DURATION_BUDGET_MS;
     let state = await this.store.getState();
     if (state.activeSyncId !== syncId || !["queued", "running"].includes(state.status)) return { state, needsContinuation: false, pagesProcessedThisInvocation: 0 };
     const chunkToken = crypto.randomUUID();
     if (!await this.store.claimChunk(syncId, chunkToken)) return { state: await this.store.getState(), needsContinuation: false, pagesProcessedThisInvocation: 0 };
     console.info({ event: "price_sync_chunk_claimed", syncId, stage: state.currentStage, nextSkip: state.nextSkip, pagesProcessed: state.pagesProcessed, rowsScanned: state.rowsScanned });
-    const started = this.now();
     let processed = 0;
     try {
-      while (processed < PRICE_SYNC_PAGES_PER_INVOCATION && this.now() - started < PRICE_SYNC_DURATION_BUDGET_MS) {
+      while (processed < PRICE_SYNC_PAGES_PER_INVOCATION) {
         state = await this.store.getState();
         if (state.activeSyncId !== syncId || !state.currentStage) return { state, needsContinuation: false, pagesProcessedThisInvocation: processed };
-        if (state.currentStage === "price_publication") {
+        const elapsed = this.now() - started;
+        if (state.currentStage === "price_publication" || (state.currentStage === "price_aggregation" && state.scanComplete)) {
+          if (elapsed + PUBLISH_AND_RELEASE_MS > PRICE_SYNC_DURATION_BUDGET_MS) break;
+          if (state.currentStage === "price_aggregation") {
+            await this.checkpointPublication(syncId);
+            if (this.now() + PUBLISH_AND_RELEASE_MS > deadline) break;
+          }
           await this.store.publish(syncId, chunkToken);
           const completedState = await this.store.getState();
           const projection = await this.completeOrchestration(syncId, completedState);
           return { state: completedState, needsContinuation: false, pagesProcessedThisInvocation: processed, projection };
         }
+        if (elapsed + this.requestTimeoutMs + WRITE_AND_RELEASE_MS > PRICE_SYNC_DURATION_BUDGET_MS ||
+          (processed >= PRICE_SYNC_BASE_PAGES && elapsed >= PRICE_SYNC_EXTENSION_CUTOFF_MS)) break;
         const processedStage = state.currentStage;
         const pageNumber = state.pagesProcessed + 1;
         const entityPage = Math.floor(state.nextSkip / state.pageSize) + 1;
@@ -150,6 +167,7 @@ export class ChunkedPriceSyncService {
           state.nextSkip,
           state.pageSize,
           state.sourceQueryFrom,
+          deadline,
         );
         const page = fetched.page;
         assertPageIntegrity(state, processedStage, pageNumber, page);
@@ -168,11 +186,11 @@ export class ChunkedPriceSyncService {
         const complete = page.rowCount < state.pageSize;
         const nextStage = complete ? followingStage(processedStage) : processedStage;
         await this.store.checkpoint(syncId, { stage: nextStage, processedStage, pageNumber, pageIntegrity: page.integrity, nextSkip: complete ? 0 : state.nextSkip + state.pageSize, rowsScanned: page.rowCount, rowsStaged: staged, pageCompleted: true, scanComplete: processedStage === "price_register_scan" && complete, priceDiagnostics: normalizedPricePage?.diagnostics, latestSourcePeriod: processedStage === "price_register_scan" ? latestSourcePeriod(page.items as PriceRegisterStageRow[]) : null, retryCount: fetched.retryCount, requestCount: fetched.retryCount + 1, requestDurationMs: sum(fetched.requestDurationsMs), requestDurationsMs: fetched.requestDurationsMs, stagingDurationMs });
-        console.info(observation("price_sync_page_completed", syncId, processedStage, { entity: stageEntity(processedStage), page: pageNumber, entityPage, rows: page.rowCount, cumulativeRows: state.rowsScanned + page.rowCount, durationMs: fetched.durationMs, retryCount: fetched.retryCount, firstStableKey: page.integrity.firstStableKey, lastStableKey: page.integrity.lastStableKey, duplicatesDiscarded: normalizedPricePage?.diagnostics.rowsDeduplicated ?? 0 }));
         if (processedStage === "price_register_scan" && complete) {
           console.info(observation("price_sync_scan_completed", syncId, processedStage, { rows: page.rowCount, cumulativeRows: state.rowsScanned + page.rowCount }));
           console.info(observation("price_sync_validation_completed", syncId, "price_aggregation", { cumulativeRows: state.rowsScanned + page.rowCount }));
-          await this.store.checkpoint(syncId, { stage: "price_publication", nextSkip: 0, rowsScanned: 0, rowsStaged: 0, pageCompleted: false, scanComplete: true });
+          await this.checkpointPublication(syncId);
+          if (this.now() + PUBLISH_AND_RELEASE_MS > deadline) break;
           console.info(observation("price_sync_publication_started", syncId, "price_publication"));
           await this.store.publish(syncId, chunkToken);
           const completedState = await this.store.getState();
@@ -185,7 +203,6 @@ export class ChunkedPriceSyncService {
       await this.store.releaseChunk(syncId, chunkToken);
       const continuedState = await this.store.getState();
       console.info({ event: "price_sync_chunk_completed", syncId, stage: continuedState.currentStage, nextSkip: continuedState.nextSkip, pagesProcessed: continuedState.pagesProcessed, rowsScanned: continuedState.rowsScanned });
-      console.info({ event: "price_sync_continuation_accepted", syncId, stage: continuedState.currentStage, nextSkip: continuedState.nextSkip, pagesProcessed: continuedState.pagesProcessed, rowsScanned: continuedState.rowsScanned });
       return { state: continuedState, needsContinuation: true, pagesProcessedThisInvocation: processed };
     } catch (error) {
       const current = await this.store.getState();
@@ -216,11 +233,14 @@ export class ChunkedPriceSyncService {
     });
   }
 
-  private async fetchPageWithRetry(syncId: string, stage: PriceSyncStage, page: number, entityPage: number, skip: number, limit: number, sourceFrom: string | null): Promise<{ page: PriceSyncPage<PriceTypeStageRow | CurrencyStageRow | PriceRegisterStageRow>; retryCount: number; durationMs: number; requestDurationsMs: number[] }> {
+  private async checkpointPublication(syncId: string) {
+    await this.store.checkpoint(syncId, { stage: "price_publication", nextSkip: 0, rowsScanned: 0, rowsStaged: 0, pageCompleted: false, scanComplete: true });
+  }
+
+  private async fetchPageWithRetry(syncId: string, stage: PriceSyncStage, page: number, entityPage: number, skip: number, limit: number, sourceFrom: string | null, deadline: number): Promise<{ page: PriceSyncPage<PriceTypeStageRow | CurrencyStageRow | PriceRegisterStageRow>; retryCount: number; durationMs: number; requestDurationsMs: number[] }> {
     const startedAt = performance.now();
     let totalDelayMs = 0;
     const requestDurationsMs: number[] = [];
-    console.info(observation("price_sync_page_started", syncId, stage, { entity: stageEntity(stage), page, entityPage, skip }));
     for (let attempt = 0; ; attempt += 1) {
       const requestStartedAt = performance.now();
       try {
@@ -232,10 +252,15 @@ export class ChunkedPriceSyncService {
         if (attempt >= this.retry.maxRetries || !isRetryablePageError(error)) throw error;
         const diagnostic = getOneCSafeDiagnostic(error);
         const delayMs = retryDelayMs(attempt, diagnostic?.retryAfterMs ?? null, this.retry.random());
-        if (totalDelayMs + delayMs > PRICE_SYNC_RETRY_DELAY_BUDGET_MS) throw error;
+        // Preserve the retryable failure and scheduler backoff if another attempt
+        // cannot finish. Never skip Retry-After or advance a failed page.
+        const reserve = this.requestTimeoutMs + WRITE_AND_RELEASE_MS;
+        if (totalDelayMs + delayMs > PRICE_SYNC_RETRY_DELAY_BUDGET_MS ||
+          this.now() + delayMs + reserve > deadline) throw error;
         totalDelayMs += delayMs;
         console.warn(observation("price_sync_page_retry", syncId, stage, { entity: stageEntity(stage), page, entityPage, retryAttempt: attempt + 1, delayMs, httpStatus: diagnostic?.statusCode ?? null, responseContentType: diagnostic?.receivedContentType ?? null, safeError: safeIntegrationError(error), requestDurationMs: Math.round(performance.now() - startedAt), upstreamConnectTimeMs: diagnostic?.upstreamConnectTimeMs ?? null, upstreamHeaderTimeMs: diagnostic?.upstreamHeaderTimeMs ?? null, upstreamResponseTimeMs: diagnostic?.upstreamResponseTimeMs ?? null, responseServer: diagnostic?.responseServer ?? null }));
         await this.retry.sleep(delayMs);
+        if (this.now() + reserve > deadline) throw error;
       }
     }
   }
