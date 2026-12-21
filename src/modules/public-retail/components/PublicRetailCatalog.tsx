@@ -22,7 +22,7 @@ import { RollingPeriodSelector } from "../../commerce-period";
 
 type CatalogState = PublicRetailCatalogState;
 
-export function PublicRetailCatalog({ materials, breadcrumbs, categories, categoryContent, facets, locale, products, state }: { materials?: ReactNode; breadcrumbs?: PublicBreadcrumbItem[]; categories: PublicRetailCategoryDto[]; categoryContent?: PublicCategoryContent | null; facets: PublicRetailFacetDto[]; locale: PublicRetailLocale; products: PublicRetailProductPageDto; state: CatalogState }) {
+export function PublicRetailCatalog({ facetsUnavailable, materials, breadcrumbs, categories, categoryContent, facets, locale, products, state }: { facetsUnavailable?: boolean; materials?: ReactNode; breadcrumbs?: PublicBreadcrumbItem[]; categories: PublicRetailCategoryDto[]; categoryContent?: PublicCategoryContent | null; facets: PublicRetailFacetDto[]; locale: PublicRetailLocale; products: PublicRetailProductPageDto; state: CatalogState }) {
   const copy = retailCopy[locale];
   const pageTitle = categoryContent?.heading ?? (state.mode === "popular" ? copy.popularProducts : state.mode === "new" ? copy.newProducts : state.mode === "hot" ? copy.hotPrice : state.mode === "replenishment" ? copy.replenishmentCollection : copy.catalog);
   const collectionBadge = state.mode ? publicRetailMerchandisingBadge(locale, state.mode) : undefined;
@@ -55,6 +55,9 @@ export function PublicRetailCatalog({ materials, breadcrumbs, categories, catego
     <div className="mt-5 grid min-w-0 items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
       <PublicCatalogFilters facets={facets} locale={locale} state={state} />
       <section aria-label={copy.products} className="min-w-0">
+        {facetsUnavailable ? <p data-public-state="partial" className="mb-4 text-sm leading-6" role="status">
+          {locale === "ro" ? "Unele filtre sunt temporar indisponibile. Filtrele selectate rămân aplicate." : "Часть фильтров временно недоступна. Выбранные фильтры продолжают действовать."}
+        </p> : null}
         {products.items.length ? <CatalogProductGridFrame layout="public-retail">{products.items.map((product) => <PublicRetailProductCard badge={collectionBadge?.label} badgeVariant={collectionBadge?.variant} catalogState={state} filterableFacetKeys={filterableFacetKeys} key={product.id} locale={locale} product={product} showFacetShortcuts />)}</CatalogProductGridFrame> : <EmptyCatalog message={copy.noProducts} title={pageTitle} />}
         <Pagination locale={locale} products={products} state={state} />
       </section>

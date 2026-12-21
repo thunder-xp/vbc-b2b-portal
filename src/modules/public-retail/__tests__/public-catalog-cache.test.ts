@@ -48,21 +48,22 @@ describe("bounded anonymous miss sharing", () => {
     expect(await read("1", "ru")).toBe("1ru");
   });
 
-  it("bypasses a full map and does not let a late response evict its replacement", async () => {
-    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  it("keeps active operations past 100 ms and rejects overflow without starting work", async () => {
+    vi.useFakeTimers();
     try {
       const finish: Array<() => void> = [];
       const read = coalescePublicMiss((key: string) => new Promise<string>((resolve) => finish.push(() => resolve(key))));
       const active = Array.from({ length: 64 }, (_, i) => read(String(i)));
-      expect(read("extra")).not.toBe(read("extra"));
-      clock.mockReturnValue(101);
-      const next = read("0");
-      expect(next).not.toBe(active[0]);
-      finish[0]();
-      await active[0];
-      expect(read("0")).toBe(next);
-      finish.forEach((f) => f());
-      await Promise.all([...active, next]);
-    } finally { clock.mockRestore(); }
+      await vi.advanceTimersByTimeAsync(101);
+      expect(read("0")).toBe(active[0]);
+      await expect(read("extra")).rejects.toMatchObject({ reason: "overload" });
+      expect(finish).toHaveLength(64);
+      finish.forEach(f => f());
+      await Promise.all(active);
+      const next = read("extra");
+      await vi.advanceTimersByTimeAsync(0);
+      finish[64]();
+      await expect(next).resolves.toBe("extra");
+    } finally { vi.useRealTimers(); }
   });
 });

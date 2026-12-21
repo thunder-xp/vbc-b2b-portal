@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   try {
     const result = await createLocalizationService(true).processBatch(10);
     if (result.publication) {
-      revalidateTag("public-retail-publication", "max");
+      revalidateTag("public-retail-publication", { expire: 0 });
       revalidatePath("/");
       revalidatePath("/catalog");
       revalidatePath("/products/[slug]", "page");

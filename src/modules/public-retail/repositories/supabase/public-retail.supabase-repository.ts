@@ -1,5 +1,6 @@
 import "server-only";
 
+import { readAnonymousRpc } from "@/src/lib/supabase/anonymous-catalog-rpc";
 import { createPublicReadClient } from "@/src/lib/supabase/public";
 
 import type {
@@ -57,83 +58,64 @@ function extractConstraint(error?: { message?: string | null; details?: string |
 }
 
 export class SupabasePublicRetailReadRepository implements PublicRetailReadRepository {
-  async listCategories(locale: PublicRetailLocale) {
-    const { data, error } = await createPublicReadClient().rpc("list_public_retail_categories", { p_locale: locale });
-    if (error) throw new PublicRetailRepositoryError();
-    return parsePublicRetailCategories(data);
+  constructor(private readonly revision?: string) {}
+
+  listCategories(locale: PublicRetailLocale) {
+    return readAnonymousRpc("categories", "list_public_retail_categories", { p_locale: locale }, parsePublicRetailCategories, this.revision);
   }
 
-  async listProducts(input: ListPublicRetailProductsInput) {
-    const client = createPublicReadClient();
-    const request = input.mode === "hot"
-      ? client.rpc("list_public_retail_hot_products_v3", {
-          p_locale: input.locale,
-          p_category_slug: input.categorySlug ?? null,
-          p_search: input.search ?? null,
-          p_availability: input.availability ?? null,
-          p_facets: input.facets ?? {},
-          p_limit: input.limit,
-          p_offset: input.offset,
-          p_period_days: input.period,
-        })
-      : client.rpc("list_public_retail_products_v6", {
-      p_locale: input.locale,
-      p_category_slug: input.categorySlug ?? null,
-      p_search: input.search ?? null,
-      p_availability: input.availability ?? null,
-      p_facets: input.facets ?? {},
-      p_mode: input.mode ?? null,
-      p_limit: input.limit,
-      p_offset: input.offset,
-      p_period_days: input.period,
-        });
-    const { data, error } = await request;
-    if (error) throw new PublicRetailRepositoryError();
-    return parsePublicRetailProductPage(data);
+  listProducts(input: ListPublicRetailProductsInput) {
+    const hot = input.mode === "hot";
+    return readAnonymousRpc(
+      input.search ? "search" : hot ? "hot" : "listing",
+      hot ? "list_public_retail_hot_products_v3" : "list_public_retail_products_v6", {
+        p_locale: input.locale,
+        p_category_slug: input.categorySlug ?? null,
+        p_search: input.search ?? null,
+        p_availability: input.availability ?? null,
+        p_facets: input.facets ?? {},
+        ...(hot ? {} : { p_mode: input.mode ?? null }),
+        p_limit: input.limit,
+        p_offset: input.offset,
+        p_period_days: input.period,
+      }, parsePublicRetailProductPage, this.revision,
+    );
   }
 
   async getShowcase(locale: PublicRetailLocale, rotationSeed: string, periods: { popular: import("@/src/modules/commerce-period").EffectiveRollingPeriod; new: import("@/src/modules/commerce-period").EffectiveRollingPeriod; hot: import("@/src/modules/commerce-period").EffectiveRollingPeriod }) {
-    const { data, error } = await createPublicReadClient().rpc("get_public_retail_showcase_v7", {
+    return readAnonymousRpc("showcase", "get_public_retail_showcase_v7", {
       p_locale: locale,
       p_popular_period_days: periods.popular,
       p_new_period_days: periods.new,
       p_hot_period_days: periods.hot,
       p_rotation_seed: rotationSeed,
-    });
-    if (error) throw new PublicRetailRepositoryError();
-    return parsePublicRetailShowcase(data);
+    }, parsePublicRetailShowcase, this.revision);
   }
 
   async getProduct(slug: string, locale: PublicRetailLocale) {
-    const { data, error } = await createPublicReadClient().rpc("get_public_retail_product", {
+    return readAnonymousRpc("product", "get_public_retail_product", {
       p_slug: slug,
       p_locale: locale,
-    });
-    if (error) throw new PublicRetailRepositoryError();
-    return data === null ? null : parsePublicRetailProduct(data);
+    }, data => data === null ? null : parsePublicRetailProduct(data), this.revision);
   }
 
   async listRelatedProducts(slug: string, locale: PublicRetailLocale, limit: number) {
-    const { data, error } = await createPublicReadClient().rpc("list_public_retail_related_products", {
+    return readAnonymousRpc("related", "list_public_retail_related_products", {
       p_slug: slug,
       p_locale: locale,
       p_limit: limit,
-    });
-    if (error) throw new PublicRetailRepositoryError();
-    return parsePublicRetailProductSummaries(data);
+    }, parsePublicRetailProductSummaries, this.revision);
   }
 
   async listFacets(input: Pick<ListPublicRetailProductsInput, "availability" | "categorySlug" | "facets" | "locale" | "search">) {
-    const { data, error } = await createPublicReadClient().rpc("list_public_retail_facets_v2", {
+    return readAnonymousRpc("facets", "list_public_retail_facets_v2", {
       p_category_slug: input.categorySlug ?? null,
       p_search: input.search ?? null,
       p_availability: input.availability ?? null,
       p_facets: input.facets ?? {},
       p_locale: input.locale,
       p_max_values: 30,
-    });
-    if (error) throw new PublicRetailRepositoryError();
-    return parsePublicRetailFacets(data);
+    }, parsePublicRetailFacets, this.revision);
   }
 
   async resolveCalculatorProducts(profileKeys: string[], locale: PublicRetailLocale) {
