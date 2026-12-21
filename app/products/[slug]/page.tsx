@@ -1,3 +1,4 @@
+import { publicReads } from "@/src/lib/performance/public-read-pool";
 import { PublicCatalogUnavailable } from "@/src/modules/public-retail/components/PublicCatalogUnavailable";
 import { Suspense } from "react";
 import type { PublicRetailProductDetailDto, PublicRetailLocale } from "@/src/modules/public-retail/types";
@@ -46,7 +47,10 @@ export default async function PublicProductPage({ params, searchParams }: Props)
   const locale = publicRetailLocale(query.lang);
   if (slug.length > 160 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(slug)) notFound();
   const product = await getPublicRetailProduct(slug, locale).catch(() => undefined);
-  if (product === undefined) return <PublicCatalogUnavailable locale={locale} />;
+  if (product === undefined) {
+    publicReads.response("criticalUnavailable");
+    return <PublicCatalogUnavailable locale={locale} />;
+  }
   if (!product) notFound();
   const copy = retailCopy[locale];
   const images = publicProductMedia(product);
@@ -83,12 +87,14 @@ export default async function PublicProductPage({ params, searchParams }: Props)
 }
 
 async function ProductMaterials({ product, locale }: { product: PublicRetailProductDetailDto; locale: PublicRetailLocale }) {
-  const [relatedProducts, usefulMaterials] = await Promise.all([
-    getPublicRetailRelatedProducts(product.slug, locale).catch(() => []),
-    getPublicBlogForProduct(product.id, locale).catch(() => []),
+  const [related, materials] = await Promise.all([
+    getPublicRetailRelatedProducts(product.slug, locale).catch(() => null),
+    getPublicBlogForProduct(product.id, locale).catch(() => null),
   ]);
+  publicReads.response(related && materials ? "full" : "partial");
+  const relatedProducts = related ?? [];
   return <>
-    <PublicBlogInlineLinks articles={usefulMaterials} locale={locale} title={locale === "ro" ? "Materiale utile" : "Полезные материалы"} />
+    <PublicBlogInlineLinks articles={materials ?? []} locale={locale} title={locale === "ro" ? "Materiale utile" : "Полезные материалы"} />
     {relatedProducts.length ? <section className="mt-12 border-t border-zinc-200 pt-8" aria-labelledby="related-products-heading"><div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold text-blue-700">NOVOTECH SYSTEMS · DISTRIBUTION</p><h2 className="mt-1 text-2xl font-semibold" id="related-products-heading">{locale === "ro" ? "Produse similare" : "Похожие товары"}</h2></div><Link className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-800 hover:text-blue-950" href={`/catalog?lang=${locale}&category=${product.categoryPath.at(-1)?.slug ?? ""}`}>{locale === "ro" ? "Toată categoria" : "Вся категория"}</Link></div><div className="mt-5"><CatalogProductGridFrame>{relatedProducts.map((related) => <PublicRetailProductCard key={related.id} locale={locale} product={related} />)}</CatalogProductGridFrame></div></section> : null}
   </>;
 }

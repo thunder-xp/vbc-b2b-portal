@@ -34,7 +34,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const title = content
     ? content.metaTitle
     : locale === "ro" ? "Catalog de sisteme de securitate | Novotech" : "Каталог систем безопасности | Novotech";
-  return buildPublicMetadata({
+  const metadata = buildPublicMetadata({
     locale,
     path: "/catalog",
     title,
@@ -43,6 +43,10 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
     index: state.index,
     follow: true,
   });
+  // Index/follow is the default. Never send a conflicting positive directive
+  // if a critical read fails after metadata has already streamed.
+  if (state.index) delete metadata.robots;
+  return metadata;
 }
 
 export default async function PublicCatalogPage({ searchParams }: { searchParams: Promise<Params> }) {
@@ -73,7 +77,8 @@ export default async function PublicCatalogPage({ searchParams }: { searchParams
       getPublicRetailShowcase(locale, rotationSeed, { popular: resolveRollingPeriod(showcasePeriods.popular), new: resolveRollingPeriod(showcasePeriods.new), hot: resolveRollingPeriod(showcasePeriods.hot) }),
       getPublicRetailCategories(locale),
     ]).catch(() => [null, null] as const);
-    if (!showcase || !categories) return <PublicCatalogUnavailable locale={locale} />;
+    if (!showcase || !categories) return unavailable(locale);
+    publicReads.response("full");
     const schema = [
       { "@type": "CollectionPage", name: locale === "ro" ? "Catalog de sisteme de securitate" : "Каталог систем безопасности", url: publicLocalizedUrl("/catalog", locale) },
       publicBreadcrumbSchema([
@@ -94,7 +99,7 @@ export default async function PublicCatalogPage({ searchParams }: { searchParams
     getPublicRetailProducts({ locale, categorySlug: category, search: q, availability, facets: attributeFilters, mode, page, pageSize: 24, period }),
     categoryFacetRead.catch(() => null),
   ]).catch(() => [null, null, null] as const);
-  if (!products || !categories) return <PublicCatalogUnavailable locale={locale} />;
+  if (!products || !categories) return unavailable(locale);
   // The product RPC itself enforces all selected filters, including the ones
   // temporarily missing from the optional facet controls.
   const categoryFacets = facetResult ?? [];
@@ -126,8 +131,9 @@ export default async function PublicCatalogPage({ searchParams }: { searchParams
     },
     publicBreadcrumbSchema(breadcrumbItems),
   ];
+  if (!activeCategory) publicReads.response(facetResult ? "full" : "partial");
   return <PublicRetailShell deferCartSummary languagePath="/catalog" locale={locale}><PublicStructuredData data={schema} /><main><PublicRetailCatalog facetsUnavailable={!facetResult} materials={activeCategory ? (
-    <Suspense fallback={null}><CategoryMaterials activeCategory={activeCategory} locale={locale} /></Suspense>
+    <Suspense fallback={null}><CategoryMaterials partial={!facetResult} activeCategory={activeCategory} locale={locale} /></Suspense>
   ) : null} breadcrumbs={breadcrumbItems} categories={categories} categoryContent={categoryContent} facets={categoryFacets} locale={locale} products={products} state={{ q, category, availability, attributeFilters, mode: merchandisingMode, sort: priceSort, returnHref, page, period, periodState }} /></main></PublicRetailShell>;
 }
 
@@ -150,7 +156,13 @@ function single(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-async function CategoryMaterials({ activeCategory, locale }: { activeCategory: { id: string }; locale: "ru" | "ro" }) {
-  const articles = await getPublicBlogForCategory(activeCategory.id, locale).catch(() => []);
-  return <PublicBlogInlineLinks articles={articles} locale={locale} title={locale === "ro" ? "Ghiduri pentru această categorie" : "Материалы по этой категории"} />;
+function unavailable(locale: "ru" | "ro") {
+  publicReads.response("criticalUnavailable");
+  return <PublicCatalogUnavailable locale={locale} />;
+}
+
+async function CategoryMaterials({ activeCategory, locale, partial }: { partial: boolean; activeCategory: { id: string }; locale: "ru" | "ro" }) {
+  const articles = await getPublicBlogForCategory(activeCategory.id, locale).catch(() => null);
+  publicReads.response(partial || !articles ? "partial" : "full");
+  return <PublicBlogInlineLinks articles={articles ?? []} locale={locale} title={locale === "ro" ? "Ghiduri pentru această categorie" : "Материалы по этой категории"} />;
 }

@@ -17,7 +17,7 @@ describe("anonymous catalog RPC boundary", () => {
     const abortSignal = vi.fn(() => ({ retry }));
     rpc.mockReturnValue({ abortSignal });
     const load = (p_search: string, p_locale = "ru") =>
-      readAnonymousRpc("search", "list_public_retail_products_v6", { p_search, p_locale }, value => value);
+      readAnonymousRpc("search", "list_public_retail_products_v6", { p_search, p_locale }, value => value, "a".repeat(32));
     await Promise.all([load("Model"), load("model"), load("model", "ro")]);
     expect(abortSignal).toHaveBeenCalledWith(expect.any(AbortSignal));
     expect(retry).toHaveBeenCalledTimes(2);
@@ -35,12 +35,26 @@ describe("anonymous catalog RPC boundary", () => {
           reject(signal.reason);
         })),
       }) });
-      const result = readAnonymousRpc("facets", "list_public_retail_facets_v2", {}, value => value);
+      const result = readAnonymousRpc("facets", "list_public_retail_facets_v2", {}, value => value, "a".repeat(32));
       const assertion = expect(result).rejects.toMatchObject({ reason: "timeout" });
-      await vi.advanceTimersByTimeAsync(3001);
+      await vi.advanceTimersByTimeAsync(3101);
       await assertion;
       expect(cancelled).toHaveBeenCalledOnce();
       expect(vi.getTimerCount()).toBe(0);
     } finally { vi.useRealTimers(); }
+  });
+
+  it("never attaches a post-publication caller to an old projection", async () => {
+    const first = Promise.withResolvers<{ data: string; status: number; error: null }>();
+    const latest = { data: "new", status: 200, error: null };
+    const retry = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(latest);
+    rpc.mockReturnValue({ abortSignal: () => ({ retry }) });
+    const load = (revision: string) => readAnonymousRpc("listing", "list_public_retail_products_v6", {}, x => x, revision);
+    const old = load("a".repeat(32));
+    await vi.waitFor(() => expect(retry).toHaveBeenCalledOnce());
+    await expect(load("b".repeat(32))).resolves.toBe("new");
+    first.resolve({ ...latest, data: "old" });
+    await expect(old).resolves.toBe("old");
+    await expect(load("b".repeat(32))).resolves.toBe("new");
   });
 });

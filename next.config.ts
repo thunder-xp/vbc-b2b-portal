@@ -13,15 +13,15 @@ const supabaseLogoPattern = (() => {
 
 const nextConfig: NextConfig = {
   async headers() {
-    return [{
-      source: "/catalog",
+    return ["/catalog", "/products/:slug"].map(source => ({
+      source,
       headers: [
         // Catalog pages may intentionally render a partial response. Only
         // cache validated projections, never a degraded HTML or RSC shell.
         { key: "Cache-Control", value: "private, no-store" },
         { key: "Vercel-CDN-Cache-Control", value: "no-store" },
       ],
-    }];
+    }));
   },
   experimental: {
     authInterrupts: true,

@@ -2,6 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
+import { getPublicRevision } from "@/src/lib/supabase/anonymous-catalog-rpc";
 import { publicReads } from "@/src/lib/performance/public-read-pool";
 import { publicCatalogKey } from "./public-catalog-cache";
 
@@ -43,37 +44,42 @@ export const getPublicCctvServiceOptions = cache(() => new SupabaseCctvObjectCon
 // Data Cache may return stale entries on failed background revalidation.
 // Absolute ages here bound that behavior even during a prolonged outage.
 function projection<Args extends unknown[], T>(
-  name: string, load: (...args: Args) => Promise<T>, auxiliary = false,
+  name: string, load: (reader: PublicRetailService, ...args: Args) => Promise<T>, auxiliary = false,
 ) {
-  const read = unstable_cache(async (...args: Args) => {
+  // Keep the exact same revision in the persistent key and in-flight key,
+  // even when Next runs a background refresh outside React's request cache.
+  const fetchRevision = (revision: string, args: Args) =>
+    load(new PublicRetailService(new SupabasePublicRetailReadRepository(revision)), ...args);
+  const read = unstable_cache(async (revision: string, ...args: Args) => {
     publicReads.record("regenerations");
     const at = Date.now();
-    const value = await load(...args);
+    const value = await fetchRevision(revision, args);
     if (value === null) throw new MissingProduct();
     return { at, value };
-  }, ["public-retail-v2", name], {
+  }, ["public-retail-v3", name], {
     revalidate: auxiliary ? 240 : 270, tags: [PUBLIC_RETAIL_CACHE_TAG],
   });
   return async (...args: Args) => {
     publicReads.record("lookups");
-    const entry = await read(...args);
+    const revision = await getPublicRevision();
+    const entry = await read(revision, ...args);
     const age = Date.now() - entry.at;
     if (age >= 0 && age < PUBLIC_RETAIL_CACHE_SECONDS * 1000) return entry.value;
     // A concurrent background refresh shares the same bounded repository read.
     publicReads.record("expired");
-    return load(...args);
+    return fetchRevision(revision, args);
   };
 }
 
 class MissingProduct extends Error {}
-const cachedCategories = projection("categories", (locale: PublicRetailLocale) => service.listRetailCategories(locale), true);
-const cachedProduct = projection("product", (slug: string, locale: PublicRetailLocale) => service.getRetailProduct(slug, locale));
-const cachedRelatedProducts = projection("related", (slug: string, locale: PublicRetailLocale) => service.listRelatedProducts(slug, locale, 6));
-const cachedProducts = projection("list", (key: string) => service.listRetailProducts(JSON.parse(key) as PublicRetailListInput));
-const cachedFacets = projection("facets", (key: string) => service.listRetailFacets(JSON.parse(key) as PublicRetailListInput), true);
+const cachedCategories = projection("categories", (reader, locale: PublicRetailLocale) => reader.listRetailCategories(locale), true);
+const cachedProduct = projection("product", (reader, slug: string, locale: PublicRetailLocale) => reader.getRetailProduct(slug, locale));
+const cachedRelatedProducts = projection("related", (reader, slug: string, locale: PublicRetailLocale) => reader.listRelatedProducts(slug, locale, 6));
+const cachedProducts = projection("list", (reader, key: string) => reader.listRetailProducts(JSON.parse(key) as PublicRetailListInput));
+const cachedFacets = projection("facets", (reader, key: string) => reader.listRetailFacets(JSON.parse(key) as PublicRetailListInput), true);
 const cachedShowcase = projection("showcase",
-  (locale: PublicRetailLocale, rotationSeed: string, periods: { popular: EffectiveRollingPeriod; new: EffectiveRollingPeriod; hot: EffectiveRollingPeriod }) =>
-    service.getRetailShowcase(locale, rotationSeed, periods),
+  (reader, locale: PublicRetailLocale, rotationSeed: string, periods: { popular: EffectiveRollingPeriod; new: EffectiveRollingPeriod; hot: EffectiveRollingPeriod }) =>
+    reader.getRetailShowcase(locale, rotationSeed, periods),
 );
 const cachedPartnerDirectory = unstable_cache(
   (input: string) => partnerDirectory.listPartners(JSON.parse(input) as PublicPartnerDirectoryQuery),

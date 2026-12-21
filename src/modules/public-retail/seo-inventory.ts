@@ -2,6 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 
+import { getPublicRevision } from "@/src/lib/supabase/anonymous-catalog-rpc";
 import { createPublicReadClient } from "@/src/lib/supabase/public";
 
 const MAX_SITEMAP_PRODUCTS = 5_000;
@@ -20,11 +21,15 @@ async function queryPublicSeoProducts(): Promise<PublicSeoProduct[]> {
   return parsePublicSeoProducts(data as RawRow[]);
 }
 
-export const listPublicSeoProducts = unstable_cache(
-  queryPublicSeoProducts,
+const byRevision = unstable_cache(
+  async (revision: string) => ({ revision, items: await queryPublicSeoProducts() }),
   ["public-retail-seo-inventory-v1"],
   { revalidate: 3600, tags: ["public-retail-publication"] },
 );
+
+export async function listPublicSeoProducts() {
+  return (await byRevision(await getPublicRevision())).items;
+}
 
 export function parsePublicSeoProducts(rows: RawRow[]): PublicSeoProduct[] {
   const seen = new Set<string>();

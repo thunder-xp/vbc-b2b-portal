@@ -3,6 +3,7 @@ import { PublicFlights, PublicReadError } from "./coalesce-public-miss";
 // Per Node instance, shared across route bundles. Deadlines include queue time.
 // Short optional queues leave capacity for products, category and detail reads.
 export const budgets = {
+  revision:   { slots: 1, wait: 350, deadline: 1100 },
   listing:    { slots: 3, wait: 350, deadline: 2600 },
   hot:        { slots: 2, wait: 300, deadline: 2400 },
   search:     { slots: 4, wait: 450, deadline: 1700 },
@@ -20,7 +21,18 @@ type Lane = {
   running: number; failures: number; lastFailure: number; probe: boolean;
   retryAt: number; openedAt: number; generation: number; backoff: number;
 };
-type Ticket = { kind: ReadKind; admit: () => void; expire: () => void };
+// Reserve one permit for reads that make the page usable, and four queue
+// positions for them. The total budget remains six, including revision reads.
+// The 3 s statement budget starts after transport and admission in
+// PostgREST. Allow for the observed dispatch-to-SQL gap (23 ms locally).
+// A bounded quarantine cannot prove remote completion on a stalled network.
+export const ABORT_HOLD_MS = 3000 + 100;
+const priority: Record<ReadKind, number> = {
+  revision: 0, product: 1, listing: 2, hot: 2, showcase: 2, categories: 3,
+  search: 4, facets: 5, related: 6, blogProduct: 6, blogCategory: 6,
+};
+const isCritical = (kind: ReadKind) => priority[kind] < 4;
+type Ticket = { kind: ReadKind; started: number; admit: () => void; expire: () => void };
 const lane = (): Lane => ({
   running: 0, failures: 0, lastFailure: 0, probe: false, retryAt: 0,
   openedAt: 0, generation: 0, backoff: 0,
@@ -31,9 +43,14 @@ export class PublicReadPool {
   private readonly lanes = new Map<ReadKind, Lane>();
   private readonly queue: Ticket[] = [];
   private running = 0;
+  private noncritical = 0;
+  private revisionBatch = 0;
+  private liveBatch = 0;
+  private readonly searching = new Map<string, { id: number; dispatched: boolean; after?: Promise<void>; done: Promise<void> }>();
   private optional = 0;
   private lastReport = 0;
   private readonly totals = {
+    full: 0, partial: 0, criticalUnavailable: 0, revisions: 0, permitHolds: 0,
     lookups: 0, regenerations: 0, expired: 0, degraded: 0, started: 0, peak: 0, maxQueue: 0, waitMs: 0, overflow: 0, timeouts: 0,
     unavailable: 0, opened: 0, blocked: 0, probes: 0, recovered: 0, recoveryMs: 0,
   };
@@ -42,17 +59,62 @@ export class PublicReadPool {
     this.totals[event]++;
   }
 
+  response(outcome: "full" | "partial" | "criticalUnavailable") {
+    this.totals[outcome]++;
+    this.report();
+  }
+
+  // Only batch callers admitted BEFORE dispatch. A later request must never
+  // join an in-flight SELECT that may have taken a pre-publication snapshot.
+  revision(read: (signal: AbortSignal) => Promise<string>) {
+    return this.run("revision", String(this.revisionBatch), signal => {
+      this.revisionBatch++;
+      this.totals.revisions++;
+      return read(signal);
+    });
+  }
+
+  // An uncached suggestion request has no retained value to validate. Close
+  // its cohort at dispatch. Later arrivals share ONE trailing read, never
+  // the previous result, and wait without holding any permit. The same
+  // flight deadline and capacity apply while waiting for the predecessor.
+  liveSearch<T>(key: string, read: (signal: AbortSignal) => Promise<T>) {
+    const previous = this.searching.get(key);
+    const batch = previous && !previous.dispatched ? previous : {
+      id: ++this.liveBatch, dispatched: false, after: previous?.done, done: Promise.resolve(),
+    };
+    const before = this.flights.size;
+    const result = this.run("search", "live:" + batch.id + ":" + key, signal => {
+      batch.dispatched = true;
+      return read(signal);
+    }, batch.after);
+    if (batch !== previous && this.flights.size > before) {
+      this.searching.set(key, batch);
+      const close = () => {
+        if (this.searching.get(key) === batch) this.searching.delete(key);
+      };
+      batch.done = result.then(close, close);
+    }
+    return result;
+  }
+
   snapshot() {
     return { ...this.totals, shared: this.flights.shared, rejected: this.flights.rejected + this.totals.overflow,
       pending: this.flights.size, active: this.running, queued: this.queue.length };
   }
 
-  run<T>(kind: ReadKind, key: string, read: (signal: AbortSignal) => Promise<T>) {
+  run<T>(kind: ReadKind, key: string, read: (signal: AbortSignal) => Promise<T>, predecessor?: Promise<void>) {
     const started = performance.now();
     return this.flights.run(kind + ":" + key, budgets[kind].deadline, async signal => {
       const state = this.state(kind);
       this.check(state);
+      if (predecessor) {
+        await predecessor;
+        signal.throwIfAborted();
+        this.check(state);
+      }
       await this.acquire(kind, started);
+      let dispatched: number | undefined;
       try {
         signal.throwIfAborted();
         // A queued call may have been admitted after another call opened the breaker.
@@ -67,6 +129,7 @@ export class PublicReadPool {
           const value = await new Promise<T>((resolve, reject) => {
             const abort = () => reject(signal.reason);
             signal.addEventListener("abort", abort, { once: true });
+            dispatched = performance.now();
             read(signal).then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
           });
           signal.throwIfAborted();
@@ -92,9 +155,11 @@ export class PublicReadPool {
       } finally {
         // PostgreSQL can continue after an HTTP abort. Avoid immediately
         // reusing this permit for the rest of the observed anon SQL budget.
-        if (signal.aborted) setTimeout(() => this.release(kind), Math.max(0, 3000 - (performance.now() - started)));
-        else this.release(kind);
-        this.report();
+        if (signal.aborted && dispatched !== undefined) {
+          this.totals.permitHolds++;
+          const remaining = Math.max(0, dispatched + ABORT_HOLD_MS - performance.now());
+          setTimeout(() => this.release(kind), Math.ceil(remaining));
+        } else this.release(kind);
       }
     });
   }
@@ -130,7 +195,7 @@ export class PublicReadPool {
   }
 
   private available(kind: ReadKind) {
-    return this.running < 6 && this.state(kind).running < budgets[kind].slots &&
+    return this.running < 6 && (isCritical(kind) || this.noncritical < 5) && this.state(kind).running < budgets[kind].slots &&
       (!this.isOptional(kind) || this.optional < 2);
   }
 
@@ -142,6 +207,7 @@ export class PublicReadPool {
       };
       const reserve = () => {
         this.running++;
+        if (!isCritical(kind)) this.noncritical++;
         this.state(kind).running++;
         if (this.isOptional(kind)) this.optional++;
         this.totals.peak = Math.max(this.totals.peak, this.running);
@@ -150,10 +216,10 @@ export class PublicReadPool {
       };
       if (this.available(kind)) return reserve();
       const expires = started + budgets[kind].wait;
-      if (this.queue.length >= 24 || performance.now() >= expires ||
+      if (this.queue.length >= (isCritical(kind) ? 24 : 20) || performance.now() >= expires ||
         this.queue.filter(t => t.kind === kind).length >= budgets[kind].slots * 3) return rejectBusy();
       const ticket: Ticket = {
-        kind,
+        kind, started,
         admit: () => {
           clearTimeout(timer);
           if (performance.now() >= expires) rejectBusy();
@@ -172,12 +238,25 @@ export class PublicReadPool {
 
   private release(kind: ReadKind) {
     this.running--;
+    if (!isCritical(kind)) this.noncritical--;
     this.state(kind).running--;
     if (this.isOptional(kind)) this.optional--;
     // Never hold a permit while waiting for a different lane.
-    for (let i = 0; i < this.queue.length && this.running < 6;) {
-      if (!this.available(this.queue[i].kind)) { i++; continue; }
-      this.queue.splice(i, 1)[0].admit();
+    while (this.running < 6 && this.queue.length) {
+      const now = performance.now();
+      let next = -1;
+      let rank = Infinity;
+      // FIFO among peers. Once half the wait budget is consumed, eligible
+      // tickets take precedence over fresh arrivals, without using the reserve.
+      for (let i = 0; i < this.queue.length; i++) {
+        const { kind: queued, started } = this.queue[i];
+        if (!this.available(queued)) continue;
+        const aged = now - started >= budgets[queued].wait / 2;
+        const weight = aged ? -1 : priority[queued];
+        if (weight < rank) { next = i; rank = weight; }
+      }
+      if (next < 0) break;
+      this.queue.splice(next, 1)[0].admit();
     }
   }
 

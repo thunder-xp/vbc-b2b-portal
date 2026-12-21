@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 
 import { PublicReadError } from "../performance/coalesce-public-miss";
 import { publicReads, type ReadKind } from "../performance/public-read-pool";
@@ -17,12 +18,26 @@ export function isTemporaryFailure(status: number, code: string) {
     /^(08|53|57P0|57014|55P03|PGRST00[0-3])/.test(code);
 }
 
-export function readAnonymousRpc<T>(
-  kind: ReadKind, name: CatalogRpc, args: Record<string, unknown>, parse: (raw: unknown) => T,
+// One authoritative read for a render, including metadata. Never memoize
+// across requests: a tag cannot fence a cache write finishing after expiry.
+export const getPublicRevision = cache(() => publicReads.revision(async signal => {
+  const { data, error, status } = await createPublicReadClient({ cache: "no-store" })
+    .rpc("get_public_retail_revision_v1").abortSignal(signal).retry(false);
+  signal.throwIfAborted();
+  if (error && isTemporaryFailure(status, error.code)) throw new PublicReadError("upstream");
+  if (error || typeof data !== "string" || !/^[0-9a-f]{32}$/.test(data)) {
+    throw new Error("Public catalog revision unavailable.");
+  }
+  return data;
+}));
+
+export async function readAnonymousRpc<T>(
+  kind: ReadKind, name: CatalogRpc, args: Record<string, unknown>, parse: (raw: unknown) => T, revision?: string,
 ) {
-  const key = JSON.stringify([name, args], (field, value) =>
+  const scope = revision ?? (kind === "search" ? "live" : name.startsWith("list_public_blog_") ? "blog" : await getPublicRevision());
+  const key = JSON.stringify([scope, name, args], (field, value) =>
     field === "p_search" && typeof value === "string" ? value.replace(/[A-Z]/g, c => c.toLowerCase()) : value);
-  return publicReads.run(kind, key, async signal => {
+  const fetchValue = async (signal: AbortSignal) => {
     const { data, error, status } = await createPublicReadClient({ cache: "no-store" })
       .rpc(name, args).abortSignal(signal).retry(false);
     if (signal.aborted) throw signal.reason;
@@ -31,5 +46,6 @@ export function readAnonymousRpc<T>(
       throw new Error("Invalid public catalog response.");
     }
     return parse(data);
-  });
+  };
+  return scope === "live" ? publicReads.liveSearch(key, fetchValue) : publicReads.run(kind, key, fetchValue);
 }

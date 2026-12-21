@@ -58,8 +58,10 @@ function extractConstraint(error?: { message?: string | null; details?: string |
 }
 
 export class SupabasePublicRetailReadRepository implements PublicRetailReadRepository {
+  constructor(private readonly revision?: string) {}
+
   listCategories(locale: PublicRetailLocale) {
-    return readAnonymousRpc("categories", "list_public_retail_categories", { p_locale: locale }, parsePublicRetailCategories);
+    return readAnonymousRpc("categories", "list_public_retail_categories", { p_locale: locale }, parsePublicRetailCategories, this.revision);
   }
 
   listProducts(input: ListPublicRetailProductsInput) {
@@ -76,7 +78,7 @@ export class SupabasePublicRetailReadRepository implements PublicRetailReadRepos
         p_limit: input.limit,
         p_offset: input.offset,
         p_period_days: input.period,
-      }, parsePublicRetailProductPage,
+      }, parsePublicRetailProductPage, this.revision,
     );
   }
 
@@ -87,14 +89,14 @@ export class SupabasePublicRetailReadRepository implements PublicRetailReadRepos
       p_new_period_days: periods.new,
       p_hot_period_days: periods.hot,
       p_rotation_seed: rotationSeed,
-    }, parsePublicRetailShowcase);
+    }, parsePublicRetailShowcase, this.revision);
   }
 
   async getProduct(slug: string, locale: PublicRetailLocale) {
     return readAnonymousRpc("product", "get_public_retail_product", {
       p_slug: slug,
       p_locale: locale,
-    }, data => data === null ? null : parsePublicRetailProduct(data));
+    }, data => data === null ? null : parsePublicRetailProduct(data), this.revision);
   }
 
   async listRelatedProducts(slug: string, locale: PublicRetailLocale, limit: number) {
@@ -102,7 +104,7 @@ export class SupabasePublicRetailReadRepository implements PublicRetailReadRepos
       p_slug: slug,
       p_locale: locale,
       p_limit: limit,
-    }, parsePublicRetailProductSummaries);
+    }, parsePublicRetailProductSummaries, this.revision);
   }
 
   async listFacets(input: Pick<ListPublicRetailProductsInput, "availability" | "categorySlug" | "facets" | "locale" | "search">) {
@@ -113,7 +115,7 @@ export class SupabasePublicRetailReadRepository implements PublicRetailReadRepos
       p_facets: input.facets ?? {},
       p_locale: input.locale,
       p_max_values: 30,
-    }, parsePublicRetailFacets);
+    }, parsePublicRetailFacets, this.revision);
   }
 
   async resolveCalculatorProducts(profileKeys: string[], locale: PublicRetailLocale) {

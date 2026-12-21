@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PublicFlights, PublicReadError, waitForPublicRead } from "../coalesce-public-miss";
-import { budgets, PublicReadPool, type ReadKind } from "../public-read-pool";
+import { ABORT_HOLD_MS, budgets, PublicReadPool, type ReadKind } from "../public-read-pool";
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -55,7 +55,7 @@ describe("anonymous read isolation", () => {
     expect(pool.run("search", "x", () => slow.promise)).toBe(next);
     current.resolve(2);
     expect(await next).toBe(2);
-    await vi.advanceTimersByTimeAsync(1400);
+    await vi.advanceTimersByTimeAsync(ABORT_HOLD_MS - 1701);
     expect(pool.snapshot().active).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -102,5 +102,90 @@ describe("anonymous read isolation", () => {
     expect(await pool.run("product", "x", async () => null)).toBeNull();
     expect(pool.snapshot().opened).toBe(0);
     expect(JSON.stringify(pool.snapshot())).not.toContain("bad input");
+  });
+
+  it("reserves critical capacity under four searches and two facets without increasing the ceiling", async () => {
+    vi.useFakeTimers();
+    const pool = new PublicReadPool();
+    const job = Promise.withResolvers<string>();
+    const calls = Array.from({length: 6}, (_, i) => pool.run(i < 4 ? "search" : "facets", String(i), () => job.promise));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pool.snapshot()).toMatchObject({ active: 5, queued: 1 });
+    for (const kind of ["product", "listing", "categories"] as const) {
+      await expect(pool.run(kind, "key", async () => kind)).resolves.toBe(kind);
+    }
+    expect(pool.snapshot().peak).toBe(6);
+    job.resolve("done");
+    await Promise.all(calls);
+    expect(pool.snapshot()).toMatchObject({ active: 0, queued: 0, rejected: 0 });
+  });
+
+  it("retains an aborted permit from dispatch, excluding time in admission", async () => {
+    vi.useFakeTimers();
+    const pool = new PublicReadPool();
+    const job = Promise.withResolvers<string>();
+    const calls = Array.from({length: 4}, (_, i) => pool.run("search", String(i), () => job.promise));
+    const late = expect(pool.run("search", "queued", async () => new Promise<string>(() => {})))
+      .rejects.toMatchObject({ reason: "timeout" });
+    await vi.advanceTimersByTimeAsync(380);
+    job.resolve("done");
+    await Promise.all(calls);
+    await vi.advanceTimersByTimeAsync(ABORT_HOLD_MS - 1);
+    await late;
+    expect(pool.snapshot()).toMatchObject({ active: 1, permitHolds: 1 });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pool.snapshot().active).toBe(0);
+  });
+
+  it("seals the batch at dispatch and refreshes the revision even across a slow SELECT", async () => {
+    const pool = new PublicReadPool();
+    const pending = Promise.withResolvers<string>();
+    const started = Promise.withResolvers<void>();
+    const one = pool.revision(() => { started.resolve(); return pending.promise; });
+    const peer = pool.revision(async () => "unexpected");
+    await started.promise;
+    const two = pool.revision(async () => "new");
+    pending.resolve("old");
+    expect(await Promise.all([one, peer, two])).toEqual(["old", "old", "new"]);
+    expect(pool.snapshot()).toMatchObject({ revisions: 2, pending: 0 });
+  });
+
+  it("prioritizes eligible critical reads then promotes older optional requests", async () => {
+    vi.useFakeTimers();
+    const pool = new PublicReadPool();
+    const holds = Array.from({length:6}, () => Promise.withResolvers<void>());
+    const order: string[] = [];
+    const busy = (["listing","listing","listing","product","categories","search"] as const)
+      .map((kind,i)=>pool.run(kind,String(i),()=>holds[i].promise));
+    await vi.advanceTimersByTimeAsync(1);
+    const enqueue = (kind: ReadKind) => pool.run(kind,"next",async()=>{ order.push(kind); });
+    const older = enqueue("related");
+    await vi.advanceTimersByTimeAsync(60);
+    const other = enqueue("facets");
+    const product = enqueue("product");
+    await vi.advanceTimersByTimeAsync(1);
+    holds[0].resolve();
+    await Promise.all([older,other,product]);
+    expect(order).toEqual(["related","product","facets"]);
+    holds.forEach(h=>h.resolve());
+    await Promise.all(busy);
+  });
+
+  it("groups live search requests only before dispatch without joining old publication results", async () => {
+    const pool = new PublicReadPool();
+    const old = Promise.withResolvers<string>();
+    const dispatched = Promise.withResolvers<void>();
+    const first = pool.liveSearch("needle", () => { dispatched.resolve(); return old.promise; });
+    expect(pool.liveSearch("needle", async () => "unexpected")).toBe(first);
+    await dispatched.promise;
+    const read = vi.fn(async () => "new");
+    const next = Array.from({ length: 31 }, () => pool.liveSearch("needle", read));
+    expect(pool.snapshot().active).toBe(1);
+    old.resolve("old");
+    expect(await first).toBe("old");
+    expect(await Promise.all(next)).toEqual(Array(31).fill("new"));
+    expect(read).toHaveBeenCalledOnce();
+    expect(pool.snapshot()).toMatchObject({ pending: 0, active: 0 });
+    expect(await pool.liveSearch("needle", async () => "next")).toBe("next");
   });
 });

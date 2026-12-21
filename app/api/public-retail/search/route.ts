@@ -1,3 +1,4 @@
+import { publicReads } from "@/src/lib/performance/public-read-pool";
 import { waitForPublicRead } from "@/src/lib/performance/coalesce-public-miss";
 import { NextResponse } from "next/server";
 
@@ -25,7 +26,9 @@ export async function GET(request: Request) {
     period: resolveRollingPeriod(parseRollingPeriodState(params.period)),
     pageSize: SUGGESTION_LIMIT,
   }), request.signal).catch(() => null);
-  if (!page) return NextResponse.json({ success: false }, { status: 503, headers: { ...headers, "Retry-After": "3" } });
+  if (request.signal.aborted) return new NextResponse(null, { status: 499, headers });
+  publicReads.response(page ? "full" : "criticalUnavailable");
+  if (!page) return NextResponse.json({ success: false }, { status: 503, headers: { ...headers, "Retry-After": "3", "X-Robots-Tag": "noindex" } });
   const data: InstantProduct[] = page.items.slice(0, SUGGESTION_LIMIT).map((product) => ({
     id: product.id,
     slug: product.slug,
