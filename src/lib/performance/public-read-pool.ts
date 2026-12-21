@@ -32,6 +32,29 @@ const priority: Record<ReadKind, number> = {
   search: 4, facets: 5, related: 6, blogProduct: 6, blogCategory: 6,
 };
 const isCritical = (kind: ReadKind) => priority[kind] < 4;
+type SearchBatch = {
+  id: number; dispatched: boolean; lastArrival: number;
+  after?: Promise<void>; done: Promise<void>;
+};
+
+// The first search dispatches immediately. When a second group is needed,
+// stop batching on completion, a quiet gap, or the hard ceiling. In local
+// bursts the same key arrived every 9-18 ms, vs 160 ms in normal traffic.
+// Waiting for an entire slow predecessor amplified downstream latency.
+function waitForSearchBatch(batch: SearchBatch, started: number) {
+  const until = started + 300;
+  return new Promise<void>(resolve => {
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      const remaining = Math.min(until, batch.lastArrival + 45) - performance.now();
+      if (remaining <= 0) resolve();
+      else timer = setTimeout(check, Math.ceil(remaining));
+    };
+    check();
+    batch.after?.then(() => { clearTimeout(timer); resolve(); });
+  });
+}
+
 type Ticket = { kind: ReadKind; started: number; admit: () => void; expire: () => void };
 const lane = (): Lane => ({
   running: 0, failures: 0, lastFailure: 0, probe: false, retryAt: 0,
@@ -46,7 +69,7 @@ export class PublicReadPool {
   private noncritical = 0;
   private revisionBatch = 0;
   private liveBatch = 0;
-  private readonly searching = new Map<string, { id: number; dispatched: boolean; after?: Promise<void>; done: Promise<void> }>();
+  private readonly searching = new Map<string, SearchBatch>();
   private optional = 0;
   private lastReport = 0;
   private readonly totals = {
@@ -80,14 +103,16 @@ export class PublicReadPool {
   // flight deadline and capacity apply while waiting for the predecessor.
   liveSearch<T>(key: string, read: (signal: AbortSignal) => Promise<T>) {
     const previous = this.searching.get(key);
+    const now = performance.now();
     const batch = previous && !previous.dispatched ? previous : {
-      id: ++this.liveBatch, dispatched: false, after: previous?.done, done: Promise.resolve(),
+      id: ++this.liveBatch, dispatched: false, lastArrival: now, after: previous?.done, done: Promise.resolve(),
     };
+    batch.lastArrival = now;
     const before = this.flights.size;
     const result = this.run("search", "live:" + batch.id + ":" + key, signal => {
       batch.dispatched = true;
       return read(signal);
-    }, batch.after);
+    }, batch);
     if (batch !== previous && this.flights.size > before) {
       this.searching.set(key, batch);
       const close = () => {
@@ -103,13 +128,13 @@ export class PublicReadPool {
       pending: this.flights.size, active: this.running, queued: this.queue.length };
   }
 
-  run<T>(kind: ReadKind, key: string, read: (signal: AbortSignal) => Promise<T>, predecessor?: Promise<void>) {
+  run<T>(kind: ReadKind, key: string, read: (signal: AbortSignal) => Promise<T>, batch?: SearchBatch) {
     const started = performance.now();
     return this.flights.run(kind + ":" + key, budgets[kind].deadline, async signal => {
       const state = this.state(kind);
       this.check(state);
-      if (predecessor) {
-        await predecessor;
+      if (batch?.after) {
+        await waitForSearchBatch(batch, started);
         signal.throwIfAborted();
         this.check(state);
       }

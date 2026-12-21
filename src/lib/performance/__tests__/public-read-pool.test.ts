@@ -171,6 +171,39 @@ describe("anonymous read isolation", () => {
     await Promise.all(busy);
   });
 
+  it("does not serialize normal searches behind a stalled response, even across a publication", async () => {
+    vi.useFakeTimers();
+    const pool = new PublicReadPool();
+    const slow = Promise.withResolvers<string>();
+    const old = pool.liveSearch("needle", () => slow.promise);
+    await vi.advanceTimersByTimeAsync(160);
+    const next = pool.liveSearch("needle", async () => "current");
+    await vi.advanceTimersByTimeAsync(46);
+    expect(await next).toBe("current");
+    expect(pool.snapshot()).toMatchObject({ active: 1, started: 2 });
+    slow.resolve("old");
+    expect(await old).toBe("old");
+  });
+
+  it("bounds trailing batch time under sustained identical traffic without holding a permit", async () => {
+    vi.useFakeTimers();
+    const pool = new PublicReadPool();
+    const slow = Promise.withResolvers<string>();
+    const old = pool.liveSearch("needle", () => slow.promise);
+    await vi.advanceTimersByTimeAsync(1);
+    const read = vi.fn(async () => "current");
+    const jobs = [];
+    for (let i = 0; i < 30; i++) {
+      jobs.push(pool.liveSearch("needle", read));
+      expect(pool.snapshot().active).toBe(1);
+      await vi.advanceTimersByTimeAsync(10);
+    }
+    expect(read).toHaveBeenCalledOnce();
+    expect(await Promise.all(jobs)).toEqual(Array(30).fill("current"));
+    slow.resolve("old");
+    await old;
+  });
+
   it("groups live search requests only before dispatch without joining old publication results", async () => {
     const pool = new PublicReadPool();
     const old = Promise.withResolvers<string>();
