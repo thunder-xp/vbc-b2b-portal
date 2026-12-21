@@ -1,5 +1,5 @@
 // Process-local, anonymous reads only. Never retain settled values or caller credentials.
-export type PublicFailure = "overload" | "timeout" | "circuit" | "upstream";
+export type PublicFailure = "overload" | "timeout" | "circuit" | "upstream" | "revision";
 
 export class PublicReadError extends Error {
   constructor(readonly reason: PublicFailure) {
@@ -17,7 +17,7 @@ export class PublicFlights {
 
   get size() { return this.pending.size; }
 
-  run<T>(key: string, timeoutMs: number, read: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  run<T>(key: string, timeoutMs: number, read: (signal: AbortSignal, restartDeadline: () => void) => Promise<T>): Promise<T> {
     const current = this.pending.get(key);
     if (current) {
       // Count subscriptions, including abandoned waits, until the operation settles.
@@ -31,14 +31,18 @@ export class PublicFlights {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const result = new Promise<T>((resolve, reject) => {
-      timer = setTimeout(() => {
-        const error = new PublicReadError("timeout");
-        controller.abort(error);
-        reject(error);
-      }, timeoutMs);
+      const startDeadline = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const error = new PublicReadError("timeout");
+          controller.abort(error);
+          reject(error);
+        }, timeoutMs);
+      };
+      startDeadline();
       // Publish the entry before invoking even a re-entrant or synchronously throwing loader.
       queueMicrotask(() => {
-        try { read(controller.signal).then(resolve, reject); } catch (error) { reject(error); }
+        try { read(controller.signal, startDeadline).then(resolve, reject); } catch (error) { reject(error); }
       });
     }).finally(() => {
       clearTimeout(timer);

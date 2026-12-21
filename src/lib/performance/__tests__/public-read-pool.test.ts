@@ -70,7 +70,7 @@ describe("anonymous read isolation", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(read).toHaveBeenCalledTimes(6);
     expect(pool.snapshot()).toMatchObject({ peak: 6, maxQueue: 24 });
-    await vi.advanceTimersByTimeAsync(Math.max(...Object.values(budgets).map(b => b.wait)) + 1);
+    await vi.advanceTimersByTimeAsync(Math.max(...ops.map(kind => budgets[kind].wait)) + 1);
     expect(pool.snapshot().queued).toBe(0);
     job.resolve("done");
     const completed = await result;
@@ -135,6 +135,46 @@ describe("anonymous read isolation", () => {
     expect(pool.snapshot()).toMatchObject({ active: 1, permitHolds: 1 });
     await vi.advanceTimersByTimeAsync(1);
     expect(pool.snapshot().active).toBe(0);
+  });
+
+  it.each([20, 50, 100, 250, 350, 450, 750, 1000])(
+    "keeps post-dispatch revision callers separate behind a %i ms read", async delay => {
+      vi.useFakeTimers();
+      const pool = new PublicReadPool();
+      let count = 0;
+      const read = async () => {
+        const snapshot = ++count;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        return String(snapshot);
+      };
+      const first = pool.revision(read);
+      await vi.advanceTimersByTimeAsync(1);
+      const following = Array.from({ length: 99 }, () => pool.revision(read));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(pool.snapshot()).toMatchObject({ active: 1, queued: 1 });
+      await vi.advanceTimersByTimeAsync(delay * 2);
+      expect(await first).toBe("1");
+      expect(await Promise.all(following)).toEqual(Array(99).fill("2"));
+      expect(pool.snapshot()).toMatchObject({ revisions: 2, active: 0, overflow: 0, peak: 1, queued: 0 });
+    },
+  );
+
+  it.each([1500, 3000])("holds the timed-out revision permit then recovers (%i ms)", async delay => {
+    vi.useFakeTimers();
+    const pool = new PublicReadPool();
+    const job = pool.revision(async () => {
+      await new Promise(resolve => setTimeout(resolve, delay));
+      return "obsolete";
+    });
+    const failure = expect(job).rejects.toMatchObject({ reason: "timeout" });
+    await vi.advanceTimersByTimeAsync(1101);
+    await failure;
+    expect(pool.snapshot()).toMatchObject({ active: 1, timeouts: 1, permitHolds: 1 });
+    await vi.advanceTimersByTimeAsync(ABORT_HOLD_MS - 1101);
+    expect(pool.snapshot()).toMatchObject({ active: 0, queued: 0 });
+    const fresh = pool.revision(async () => "current");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await fresh).toBe("current");
   });
 
   it("seals the batch at dispatch and refreshes the revision even across a slow SELECT", async () => {

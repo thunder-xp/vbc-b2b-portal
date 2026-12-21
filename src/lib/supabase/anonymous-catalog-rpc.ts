@@ -38,10 +38,18 @@ export async function readAnonymousRpc<T>(
   const key = JSON.stringify([scope, name, args], (field, value) =>
     field === "p_search" && typeof value === "string" ? value.replace(/[A-Z]/g, c => c.toLowerCase()) : value);
   const fetchValue = async (signal: AbortSignal) => {
-    const { data, error, status } = await createPublicReadClient({ cache: "no-store" })
-      .rpc(name, args).abortSignal(signal).retry(false);
+    const client = createPublicReadClient({ cache: "no-store" });
+    // Only the standalone, uncached instant search and editorial reads
+    // have no catalog render to pin. Never retry a mismatch without a guard.
+    const request = scope === "live" || scope === "blog"
+      ? client.rpc(name, args)
+      : client.rpc("read_public_retail_at_revision_v1", {
+          p_revision: scope, p_operation: name, p_args: args,
+        });
+    const { data, error, status } = await request.abortSignal(signal).retry(false);
     if (signal.aborted) throw signal.reason;
     if (error) {
+      if (error.code === "PT409") throw new PublicReadError("revision");
       if (isTemporaryFailure(status, error.code)) throw new PublicReadError("upstream");
       throw new Error("Invalid public catalog response.");
     }

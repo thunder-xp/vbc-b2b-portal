@@ -13,8 +13,11 @@ type RawRow = { slug?: unknown; category_path?: unknown; categoryPath?: unknown;
 export type PublicSeoCategory = { slug: string };
 export type PublicSeoProduct = { slug: string; categoryPath: PublicSeoCategory[]; lastModified: Date | null };
 
-async function queryPublicSeoProducts(): Promise<PublicSeoProduct[]> {
-  const { data, error } = await createPublicReadClient().rpc("list_public_retail_sitemap_inventory");
+async function queryPublicSeoProducts(revision: string): Promise<PublicSeoProduct[]> {
+  const { data, error } = await createPublicReadClient({ cache: "no-store" })
+    .rpc("read_public_retail_at_revision_v1", {
+      p_revision: revision, p_operation: "list_public_retail_sitemap_inventory", p_args: {},
+    }).retry(false);
 
   if (error || !Array.isArray(data)) throw new Error("PUBLIC_SEO_INVENTORY_UNAVAILABLE");
   if (data.length > MAX_SITEMAP_PRODUCTS) throw new Error("PUBLIC_SEO_INVENTORY_LIMIT_EXCEEDED");
@@ -22,8 +25,8 @@ async function queryPublicSeoProducts(): Promise<PublicSeoProduct[]> {
 }
 
 const byRevision = unstable_cache(
-  async (revision: string) => ({ revision, items: await queryPublicSeoProducts() }),
-  ["public-retail-seo-inventory-v1"],
+  async (revision: string) => ({ revision, items: await queryPublicSeoProducts(revision) }),
+  ["public-retail-seo-inventory-v2"],
   { revalidate: 3600, tags: ["public-retail-publication"] },
 );
 

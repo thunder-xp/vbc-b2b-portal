@@ -56,7 +56,7 @@ function projection<Args extends unknown[], T>(
     const value = await fetchRevision(revision, args);
     if (value === null) throw new MissingProduct();
     return { at, value };
-  }, ["public-retail-v3", name], {
+  }, ["public-retail-v4", name], {
     revalidate: auxiliary ? 240 : 270, tags: [PUBLIC_RETAIL_CACHE_TAG],
   });
   return async (...args: Args) => {
@@ -100,13 +100,17 @@ export const getPublicRetailProduct = cache((slug: string, locale: PublicRetailL
 export const getPublicRetailRelatedProducts = cache((slug: string, locale: PublicRetailLocale) => cachedRelatedProducts(slug, locale));
 // Do not persist unbounded search strings, custom attribute values or deep pages.
 // These still have React request memoization and process-local singleflight.
-const readProducts = cache((key: string) => {
+// Filtered listings bypass the persistent cache but still belong to the
+// same render as categories, metadata and facets. Suggestions stay live.
+const renderReader = cache(async () =>
+  new PublicRetailService(new SupabasePublicRetailReadRepository(await getPublicRevision())));
+const readProducts = cache(async (key: string) => {
   const input = JSON.parse(key) as PublicRetailListInput;
-  return input.search || input.facets || (input.page ?? 1) > 5 ? service.listRetailProducts(input) : cachedProducts(key);
+  return input.search || input.facets || (input.page ?? 1) > 5 ? (await renderReader()).listRetailProducts(input) : cachedProducts(key);
 });
-const readFacets = cache((key: string) => {
+const readFacets = cache(async (key: string) => {
   const input = JSON.parse(key) as PublicRetailListInput;
-  return input.search || input.facets ? service.listRetailFacets(input) : cachedFacets(key);
+  return input.search || input.facets ? (await renderReader()).listRetailFacets(input) : cachedFacets(key);
 });
 export const getPublicRetailProducts = (input: PublicRetailListInput) => readProducts(publicCatalogKey(input, "products"));
 export const getPublicRetailFacets = (input: PublicRetailListInput) => readFacets(publicCatalogKey(input, "facets"));

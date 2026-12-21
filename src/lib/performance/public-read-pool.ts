@@ -1,9 +1,12 @@
 import { PublicFlights, PublicReadError } from "./coalesce-public-miss";
 
-// Per Node instance, shared across route bundles. Deadlines include queue time.
+// Per Node instance, shared across route bundles. Data deadlines include queue time.
 // Short optional queues leave capacity for products, category and detail reads.
 export const budgets = {
-  revision:   { slots: 1, wait: 350, deadline: 1100 },
+  // At most one dispatched revision and one sealed-behind-it cohort.
+  // Allow it to wait out the preceding RPC, then give it one I/O budget.
+  // No extra SQL concurrency, cached token or retry.
+  revision:   { slots: 1, wait: 1100, deadline: 1100 },
   listing:    { slots: 3, wait: 350, deadline: 2600 },
   hot:        { slots: 2, wait: 300, deadline: 2400 },
   search:     { slots: 4, wait: 450, deadline: 1700 },
@@ -73,7 +76,7 @@ export class PublicReadPool {
   private optional = 0;
   private lastReport = 0;
   private readonly totals = {
-    full: 0, partial: 0, criticalUnavailable: 0, revisions: 0, permitHolds: 0,
+    full: 0, partial: 0, criticalUnavailable: 0, revisions: 0, revisionConflicts: 0, permitHolds: 0,
     lookups: 0, regenerations: 0, expired: 0, degraded: 0, started: 0, peak: 0, maxQueue: 0, waitMs: 0, overflow: 0, timeouts: 0,
     unavailable: 0, opened: 0, blocked: 0, probes: 0, recovered: 0, recoveryMs: 0,
   };
@@ -130,7 +133,7 @@ export class PublicReadPool {
 
   run<T>(kind: ReadKind, key: string, read: (signal: AbortSignal) => Promise<T>, batch?: SearchBatch) {
     const started = performance.now();
-    return this.flights.run(kind + ":" + key, budgets[kind].deadline, async signal => {
+    return this.flights.run(kind + ":" + key, budgets[kind].deadline, async (signal, restartDeadline) => {
       const state = this.state(kind);
       this.check(state);
       if (batch?.after) {
@@ -144,6 +147,7 @@ export class PublicReadPool {
         signal.throwIfAborted();
         // A queued call may have been admitted after another call opened the breaker.
         this.check(state);
+        if (kind === "revision") restartDeadline();
         const generation = state.generation;
         if (state.retryAt) {
           state.probe = true;
@@ -168,6 +172,7 @@ export class PublicReadPool {
           return value;
         } catch (error) {
           const failure = signal.aborted ? signal.reason : error;
+          if (failure instanceof PublicReadError && failure.reason === "revision") this.totals.revisionConflicts++;
           if (failure instanceof Error && failure.name === "PublicReadError" && "reason" in failure && (failure.reason === "timeout" || failure.reason === "upstream")) {
             if (failure.reason === "timeout") this.totals.timeouts++;
             else this.totals.unavailable++;

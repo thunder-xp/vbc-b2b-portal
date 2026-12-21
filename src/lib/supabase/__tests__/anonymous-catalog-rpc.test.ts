@@ -44,6 +44,27 @@ describe("anonymous catalog RPC boundary", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it.each([
+    ["listing", "list_public_retail_products_v6"], ["facets", "list_public_retail_facets_v2"],
+    ["categories", "list_public_retail_categories"], ["showcase", "get_public_retail_showcase_v7"],
+    ["product", "get_public_retail_product"], ["related", "list_public_retail_related_products"],
+    ["search", "list_public_retail_products_v6"], ["hot", "list_public_retail_hot_products_v3"],
+  ] as const)("rejects changed snapshots before parsing or caching %s", async (kind, name) => {
+    rpc.mockClear();
+    const parse = vi.fn();
+    const retry = vi.fn(async () => ({ status: 409, error: { code: "PT409" }, data: null }));
+    rpc.mockReturnValue({ abortSignal: () => ({ retry }) });
+    const revision = "a".repeat(32);
+    await expect(readAnonymousRpc(kind, name, { p_locale: "ro" }, parse, revision))
+      .rejects.toMatchObject({ reason: "revision" });
+    expect(parse).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(rpc).toHaveBeenCalledWith("read_public_retail_at_revision_v1", {
+      p_revision: revision, p_operation: name, p_args: { p_locale: "ro" },
+    });
+    expect(retry).toHaveBeenCalledWith(false);
+  });
+
   it("never attaches a post-publication caller to an old projection", async () => {
     const first = Promise.withResolvers<{ data: string; status: number; error: null }>();
     const latest = { data: "new", status: 200, error: null };
