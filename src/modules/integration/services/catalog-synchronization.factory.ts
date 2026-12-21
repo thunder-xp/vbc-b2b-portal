@@ -13,7 +13,7 @@ export function createCatalogSynchronizationOrchestrator() {
     new PublicRetailPublicationService(new SupabasePublicRetailPublicationRepository()),
     {
       invalidateAfterPublication() {
-        revalidateTag("public-retail-publication", "max");
+        revalidateTag("public-retail-publication", { expire: 0 });
         revalidatePath("/");
         revalidatePath("/catalog");
         revalidatePath("/products/[slug]", "page");

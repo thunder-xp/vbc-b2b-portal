@@ -1,3 +1,4 @@
+import { PublicCatalogUnavailable } from "@/src/modules/public-retail/components/PublicCatalogUnavailable";
 import { Suspense } from "react";
 import type { PublicRetailProductDetailDto, PublicRetailLocale } from "@/src/modules/public-retail/types";
 import type { Metadata } from "next";
@@ -43,7 +44,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function PublicProductPage({ params, searchParams }: Props) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const locale = publicRetailLocale(query.lang);
-  const product = await getPublicRetailProduct(slug, locale);
+  if (slug.length > 160 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(slug)) notFound();
+  const product = await getPublicRetailProduct(slug, locale).catch(() => undefined);
+  if (product === undefined) return <PublicCatalogUnavailable locale={locale} />;
   if (!product) notFound();
   const copy = retailCopy[locale];
   const images = publicProductMedia(product);

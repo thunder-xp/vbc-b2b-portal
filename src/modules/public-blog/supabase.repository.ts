@@ -1,5 +1,6 @@
 import "server-only";
 
+import { readAnonymousRpc } from "@/src/lib/supabase/anonymous-catalog-rpc";
 import { createPublicReadClient } from "@/src/lib/supabase/public";
 import { createClient } from "@/src/lib/supabase/server";
 import { RepositoryUnexpectedError } from "../access-control/repositories";
@@ -22,8 +23,8 @@ async function adminRpc<T>(name: string, args: Record<string, unknown>): Promise
 export class SupabasePublicBlogRepository implements PublicBlogRepository {
   async landing(locale: PublicBlogLocale, category: string | null, limit: number, offset: number) { return parsePublicBlogLanding(await publicRpc("list_public_blog_articles", { p_locale: locale, p_category: category, p_limit: limit, p_offset: offset })); }
   async article(slug: string, locale: PublicBlogLocale) { const data = await publicRpc("get_public_blog_article", { p_slug: slug, p_locale: locale }); return data == null ? null : parsePublicBlogArticle(data); }
-  async forProduct(publicProductId: string, locale: PublicBlogLocale, limit: number) { return parsePublicBlogCards(await publicRpc("list_public_blog_for_product", { p_product_public_id: publicProductId, p_locale: locale, p_limit: limit })); }
-  async forCategory(publicCategoryId: string, locale: PublicBlogLocale, limit: number) { return parsePublicBlogCards(await publicRpc("list_public_blog_for_category", { p_category_public_id: publicCategoryId, p_locale: locale, p_limit: limit })); }
+  async forProduct(publicProductId: string, locale: PublicBlogLocale, limit: number) { return readAnonymousRpc("blogProduct", "list_public_blog_for_product", { p_product_public_id: publicProductId, p_locale: locale, p_limit: limit }, parsePublicBlogCards); }
+  async forCategory(publicCategoryId: string, locale: PublicBlogLocale, limit: number) { return readAnonymousRpc("blogCategory", "list_public_blog_for_category", { p_category_public_id: publicCategoryId, p_locale: locale, p_limit: limit }, parsePublicBlogCards); }
   async sitemap() { return parseBlogSitemap(await publicRpc("list_public_blog_sitemap_inventory", {})); }
 }
 

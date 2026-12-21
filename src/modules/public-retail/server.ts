@@ -2,7 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
-import { coalescePublicMiss } from "@/src/lib/performance/coalesce-public-miss";
+import { publicReads } from "@/src/lib/performance/public-read-pool";
 import { publicCatalogKey } from "./public-catalog-cache";
 
 import { SupabasePublicRetailReadRepository } from "./repositories/supabase/public-retail.supabase-repository";
@@ -40,36 +40,40 @@ export function getPublicCctvCalculatorService(): PublicCctvCalculatorService {
 }
 export const getPublicCctvServiceOptions = cache(() => new SupabaseCctvObjectConfigurationRepository().listPublicOptions());
 
-const cachedCategories = unstable_cache(
-  coalescePublicMiss((locale: PublicRetailLocale) => service.listRetailCategories(locale)),
-  ["public-retail-categories-v1"],
-  { revalidate: PUBLIC_RETAIL_CACHE_SECONDS, tags: [PUBLIC_RETAIL_CACHE_TAG] },
-);
-const cachedProduct = unstable_cache(
-  (slug: string, locale: PublicRetailLocale) => service.getRetailProduct(slug, locale),
-  ["public-retail-product-v1"],
-  { revalidate: PUBLIC_RETAIL_CACHE_SECONDS, tags: [PUBLIC_RETAIL_CACHE_TAG] },
-);
-const cachedRelatedProducts = unstable_cache(
-  (slug: string, locale: PublicRetailLocale) => service.listRelatedProducts(slug, locale, 6),
-  ["public-retail-related-v1"],
-  { revalidate: PUBLIC_RETAIL_CACHE_SECONDS, tags: [PUBLIC_RETAIL_CACHE_TAG] },
-);
-const cachedProducts = unstable_cache(
-  coalescePublicMiss((input: string) => service.listRetailProducts(JSON.parse(input) as PublicRetailListInput)),
-  ["public-retail-list-v1"],
-  { revalidate: PUBLIC_RETAIL_CACHE_SECONDS, tags: [PUBLIC_RETAIL_CACHE_TAG] },
-);
-const cachedFacets = unstable_cache(
-  coalescePublicMiss((input: string) => service.listRetailFacets(JSON.parse(input) as PublicRetailListInput)),
-  ["public-retail-facets-v1"],
-  { revalidate: PUBLIC_RETAIL_CACHE_SECONDS, tags: [PUBLIC_RETAIL_CACHE_TAG] },
-);
-const cachedShowcase = unstable_cache(
+// Data Cache may return stale entries on failed background revalidation.
+// Absolute ages here bound that behavior even during a prolonged outage.
+function projection<Args extends unknown[], T>(
+  name: string, load: (...args: Args) => Promise<T>, auxiliary = false,
+) {
+  const read = unstable_cache(async (...args: Args) => {
+    publicReads.record("regenerations");
+    const at = Date.now();
+    const value = await load(...args);
+    if (value === null) throw new MissingProduct();
+    return { at, value };
+  }, ["public-retail-v2", name], {
+    revalidate: auxiliary ? 240 : 270, tags: [PUBLIC_RETAIL_CACHE_TAG],
+  });
+  return async (...args: Args) => {
+    publicReads.record("lookups");
+    const entry = await read(...args);
+    const age = Date.now() - entry.at;
+    if (age >= 0 && age < PUBLIC_RETAIL_CACHE_SECONDS * 1000) return entry.value;
+    // A concurrent background refresh shares the same bounded repository read.
+    publicReads.record("expired");
+    return load(...args);
+  };
+}
+
+class MissingProduct extends Error {}
+const cachedCategories = projection("categories", (locale: PublicRetailLocale) => service.listRetailCategories(locale), true);
+const cachedProduct = projection("product", (slug: string, locale: PublicRetailLocale) => service.getRetailProduct(slug, locale));
+const cachedRelatedProducts = projection("related", (slug: string, locale: PublicRetailLocale) => service.listRelatedProducts(slug, locale, 6));
+const cachedProducts = projection("list", (key: string) => service.listRetailProducts(JSON.parse(key) as PublicRetailListInput));
+const cachedFacets = projection("facets", (key: string) => service.listRetailFacets(JSON.parse(key) as PublicRetailListInput), true);
+const cachedShowcase = projection("showcase",
   (locale: PublicRetailLocale, rotationSeed: string, periods: { popular: EffectiveRollingPeriod; new: EffectiveRollingPeriod; hot: EffectiveRollingPeriod }) =>
     service.getRetailShowcase(locale, rotationSeed, periods),
-  ["public-retail-showcase-v1"],
-  { revalidate: PUBLIC_RETAIL_CACHE_SECONDS, tags: [PUBLIC_RETAIL_CACHE_TAG] },
 );
 const cachedPartnerDirectory = unstable_cache(
   (input: string) => partnerDirectory.listPartners(JSON.parse(input) as PublicPartnerDirectoryQuery),
@@ -83,10 +87,21 @@ const cachedPartnerProfile = unstable_cache(
 );
 
 export const getPublicRetailCategories = cache((locale: PublicRetailLocale) => cachedCategories(locale));
-export const getPublicRetailProduct = cache((slug: string, locale: PublicRetailLocale) => cachedProduct(slug, locale));
+export const getPublicRetailProduct = cache((slug: string, locale: PublicRetailLocale) => cachedProduct(slug, locale).catch(error => {
+  if (error instanceof MissingProduct) return null;
+  throw error;
+}));
 export const getPublicRetailRelatedProducts = cache((slug: string, locale: PublicRetailLocale) => cachedRelatedProducts(slug, locale));
-const readProducts = cache(cachedProducts);
-const readFacets = cache(cachedFacets);
+// Do not persist unbounded search strings, custom attribute values or deep pages.
+// These still have React request memoization and process-local singleflight.
+const readProducts = cache((key: string) => {
+  const input = JSON.parse(key) as PublicRetailListInput;
+  return input.search || input.facets || (input.page ?? 1) > 5 ? service.listRetailProducts(input) : cachedProducts(key);
+});
+const readFacets = cache((key: string) => {
+  const input = JSON.parse(key) as PublicRetailListInput;
+  return input.search || input.facets ? service.listRetailFacets(input) : cachedFacets(key);
+});
 export const getPublicRetailProducts = (input: PublicRetailListInput) => readProducts(publicCatalogKey(input, "products"));
 export const getPublicRetailFacets = (input: PublicRetailListInput) => readFacets(publicCatalogKey(input, "facets"));
 export const getPublicRetailCategoryFacets = (categorySlug: string, locale: PublicRetailLocale) =>

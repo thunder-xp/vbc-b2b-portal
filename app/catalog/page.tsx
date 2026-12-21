@@ -1,3 +1,5 @@
+import { PublicCatalogUnavailable } from "@/src/modules/public-retail/components/PublicCatalogUnavailable";
+import { publicReads } from "@/src/lib/performance/public-read-pool";
 import { Suspense } from "react";
 import { PublicBlogInlineLinks } from "@/src/modules/public-blog/components";
 import type { Metadata } from "next";
@@ -25,10 +27,10 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   if (!isValidPublicCatalogRequest(params)) notFound();
   const locale = publicRetailLocale(params.lang);
   const requestedCategory = single(params.category)?.trim();
-  const categories = requestedCategory ? publicRetailVisibleCategories(await getPublicRetailCategories(locale)) : [];
+  const categories = requestedCategory ? publicRetailVisibleCategories(await getPublicRetailCategories(locale).catch(() => [])) : [];
   const state = publicCatalogSeoState(params, new Set(categories.map((category) => category.slug)));
   const category = categories.find((item) => item.slug === state.categorySlug);
-  const content = category ? await loadPublicCategoryMetadata(category, locale, getPublicRetailCategoryFacets) : null;
+  const content = category ? await loadPublicCategoryMetadata(category, locale, (slug, lang) => getPublicRetailCategoryFacets(slug, lang).catch(() => [])) : null;
   const title = content
     ? content.metaTitle
     : locale === "ro" ? "Catalog de sisteme de securitate | Novotech" : "Каталог систем безопасности | Novotech";
@@ -70,7 +72,8 @@ export default async function PublicCatalogPage({ searchParams }: { searchParams
     const [showcase, categories] = await Promise.all([
       getPublicRetailShowcase(locale, rotationSeed, { popular: resolveRollingPeriod(showcasePeriods.popular), new: resolveRollingPeriod(showcasePeriods.new), hot: resolveRollingPeriod(showcasePeriods.hot) }),
       getPublicRetailCategories(locale),
-    ]);
+    ]).catch(() => [null, null] as const);
+    if (!showcase || !categories) return <PublicCatalogUnavailable locale={locale} />;
     const schema = [
       { "@type": "CollectionPage", name: locale === "ro" ? "Catalog de sisteme de securitate" : "Каталог систем безопасности", url: publicLocalizedUrl("/catalog", locale) },
       publicBreadcrumbSchema([
@@ -86,11 +89,16 @@ export default async function PublicCatalogPage({ searchParams }: { searchParams
   const categoryFacetRead = category && !q && !availability && Object.keys(attributeFilters).length === 0
     ? getPublicRetailCategoryFacets(category, locale)
     : getPublicRetailFacets({ categorySlug: category, search: q, availability, facets: attributeFilters, locale });
-  const [categories, products, categoryFacets] = await Promise.all([
+  const [categories, products, facetResult] = await Promise.all([
     getPublicRetailCategories(locale),
     getPublicRetailProducts({ locale, categorySlug: category, search: q, availability, facets: attributeFilters, mode, page, pageSize: 24, period }),
-    categoryFacetRead,
-  ]);
+    categoryFacetRead.catch(() => null),
+  ]).catch(() => [null, null, null] as const);
+  if (!products || !categories) return <PublicCatalogUnavailable locale={locale} />;
+  // The product RPC itself enforces all selected filters, including the ones
+  // temporarily missing from the optional facet controls.
+  const categoryFacets = facetResult ?? [];
+  if (!facetResult) publicReads.record("degraded");
 
   const visibleCategories = publicRetailVisibleCategories(categories);
   const seoState = publicCatalogSeoState(params, new Set(visibleCategories.map((item) => item.slug)));
@@ -118,7 +126,7 @@ export default async function PublicCatalogPage({ searchParams }: { searchParams
     },
     publicBreadcrumbSchema(breadcrumbItems),
   ];
-  return <PublicRetailShell deferCartSummary languagePath="/catalog" locale={locale}><PublicStructuredData data={schema} /><main><PublicRetailCatalog materials={activeCategory ? (
+  return <PublicRetailShell deferCartSummary languagePath="/catalog" locale={locale}><PublicStructuredData data={schema} /><main><PublicRetailCatalog facetsUnavailable={!facetResult} materials={activeCategory ? (
     <Suspense fallback={null}><CategoryMaterials activeCategory={activeCategory} locale={locale} /></Suspense>
   ) : null} breadcrumbs={breadcrumbItems} categories={categories} categoryContent={categoryContent} facets={categoryFacets} locale={locale} products={products} state={{ q, category, availability, attributeFilters, mode: merchandisingMode, sort: priceSort, returnHref, page, period, periodState }} /></main></PublicRetailShell>;
 }

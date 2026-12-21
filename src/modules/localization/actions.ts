@@ -111,7 +111,7 @@ export async function requestLocalizationRetranslationAction(input: {
 async function publishLocalizationSnapshot() {
   try {
     await new PublicRetailPublicationService(new SupabasePublicRetailPublicationRepository()).publishCurrentProjection();
-    revalidateTag("public-retail-publication", "max");
+    revalidateTag("public-retail-publication", { expire: 0 });
     revalidatePath("/");
     revalidatePath("/catalog");
     revalidatePath("/products/[slug]", "page");

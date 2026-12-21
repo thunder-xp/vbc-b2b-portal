@@ -1,0 +1,35 @@
+import "server-only";
+
+import { PublicReadError } from "../performance/coalesce-public-miss";
+import { publicReads, type ReadKind } from "../performance/public-read-pool";
+import { createPublicReadClient } from "./public";
+
+// Explicit allowlist. No cookie, user, partner or service client can enter the pool.
+type CatalogRpc =
+  | "list_public_retail_categories" | "list_public_retail_products_v6"
+  | "list_public_retail_hot_products_v3" | "get_public_retail_showcase_v7"
+  | "get_public_retail_product" | "list_public_retail_related_products"
+  | "list_public_retail_facets_v2" | "list_public_blog_for_category" | "list_public_blog_for_product";
+
+export function isTemporaryFailure(status: number, code: string) {
+  if ([400, 401, 403, 404, 422].includes(status) || /^(22|23|28|42501|PGRST30)/.test(code)) return false;
+  return status === 0 || status === 408 || status === 429 || status >= 500 ||
+    /^(08|53|57P0|57014|55P03|PGRST00[0-3])/.test(code);
+}
+
+export function readAnonymousRpc<T>(
+  kind: ReadKind, name: CatalogRpc, args: Record<string, unknown>, parse: (raw: unknown) => T,
+) {
+  const key = JSON.stringify([name, args], (field, value) =>
+    field === "p_search" && typeof value === "string" ? value.replace(/[A-Z]/g, c => c.toLowerCase()) : value);
+  return publicReads.run(kind, key, async signal => {
+    const { data, error, status } = await createPublicReadClient({ cache: "no-store" })
+      .rpc(name, args).abortSignal(signal).retry(false);
+    if (signal.aborted) throw signal.reason;
+    if (error) {
+      if (isTemporaryFailure(status, error.code)) throw new PublicReadError("upstream");
+      throw new Error("Invalid public catalog response.");
+    }
+    return parse(data);
+  });
+}
