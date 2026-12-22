@@ -1,6 +1,9 @@
 import type { PurchaseCurrentDto } from "./purchase-current";
 import type { LiveCommerceSelectionItem } from "../../catalog/services/live-commerce-selection";
 
+// The review action exposes checkout amounts in this currency only.
+export const REPEAT_QUOTE_CURRENCY = "MDL";
+
 type UnitProof = { unit: string; pack: string };
 export function exactRepeatQuantity(value: number, previous?: UnitProof, current?: UnitProof) {
   return previous?.unit && previous.pack && current?.unit === previous.unit && current.pack === previous.pack
@@ -29,7 +32,7 @@ export function projectRepeatCheck(lines: { id: string; quantity: number }[],
     const before = counts.get(id) ?? 0;
     return {
       id, before, added: quantity, after: before + quantity,
-      price: rights.showPartnerPrice && product.price && quote?.currencyCode === "MDL" && quote.amount > 0
+      price: rights.showPartnerPrice && product.price && quote?.currencyCode === REPEAT_QUOTE_CURRENCY && quote.amount > 0
         ? quote.amount : null,
       available: rights.showStock && rights.showExactQuantity ? product.stock : null,
       status: product.status,

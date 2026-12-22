@@ -1,17 +1,19 @@
 "use client";
 
-import { ArrowRight, ShoppingCart, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { formatBusinessAmount } from "../../platform-ui/formatters";
+import { ArrowRight, CheckCircle2, Info, ShoppingCart, Trash2, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLiveCommerceSelection } from "../../catalog/components/LiveCommerceSelectionProvider";
 import { usePartnerLocale } from "../../partner-locale";
 import { inspectRepeatSelection } from "../actions/repeat-preview.action";
 import { useRepeatBatch } from "./useRepeatBatch";
-import { matchCounts, previewTotal } from "../services/repeat-preview";
+import { matchCounts, previewTotal, REPEAT_QUOTE_CURRENCY } from "../services/repeat-preview";
 import { useCartWorkspace } from "./CartWorkspaceProvider";
 import { CartSelector } from "./CartWorkspaceControls";
 import styles from "./RepeatSelection.module.css";
 
-type Props = { prices: Map<string, number | null>; show: boolean; canReview: boolean };
+type Props = { onDenied: () => void; prices: Map<string, number | null>; show: boolean; canReview: boolean };
 
 export function RepeatSummary(props: Props) {
   const { active } = useCartWorkspace();
@@ -20,7 +22,7 @@ export function RepeatSummary(props: Props) {
   return <Summary key={active?.id ?? "none"} {...props} />;
 }
 
-function Summary({ prices, show, canReview }: Props) {
+function Summary({ onDenied, prices, show, canReview }: Props) {
   const ro = usePartnerLocale() === "ro";
   const { items, setQuantity, scope } = useLiveCommerceSelection();
   const { active, name, workspace, busy } = useCartWorkspace();
@@ -33,8 +35,10 @@ function Summary({ prices, show, canReview }: Props) {
     return () => query.removeEventListener("change", update);
   }, []);
   const dialog = useRef<HTMLDialogElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [submittedHeight, setSubmittedHeight] = useState<number>();
   const cartId = active && !active.submitting ? active.id : null;
-  const { run, loading, ready, message, retry, operation } = useRepeatBatch(cartId);
+  const { run, loading, ready, message, retry, operation, previous, recheck } = useRepeatBatch(cartId, onDenied);
   const checked = ready?.rows;
   const [counts, setCounts] = useState<Map<string, number>>();
   // One bounded lookup per visible product set or cart. Never key by quantity.
@@ -47,85 +51,126 @@ function Summary({ prices, show, canReview }: Props) {
       .then(data => { if (!disposed && data) setCounts(matchCounts(keys, data.existing)); })
       .catch(() => undefined);
     return () => { disposed = true; };
-  }, [scope, cartId, ids]);
+  }, [scope, cartId, ids, recheck]);
 
   const amounts = checked ? new Map(checked.map(row => [row.id, row.price])) : prices;
   const total = previewTotal(items, amounts);
-  const money = (amount: number) => new Intl.NumberFormat(ro ? "ro-MD" : "ru-RU", { style: "currency", currency: "MDL" }).format(amount);
-  const unavailable = ro ? "De confirmat" : "Уточняется";
+  const money = (amount: number) => formatBusinessAmount(amount, REPEAT_QUOTE_CURRENCY);
+  const unavailable = ro ? "Sumă neconfirmată" : "Сумма не подтверждена";
   const title = ro ? "De adăugat" : "К добавлению";
+  const cartName = active ? name : ro ? "Coș indisponibil" : "Корзина недоступна";
+  const changed = message === "changed" && !!ready;
+  const applied = message === "applied";
   const verify = operation ? retry ? (ro ? "Reîncearcă aceeași cerere" : "Повторить тот же запрос")
     : (ro ? "Verifică rezultatul" : "Проверить результат")
-    : ready?.intent ? (ro ? "Adaugă în coș" : "Добавить в корзину") : ro ? "Verifică selecția" : "Проверить подбор";
-  const cartName = active ? name : ro ? "Coș indisponibil" : "Корзина недоступна";
-  const body = <div className={styles.inner}>
-    <h2><ShoppingCart size={23} aria-hidden />{checked ? (ro ? "Verificați cantitățile" : "Проверьте количество") : title}</h2>
-    <div>{ro ? "Coș" : "Корзина"} · <b>{cartName}</b></div>
-    {(workspace?.carts.length ?? 0) > 1 && <div>
-      <CartSelector manage />
-      <small>{ro ? "Se schimbă coșul activ în tot cabinetul." : "Выбор меняет активную корзину всего кабинета."}</small>
-    </div>}
-    {!cartId && <p role="status">{busy && workspace ? "…" : ro ? "Coș indisponibil sau blocat" : "Корзина недоступна или заблокирована"}</p>}
-    {!items.length && <p>{ro ? "Selectați produse din listă." : "Отметьте товары в списке."}</p>}
-    <ul className={styles.lines}>
-      {items.map((item, index) => {
-        const row = checked?.[index];
-        const price = amounts.get(item.id);
-        const before = row?.before ?? counts?.get(item.id);
-        return <li key={item.id}>
-          <div><b>{item.name} × {item.quantity}</b>
-            <small>SKU {item.sku}{!prices.has(item.id) && (ro ? " · în afara listei" : " · вне выдачи")}</small>
-            {show && <strong>{price ? money(price * item.quantity) : unavailable}</strong>}
-            <div className={styles.match}>
-              {ro ? "Era" : "Было"} {before ?? "—"} → {ro ? "Adăugăm" : "Добавим"} {item.quantity} → <b>{ro ? "Va fi" : "Станет"} {before === undefined ? "—" : before + item.quantity}</b>
-            </div>
-            {row && show && prices.has(item.id) && prices.get(item.id) !== row.price &&
-              <small>{ro ? "Preț modificat" : "Цена изменилась"}</small>}
-            {row && <>
-              {row.available !== null && <small>{ro ? "În stoc" : "В наличии"} {row.available}</small>}
-              <small>{row.problem === "unit" ? (ro ? "Unitate neconfirmată" : "Единица не подтверждена")
-                : row.problem === "limit" ? (ro ? "Maximum 9 999 în coș" : "Максимум 9 999 в корзине")
-                : row.problem === "stock" ? (ro ? "Stoc insuficient sau neconfirmat" : "Недостаточно товара или остаток не подтверждён")
-                : row.problem === "price" ? (ro ? "Preț neconfirmat" : "Цена не подтверждена")
-                : (ro ? "Unități de comandă" : "Единицы заказа")}</small>
-            </>}
-          </div>
-          <button type="button" disabled={busy || loading || !!operation} aria-label={(ro ? "Elimină " : "Убрать ") + item.name}
-            onClick={() => setQuantity(item, 0)}><Trash2 size={17} /></button>
-        </li>;
-      })}
-    </ul>
-    <div aria-live="polite">
-      {title} · {items.length}
-      {show && !!items.length && <strong className={styles.total}>{total === null ? unavailable : money(total)}</strong>}
-      <small>{ro ? "Estimare pentru selecție, fără restul coșului." : "Предварительно, без остальных товаров корзины."}</small>
-    </div>
-    {!canReview && <p role="status">{ro ? "Acces limitat. Folosiți repetarea individuală." : "Доступ ограничен. Используйте повтор по одной позиции."}</p>}
-    {message === "failed" && <p role="alert">{ro ? "Verificați produsele și coșul activ." : "Проверьте товары и активную корзину."}</p>}
-    {message === "denied" && <p role="alert">{ro ? "Accesul s-a schimbat. Reîncărcați pagina." : "Доступ изменился. Обновите страницу."}</p>}
-    {message === "applied" && <p role="status">{ro ? "Adăugat. Deschidem coșul actual." : "Добавлено. Открываем актуальную корзину."}</p>}
-    {operation && !loading && <p role="alert">{operation.cart !== cartId
-      ? (ro ? "Reveniți la coșul inițial." : "Вернитесь в исходную корзину.")
-      : (ro ? "Rezultatul nu este confirmat. Verificați coșul." : "Результат не подтверждён. Проверьте корзину.")}</p>}
-    {checked && <p role="status" data-smart-preview className={styles.note}>
-      {message === "changed" && <b>{ro ? "Condițiile s-au schimbat. " : "Условия изменились. "}</b>}
-      {ready?.intent ? (ro ? "Verificați cantitățile și prețurile. Coșul nu a fost modificat." : "Сверьте количество и цены. Корзина ещё не изменена.")
-        : (ro ? "Corectați selecția. Nu s-a adăugat nimic." : "Исправьте подбор. Ничего не добавлено.")}
-    </p>}
-    <button className={styles.primary} type="button" data-smart-check data-smart-submit={ready?.intent ? "true" : undefined}
-      disabled={busy || !canReview || !cartId || loading || !items.length || (!!operation && operation.cart !== cartId)} onClick={run}>
-      {loading ? "…" : verify} <ArrowRight size={18} />
-    </button>
+    : ready?.intent ? changed ? (ro ? "Confirmă și adaugă" : "Подтвердить и добавить")
+      : (ro ? "Adaugă în coș" : "Добавить в корзину")
+    : ro ? "Verifică selecția" : "Проверить подбор";
+  const positions = ro ? "poz." : "поз.";
+  const unit = ro ? "buc." : "шт.";
+  // Only an authorized review with a proof establishes a common STANDARD order unit.
+  const units = ready?.intent ? ready.rows.reduce((n, row) => n + row.added, 0) : null;
+  const lineLabel = ro ? (items.length === 1 ? "poziție" : "poziții")
+    : ({ one: "позиция", few: "позиции", many: "позиций" } as Record<string, string>)[new Intl.PluralRules("ru").select(items.length)];
+  const success = ro ? "Adăugat. Deschidem coșul…" : "Добавлено. Открываем корзину…";
+  function confirm() {
+    // Keep the desktop panel steady as the acknowledged selection is cleared.
+    if (!mobile && (ready?.intent || operation)) setSubmittedHeight(panel.current?.offsetHeight);
+    void run();
+  }
+  const body = <div ref={panel} className={styles.inner} data-review={!!checked}
+    style={!mobile && (applied || (loading && !!operation)) ? { height: submittedHeight } : undefined}>
+    {applied ? <div className={styles.success} role="status" data-smart-success>
+      <CheckCircle2 size={42} aria-hidden />
+      <h2>{success}</h2><b>{cartName}</b>
+      <Link prefetch={false} href="/cabinet/cart">{ro ? "Deschide coșul" : "Открыть корзину"} <ArrowRight size={17} /></Link>
+    </div> : <>
+      <div className={styles.heading}>
+        <h2><ShoppingCart size={23} aria-hidden />{checked ? (ro ? "Verificați cantitățile" : "Проверьте количество") : title}</h2>
+        <div className={styles.selector}><span>{ro ? "Coș" : "Корзина"}</span>
+          {(workspace?.carts.length ?? 0) > 1 ? <CartSelector manage /> : <b>{cartName}</b>}
+        </div>
+        {(workspace?.carts.length ?? 0) > 1 && <small>{ro ? "Se schimbă coșul activ în tot cabinetul." : "Выбор меняет активную корзину всего кабинета."}</small>}
+      </div>
+      <div className={styles.details}>
+        {!items.length && <p>{ro ? "Selectați produse din listă." : "Отметьте товары в списке."}</p>}
+        {!!items.length && <div className={styles.legend} aria-hidden>
+          <b>{ro ? "Produs" : "Товар"}</b><span>{ro ? "Era" : "Было"}</span>
+          <span>{ro ? "Adăugăm" : "Добавим"}</span><span>{ro ? "Va fi" : "Станет"}</span>
+        </div>}
+        <ul className={styles.lines}>
+          {items.map((item, index) => {
+            const row = checked?.[index];
+            const prior = previous?.rows.find(value => value.id === item.id);
+            const before = row?.before ?? counts?.get(item.id);
+            const price = amounts.get(item.id);
+            const oldPrice = prior ? prior.price : prices.get(item.id);
+            const lineTotal = previewTotal([item], amounts);
+            const after = row?.after ?? (before === undefined ? undefined : before + item.quantity);
+            const priceChange = show && row && price != null && oldPrice != null && price !== oldPrice;
+            const quantityChange = !!prior && !!row && prior.before !== row.before;
+            const stockChange = prior && row && prior.available !== row.available;
+            const warning = !!(row?.problem || quantityChange || priceChange || stockChange);
+            return <li key={item.id} data-checked-line data-match={!!before} data-warning={warning}>
+              <div className={styles.model}><b>{item.name}</b>
+                <small>SKU {item.sku}{!prices.has(item.id) && (ro ? " · în afara listei" : " · вне выдачи")}</small>
+              </div>
+              <span><span className="sr-only">{ro ? "Era " : "Было "}</span>{before ?? "—"}</span>
+              <strong><span className="sr-only">{ro ? "Adăugăm " : "Добавим "}</span>+{item.quantity}</strong>
+              <b><span className="sr-only">{ro ? "Va fi " : "Станет "}</span>{after ?? "—"}</b>
+              <div className={styles.meta}>
+                {show && <b>{lineTotal == null ? unavailable : money(lineTotal)}</b>}
+                {row?.available != null && <small>{ro ? "În stoc" : "В наличии"} {row.available}{row.problem !== "unit" && " " + unit}</small>}
+              </div>
+              <button type="button" disabled={busy || loading || !!operation} aria-label={(ro ? "Elimină " : "Убрать ") + item.name}
+                onClick={() => setQuantity(item, 0)}><Trash2 size={16} aria-hidden /></button>
+              {warning && <div className={styles.reason} role="alert">
+                {quantityChange && <p>{ro ? `În coș erau ${prior.before}, acum sunt ${row.before}. Adăugăm ${row.added}, vor fi ${row.after}.`
+                  : `В корзине было ${prior.before}, сейчас ${row.before}. Добавим ещё ${row.added}, станет ${row.after}.`}</p>}
+                {priceChange && <p>{ro ? "Preț modificat" : "Цена изменилась"} · {money(oldPrice)} → {money(price)}</p>}
+                {stockChange && <p>{ro ? "Stoc modificat" : "Остаток изменился"}</p>}
+                {row?.problem && <p>{row.problem === "unit" ? (ro ? "Unitate neconfirmată" : "Единица не подтверждена")
+                  : row.problem === "limit" ? (ro ? "Maximum 9 999 în coș" : "Максимум 9 999 в корзине")
+                  : row.problem === "stock" ? (ro ? "Stoc insuficient sau neconfirmat" : "Недостаточно товара или остаток не подтверждён")
+                  : (ro ? "Preț neconfirmat" : "Цена не подтверждена")}</p>}
+              </div>}
+            </li>;
+          })}
+        </ul>
+      </div>
+      <div className={styles.footer} data-smart-footer>
+        <div className={styles.totals} aria-live="polite">
+          <div><b>{title}</b><p>{items.length} {lineLabel}{units !== null && ` · ${units} ${unit}`}</p></div>
+          {show && !!items.length && <strong className={styles.total}>{total === null ? unavailable : money(total)}</strong>}
+        </div>
+        {!cartId && <p role="status">{busy && workspace ? "…" : ro ? "Coș indisponibil sau blocat" : "Корзина недоступна или заблокирована"}</p>}
+        {!canReview && <p role="status">{ro ? "Acces limitat. Folosiți repetarea individuală." : "Доступ ограничен. Используйте повтор по одной позиции."}</p>}
+        {message === "failed" && <p role="alert">{ro ? "Verificați produsele și coșul activ." : "Проверьте товары и активную корзину."}</p>}
+        {operation && !loading && <p role="alert">{operation.cart !== cartId
+          ? (ro ? "Reveniți la coșul inițial." : "Вернитесь в исходную корзину.")
+          : (ro ? "Rezultatul nu este confirmat. Verificați coșul." : "Результат не подтверждён. Проверьте корзину.")}</p>}
+        {checked && !loading && <p role={changed || !ready?.intent ? "alert" : "status"} data-smart-preview className={styles.note}>
+          {changed || !ready?.intent ? <TriangleAlert size={18} aria-hidden /> : <Info size={18} aria-hidden />}
+          <span>{changed && <b>{ro ? "Condițiile s-au schimbat. " : "Условия изменились. "}</b>}
+            {ready?.intent ? (ro ? "Verificați cantitățile și prețurile. Coșul nu a fost modificat." : "Сверьте количество и цены. Корзина ещё не изменена.")
+              : (ro ? "Modificați selecția sau eliminați poziția marcată." : "Измените подбор или уберите отмеченную позицию.")}</span>
+        </p>}
+        <button type="button" className={styles.primary} data-smart-check data-smart-submit={ready?.intent && !operation ? "true" : undefined}
+          disabled={busy || !canReview || !cartId || loading || !items.length || (!!operation && operation.cart !== cartId)} onClick={confirm}>
+          {loading ? (operation ? (ro ? "Verificăm rezultatul…" : "Проверяем результат…") : (ro ? "Verificăm…" : "Проверяем…")) : verify} <ArrowRight size={18} />
+        </button>
+      </div>
+    </>}
   </div>;
 
   if (!mobile) return <aside className={styles.side}>{body}</aside>;
   return <>
     <button type="button" data-smart-dock className={styles.dock} onClick={() => dialog.current?.showModal()}>
-      <span>{cartName}<small>{items.length}{show && total !== null ? " · " + money(total) : ""}</small></span>
-      <b>{ro ? "Verifică" : "Проверить"} →</b>
+      <span>{cartName}<small>{applied ? success : <>{items.length} {positions}{show && total !== null ? " · " + money(total) : ""}</>}</small></span>
+      {!applied && <b>{ro ? "Verifică" : "Проверить"} <ArrowRight size={16} /></b>}
     </button>
     <dialog ref={dialog} className={styles.sheet} aria-label={title}>
-      <button type="button" className={styles.close} aria-label={ro ? "Închide" : "Закрыть"} onClick={() => dialog.current?.close()}><X /></button>
+      {!applied && <button type="button" className={styles.close} aria-label={ro ? "Închide" : "Закрыть"} onClick={() => dialog.current?.close()}><X /></button>}
       {body}
     </dialog>
   </>;

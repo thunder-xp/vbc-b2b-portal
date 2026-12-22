@@ -7,13 +7,15 @@ import type { ActionResult } from "../../access-control/actions/action-result";
 import { getCartWorkspaceCopy, usePartnerLocale } from "../../partner-locale";
 import { getCartWorkspaceAction } from "../actions/cart.actions";
 import type { CartHeaderDto, CartWorkspaceDto } from "../services/cart.service";
-import { notifyAuthoritativeCartCount } from "./cart-badge-events";
+import { invalidateOtherTabs, notifyAuthoritativeCartCount } from "./cart-badge-events";
 
 type WorkspaceMutation = () => Promise<ActionResult<CartWorkspaceDto>>;
 type AddMutation = (cartId: string | null) => Promise<number | boolean>;
 type CartWorkspace = {
   workspace: CartHeaderDto | null;
   busy: boolean;
+  countsPending: boolean;
+  reconcile: () => Promise<boolean>;
   change: (operation: WorkspaceMutation, confirmation?: string) => Promise<boolean>;
   add: (operation: AddMutation) => Promise<boolean>;
 };
@@ -21,6 +23,8 @@ type CartWorkspace = {
 const CartContext = createContext<CartWorkspace>({
   workspace: null,
   busy: false,
+  countsPending: false,
+  reconcile: async () => false,
   change: async () => false,
   add: async (operation) => (await operation(null)) !== false,
 });
@@ -39,6 +43,8 @@ export function CartWorkspaceProvider({ initial, children }: { initial: CartHead
   const workspace = override && override.base === initial ? override.value : initial;
   const active = workspace?.carts.find((cart) => cart.id === workspace.activeCartId);
   const locked = useRef(false);
+  const [stale, setStale] = useState<CartHeaderDto | null>(null);
+  const countsPending = !!workspace && stale === workspace;
   const [pending, setPending] = useState(false);
   const [refreshing, refresh] = useTransition();
   const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
@@ -68,6 +74,18 @@ export function CartWorkspaceProvider({ initial, children }: { initial: CartHead
     }
   }
 
+  // A conflicting review contains only the selected lines. Reconcile the entire
+  // selector and header from the existing authorized read, never from that subset.
+  function reconcile() {
+    setStale(workspace);
+    return run(async () => {
+      const result = await getCartWorkspaceAction().catch(() => null);
+      if (!result?.success) return false;
+      setOverride({ base: initial, value: result.data });
+      return result.data.activeCartId === active?.id;
+    });
+  }
+
   function change(operation: WorkspaceMutation, confirmation?: string) {
     return run(async () => {
       const result = await operation();
@@ -75,6 +93,7 @@ export function CartWorkspaceProvider({ initial, children }: { initial: CartHead
         setNotice({ text: confirmation ? copy.transferFailure : copy.failure, failed: true });
         return false;
       }
+      invalidateOtherTabs(active?.id);
       if (confirmation) setNotice({ text: confirmation, failed: false });
       refresh(() => {
         setOverride({ base: initial, value: result.data });
@@ -93,6 +112,8 @@ export function CartWorkspaceProvider({ initial, children }: { initial: CartHead
       if (typeof count === "number") notifyAuthoritativeCartCount(count, active?.id ?? null);
       // First insert materialises the default cart. Campaign writes do not return a badge count.
       if (!active || typeof count !== "number") {
+        if (typeof count !== "number") setStale(workspace);
+        invalidateOtherTabs(active?.id);
         // A failed summary read must not make an acknowledged write look retryable.
         const result = await getCartWorkspaceAction().catch(() => null);
         if (result?.success) setOverride({ base: initial, value: result.data });
@@ -102,7 +123,7 @@ export function CartWorkspaceProvider({ initial, children }: { initial: CartHead
     });
   }
 
-  return <CartContext.Provider value={{ workspace, busy, change, add }}>
+  return <CartContext.Provider value={{ workspace, busy, change, add, countsPending, reconcile }}>
     {children}
     {notice && <div role={notice.failed ? "alert" : "status"} className={`pointer-events-none fixed inset-x-3 bottom-24 z-[80] mx-auto w-fit max-w-[calc(100%-1.5rem)] break-words rounded-lg px-4 py-3 text-sm font-medium text-white shadow-lg ${notice.failed ? "bg-rose-800" : "bg-emerald-800"}`}>{notice.text}</div>}
   </CartContext.Provider>;

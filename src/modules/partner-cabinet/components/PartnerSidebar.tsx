@@ -17,6 +17,7 @@ import { isCatalogDiscoveryLocation } from "../../catalog/services/catalog-route
 import { activeNavigationKey, productNavigationAccess } from "./active-navigation";
 import { NavigationPendingIndicator } from "./NavigationPendingIndicator";
 import { partnerNavigationIcons, type PartnerNavigationIconKey } from "./partner-navigation-icons";
+import { purchaseHistoryCopy } from "../../partner-locale/purchase-history-copy";
 import { partnerNavigationLabel, usePartnerLocale, usePartnerText } from "../../partner-locale";
 
 const dashboardNavigationOrder: readonly WorkspaceCapabilityKey[] = ["dashboard"];
@@ -287,9 +288,11 @@ export function PartnerSidebar({
   const searchParams = useSearchParams();
   const { catalogAvailable, quickProductAvailable } = productNavigationAccess(navigation);
   const canSelectProducts = hasWorkspaceAccess && quickProductAvailable;
+  const repeatRoute = pathname === "/cabinet/repeat-purchase" && hasWorkspaceAccess;
   const activeKey = catalogAvailable && pathname === "/cabinet/catalog" && isCatalogDiscoveryLocation(searchParams)
     ? "catalog_full"
     : activeNavigationKey(pathname, searchParams, [
+    ...(repeatRoute ? [{ key: "repeat_purchase", href: pathname }] : []),
     ...navigation.filter((item) => item.availability === "available"),
     ...(catalogAvailable ? [{ key: "catalog_full", href: "/cabinet/catalog?view=all" }] : []),
     ...(canSelectProducts ? [{ key: "product_selection", href: "/cabinet/quick-order" }] : []),
@@ -310,10 +313,14 @@ export function PartnerSidebar({
   });
   const opportunities = navigationByKey.get("opportunities");
   const showOpportunities = hasWorkspaceAccess && opportunities?.availability === "available" && Boolean(opportunities.href);
-  const businessNavigation = businessNavigationOrder.flatMap((key) => {
+  const businessNavigation: SidebarNavigationItem[] = businessNavigationOrder.flatMap((key) => {
     const item = navigationByKey.get(key);
     return item ? [item] : [];
   });
+  const orders = navigationByKey.get("orders");
+  if (repeatRoute && orders?.availability === "available") {
+    businessNavigation.unshift({ ...orders, key: "repeat_purchase", href: pathname, label: purchaseHistoryCopy(locale).products });
+  }
   const supportNavigation = supportNavigationOrder.flatMap((key) => {
     const item = navigationByKey.get(key);
     return item ? [item] : [];

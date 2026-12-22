@@ -14,6 +14,7 @@ export const partnerNavigationIconRegistry = {
   dashboard: { iconKey: "Gauge", Icon: Gauge },
   catalog: { iconKey: "Sparkles", Icon: Sparkles },
   catalog_full: { iconKey: "LayoutGrid", Icon: LayoutGrid },
+  repeat_purchase: { iconKey: "ShoppingBag", Icon: ShoppingBag },
   product_selection: { iconKey: "Zap", Icon: Zap },
   opportunities: { iconKey: "Lightbulb", Icon: Lightbulb },
   offers: { iconKey: "Megaphone", Icon: Megaphone },

@@ -1,37 +1,88 @@
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLiveCommerceSelection } from "../../catalog/components/LiveCommerceSelectionProvider";
+import { cartChannel } from "./cart-badge-events";
 import { useCartWorkspace } from "./CartWorkspaceProvider";
 import { repeatBatchAction } from "../actions/repeat-batch.action";
 import type { BatchResponse, RepeatOperation } from "../services/repeat-batch";
 
 type Review = Extract<BatchResponse, { state: "review" }>;
 
-export function useRepeatBatch(cartId: string | null) {
+export function useRepeatBatch(cartId: string | null, onDenied: () => void) {
   const { scope, items, operation, beginBatch, finishBatch } = useLiveCommerceSelection();
   const router = useRouter();
   const cart = useCartWorkspace();
   const pending = useRef(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<"failed" | "changed" | "denied" | "applied" | "unknown">();
-  const [result, setResult] = useState<{ source: typeof items; data: Review }>();
-  const ready = result?.source === items && !cart.busy ? result.data : undefined;
+  const [result, setResult] = useState<{ source: typeof items; data: Review; previous?: Review }>();
+  const ready = result?.source === items && !cart.countsPending ? result.data : undefined;
   const [retry, setRetry] = useState(false);
 
-  async function review(changed = false) {
+  const [recheck, setRecheck] = useState(0);
+  const external = useRef(false);
+
+  function denied() {
+    setResult(undefined);
+    setMessage("denied");
+    onDenied();
+    router.refresh();
+  }
+
+  async function review(changed = false, previous?: Review) {
     setResult(undefined);
     if (!scope || !cartId) return;
     const data = await repeatBatchAction(scope, cartId, items.map(({ id, quantity }) => ({ id, quantity })), "review");
     if (data.state !== "review" || data.rows.some((row, i) => row.sku !== items[i]?.sku)) {
-      setMessage(data.state === "denied" ? "denied" : "failed");
+      if (data.state === "denied") denied();
+      else setMessage("failed");
       return;
     }
     setMessage(changed ? "changed" : undefined);
-    setResult({ source: items, data });
+    setResult({ source: items, data, previous });
   }
 
+  async function reconcile(previous?: Review, background = false) {
+    setResult(undefined);
+    const sameCart = await cart.reconcile();
+    if (sameCart && items.length && (!background || previous)) await review(true, previous);
+    else if (!sameCart) setMessage("failed");
+    setRecheck(n => n + 1);
+  }
+
+  const checkOtherTab = useEffectEvent(async () => {
+    if (!external.current || document.hidden || pending.current || cart.busy || operation || message === "applied") return;
+    external.current = false;
+    pending.current = true;
+    setLoading(true);
+    try { await reconcile(ready, true); }
+    catch { setMessage("failed"); }
+    finally { pending.current = false; setLoading(false); }
+  });
+
+  useEffect(() => {
+    if (!cartId) return;
+    const channel = cartChannel(cartId);
+    if (!channel) return;
+    const resume = () => { void checkOtherTab(); };
+    channel.onmessage = () => { external.current = true; resume(); };
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      channel.close();
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [cartId]);
+
+  useEffect(() => {
+    if (!external.current || cart.busy || loading) return;
+    // Drain an invalidation received while a write held the workspace lock.
+    let subscribed = true;
+    queueMicrotask(() => { if (subscribed) void checkOtherTab(); });
+    return () => { subscribed = false; };
+  }, [cart.busy, loading]);
+
   async function run() {
-    if (!scope || !cartId || pending.current || !items.length || cart.busy) return;
+    if (message === "applied" || message === "denied" || !scope || !cartId || pending.current || !items.length || cart.busy) return;
     pending.current = true;
     setLoading(true);
     setMessage(undefined);
@@ -39,7 +90,7 @@ export function useRepeatBatch(cartId: string | null) {
       const op: RepeatOperation | undefined = operation ?? (ready?.intent ? {
         ...ready.intent, cart: cartId, lines: items.map(({ id, quantity }) => ({ id, quantity })),
       } : undefined);
-      if (!op) return await review();
+      if (!op) return cart.countsPending ? await reconcile() : await review();
       if (op.cart !== cartId) return;
       let changed = false;
       await cart.add(async target => {
@@ -47,7 +98,6 @@ export function useRepeatBatch(cartId: string | null) {
           setMessage("failed");
           return false;
         }
-        setResult(undefined);
         const request = (mode: "commit" | "status") =>
           repeatBatchAction(scope, cartId, op.lines, mode, { key: op.key, proof: op.proof })
             .catch(() => ({ state: "unknown" } as const));
@@ -69,14 +119,14 @@ export function useRepeatBatch(cartId: string | null) {
         setRetry(false);
         if (reply.state === "denied") {
           if (!operation) finishBatch(op, false);
-          setMessage("denied");
+          denied();
           return false;
         }
         finishBatch(op, false);
         changed = true;
         return false;
       });
-      if (changed) await review(true);
+      if (changed) await reconcile(ready);
     } catch {
       setMessage("failed");
     } finally {
@@ -85,5 +135,6 @@ export function useRepeatBatch(cartId: string | null) {
     }
   }
 
-  return { run, loading, message, retry, operation, ready };
+  const previous = ready ? result?.previous : undefined;
+  return { run, loading, message, retry, operation, ready, previous, recheck };
 }
