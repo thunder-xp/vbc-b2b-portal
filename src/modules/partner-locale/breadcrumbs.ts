@@ -323,7 +323,7 @@ export function resolvePartnerBreadcrumbs(
     return items("procurement", "products", isCatalogDiscoveryLocation(searchParams) ? "catalog" : "showcase");
   }
   if (area === "quick-order") return items("procurement", "purchases", "quickOrder");
-  if (area === "opportunities") return items("procurement", "purchases", second ? "opportunity" : "opportunities");
+  if (area === "opportunities") return items("procurement", second ? "opportunity" : "opportunities");
   if (area === "offers") return items("procurement", "purchases", second ? "offer" : "offers");
   if (area === "arrivals") return items("procurement", "products", second ? "replenishment" : "arrivals");
   if (area === "cart") return items("procurement", "cart");

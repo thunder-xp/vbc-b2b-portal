@@ -3,15 +3,12 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 
-import { OpportunityImpressions } from "../../commercial-opportunities/components/OpportunityImpressions";
-import type { CommercialOpportunity } from "../../commercial-opportunities/types";
 import type { PartnerLocale } from "../../partner-locale";
 import styles from "./OperationalDashboard.module.css";
 
 type Card = {
   id: string;
   content: ReactNode;
-  impression?: Pick<CommercialOpportunity, "id" | "type"> & { product?: { id: string } | null };
 };
 type Page<Cursor> = { items: Card[]; next: Cursor | null };
 
@@ -37,7 +34,6 @@ export function DashboardProductCarousel<Cursor>({ items, next, heading, action,
   // A mixed source may not have an exact unique total until its last batch.
   const totalPages = cursor && sourceCount ? Math.max(pages, Math.ceil(sourceCount / capacity)) : pages;
   const visible = cards.slice(start, start + capacity);
-  const impressions = visible.flatMap(({ impression }) => impression ? [impression] : []);
   const ro = locale === "ro";
 
   useLayoutEffect(() => {
@@ -108,7 +104,6 @@ export function DashboardProductCarousel<Cursor>({ items, next, heading, action,
       </div>
     </div>
     {failed && <p className="text-sm text-rose-800" role="alert">{ro ? "Încercați din nou." : "Не удалось загрузить товары. Повторите попытку."}</p>}
-    {impressions.length > 0 && <OpportunityImpressions opportunities={impressions} route="/cabinet" />}
     <div aria-busy={pending} className={styles.productRow} data-product-carousel id={id} ref={row}
       style={{ gridTemplateColumns: `repeat(${capacity}, minmax(0, 1fr))` }}>
       {visible.map(({ id, content }) => (

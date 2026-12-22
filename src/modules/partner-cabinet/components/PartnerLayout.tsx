@@ -1,4 +1,5 @@
 import "./appearance.css";
+import "./workspace-shell.css";
 import type { Appearance } from "./appearance";
 import type { ReactNode } from "react";
 
@@ -62,7 +63,7 @@ export function PartnerLayout({
         initialCollapsed={Boolean(context.sidebarCollapsed)}
         navigation={context.navigation}
       />
-      <div className="transition-[padding] duration-150 lg:pl-64 lg:group-data-[sidebar-collapsed=true]/partner-shell:pl-20" data-partner-main-shell>
+      <div data-partner-main-shell>
         <PartnerHeader
           context={context}
           mobileNavigation={(

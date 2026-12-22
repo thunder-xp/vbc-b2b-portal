@@ -33,9 +33,9 @@ describe("dashboard commerce and history UX", () => {
     expect(dashboard).not.toContain("CampaignCard");
   });
 
-  it("keeps all four product rows reachable through shared paging", () => {
+  it("keeps all three product rows reachable through shared paging", () => {
     const dashboard = readFileSync(resolve(process.cwd(), "src/modules/partner-cabinet/components/OperationalDashboard.tsx"), "utf8");
-    expect(dashboard.match(/<DashboardRow row=/g)).toHaveLength(4);
+    expect(dashboard.match(/<DashboardRow row=/g)).toHaveLength(3);
     expect(dashboard.match(/<DashboardProductCarousel/g)).toHaveLength(1);
     expect(dashboard).not.toContain("VisibilityClass");
     expect(dashboard).toMatch(/<FinanceControlCenter[^]*?<SalesSection[^]*?<DashboardFulfilment/);

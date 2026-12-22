@@ -61,6 +61,7 @@ export type EstimateSalesOpportunityPermissions = {
 export type PartnerEstimateSalesOpportunity = {
   id: string;
   type: EstimateSalesOpportunityType;
+  resumeCartId?: string;
   priority: 1 | 2 | 3 | 4;
   estimateId: string;
   versionId: string;

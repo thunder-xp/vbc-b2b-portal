@@ -21,7 +21,7 @@ import { partnerNavigationLabel, usePartnerLocale, usePartnerText } from "../../
 
 const dashboardNavigationOrder: readonly WorkspaceCapabilityKey[] = ["dashboard"];
 const catalogNavigationOrder: readonly WorkspaceCapabilityKey[] = ["catalog"];
-const businessNavigationOrder: readonly WorkspaceCapabilityKey[] = ["opportunities", "offers"];
+const businessNavigationOrder: readonly WorkspaceCapabilityKey[] = ["offers"];
 const supportNavigationOrder: readonly WorkspaceCapabilityKey[] = ["warranty", "support", "knowledge_base"];
 
 const selectionNavigationOrder: readonly WorkspaceCapabilityKey[] = [
@@ -102,6 +102,7 @@ function NavigationItem({
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(null);
   const Icon = partnerNavigationIcons[item.key];
   const enabled = Boolean(hasWorkspaceAccess && item.availability === "available" && item.href);
+  const allowPrefetch = item.key !== "opportunities";
   const active = enabled && activeKey === item.key;
   const spacing = sidebarCollapsed
     ? `${COLLAPSED_TOP_LEVEL_CLASS} ${submenu ? "relative before:absolute before:left-0 before:top-1/2 before:h-px before:w-4 before:-translate-y-px" : ""}`
@@ -146,7 +147,7 @@ function NavigationItem({
         data-sidebar-top-level={submenu ? undefined : "true"}
       >
         <SidebarIconSlot icon={Icon} />
-        <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 [overflow-wrap:anywhere]"}>{item.label}</span>
+        <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 whitespace-nowrap"}>{item.label}</span>
         {sidebarCollapsed ? null : <span className="shrink-0 text-[10px] font-semibold uppercase">{t("common.comingSoon")}</span>}
       </span>
     );
@@ -165,15 +166,15 @@ function NavigationItem({
       data-sidebar-submenu-item={submenu ? "true" : undefined}
       data-sidebar-top-level={submenu ? undefined : "true"}
       onClick={onNavigate}
-      onFocus={() => setIntentPrefetch(true)}
-      onMouseEnter={startHoverPrefetch}
+      onFocus={allowPrefetch ? () => setIntentPrefetch(true) : undefined}
+      onMouseEnter={allowPrefetch ? startHoverPrefetch : undefined}
       onMouseLeave={cancelHoverPrefetch}
-      prefetch={intentPrefetch}
+      prefetch={allowPrefetch && intentPrefetch}
       tabIndex={expanded ? undefined : -1}
       title={sidebarCollapsed ? item.label : undefined}
     >
       <SidebarIconSlot active={active} icon={Icon} />
-      <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 [overflow-wrap:anywhere]"}>{item.label}</span>
+      <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 whitespace-nowrap"}>{item.label}</span>
       {sidebarCollapsed ? null : <NavigationPendingIndicator />}
     </Link>
   );
@@ -231,12 +232,13 @@ function ExpandableNavigationGroup({
         title={sidebarCollapsed ? accessibleLabel : undefined}
       >
         <SidebarIconSlot active={routeActive} icon={Icon} />
-        <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 [overflow-wrap:anywhere]"}>{label}</span>
+        <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 whitespace-nowrap"}>{label}</span>
         {sidebarCollapsed ? null : <Chevron aria-hidden="true" className="size-4 shrink-0" />}
       </button>
       <div
         aria-hidden={!visualExpanded}
-        className={`grid transition-[grid-template-rows,opacity] duration-150 ease-out ${
+        data-navigation-panel={visualExpanded ? "open" : "closed"}
+        className={`grid ${
           visualExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
         }`}
         id={id}
@@ -306,6 +308,8 @@ export function PartnerSidebar({
       { ...item, key: "catalog_full", label: partnerNavigationLabel(locale, "catalog"), href: "/cabinet/catalog?view=all" },
     ] : [];
   });
+  const opportunities = navigationByKey.get("opportunities");
+  const showOpportunities = hasWorkspaceAccess && opportunities?.availability === "available" && Boolean(opportunities.href);
   const businessNavigation = businessNavigationOrder.flatMap((key) => {
     const item = navigationByKey.get(key);
     return item ? [item] : [];
@@ -376,7 +380,7 @@ export function PartnerSidebar({
     sidebarCollapsed: collapsed,
   });
   const hasBusinessSection = dashboardNavigation.length > 0 || commercialNavigation.length > 0;
-  const hasProductsSection = productNavigation.length > 0 || canSelectProducts || businessNavigation.length > 0 || selectionNavigation.length > 0;
+  const hasProductsSection = showOpportunities || productNavigation.length > 0 || canSelectProducts || businessNavigation.length > 0 || selectionNavigation.length > 0;
   const hasSalesSection = estimatesNavigation.length > 0 || installationNavigation.length > 0 || projectNavigation.length > 0;
   const hasSupportSection = expertiseNavigation.length > 0 || loyaltyNavigation.length > 0 || supportNavigation.length > 0;
 
@@ -465,6 +469,13 @@ export function PartnerSidebar({
             onNavigate={onNavigate}
             activeKey={activeKey}
           />
+          {showOpportunities && <NavigationItem
+            item={opportunities}
+            hasWorkspaceAccess={hasWorkspaceAccess}
+            onNavigate={onNavigate}
+            activeKey={activeKey}
+            sidebarCollapsed={collapsed}
+          />}
           </SidebarSection>}
 
           {hasSalesSection && <SidebarSection collapsed={collapsed} id="sales" title={t("nav.section.sales")}>

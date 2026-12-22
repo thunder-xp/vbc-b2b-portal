@@ -21,7 +21,7 @@ describe("partner platform visual unification contract", () => {
   it("isolates sidebar state from nested hover and focus helper groups", () => {
     const layout = read("src/modules/partner-cabinet/components/PartnerLayout.tsx");
     expect(layout).toContain("group/partner-shell");
-    expect(layout).toContain("group-data-[sidebar-collapsed=true]/partner-shell:pl-20");
+    expect(read("src/modules/partner-cabinet/components/workspace-shell.css")).toContain('[data-partner-portal][data-sidebar-collapsed="true"] { --nav-size: 5rem; }');
     expect(layout).not.toContain('className="group min-h-screen');
   });
 
@@ -30,8 +30,8 @@ describe("partner platform visual unification contract", () => {
     const header = read("src/modules/partner-cabinet/components/PartnerHeader.tsx");
     const breadcrumbs = read("src/modules/partner-cabinet/components/PartnerPageBreadcrumbs.tsx");
 
-    expect(layout).toContain("lg:pl-64");
-    expect(layout).toContain("group-data-[sidebar-collapsed=true]/partner-shell:pl-20");
+    expect(layout).toContain("data-partner-main-shell");
+    expect(read("src/modules/partner-cabinet/components/workspace-shell.css")).toContain("padding-left: var(--nav-size)");
     expect(layout).toMatch(/<main className=.*px-4 py-4 lg:px-6.*data-partner-content>/);
     expect(header.match(/<CatalogSearch\b/g)).toHaveLength(1);
     expect(header).toContain("px-4 py-2 lg:px-6");
@@ -55,13 +55,14 @@ describe("partner platform visual unification contract", () => {
   it("keeps the dashboard workspace and its information rail responsive", () => {
     const dashboard = read("src/modules/partner-cabinet/components/OperationalDashboard.tsx");
     const layout = read("src/modules/partner-cabinet/components/OperationalDashboard.module.css");
-    expect(dashboard).toContain('data-dashboard-section="priority-work"');
+    expect(read("src/modules/partner-cabinet/components/ContinuationPanel.tsx")).toContain('data-dashboard-section="priority-work"');
     expect(dashboard).toContain("data-dashboard-workspace");
     expect(dashboard).toContain("data-dashboard-rail");
     expect(read("app/globals.css")).toContain("--partner-rail-width: clamp(19rem, 24vw, 24rem)");
     expect(layout).toContain("grid-template-columns: var(--partner-workspace-columns)");
     expect(layout).toContain(".workspace, .rail { display: contents; }");
-    expect(layout).toContain('[data-opportunity-zone="commercial"]');
+    expect(layout).not.toContain("data-opportunity-zone");
+    expect(layout).toContain('@container partner-page (min-width: 60rem)');
     expect(layout).toContain("grid-column: 1 / -1;");
     expect(dashboard).not.toContain("dismissDashboardAttentionAction");
   });

@@ -69,11 +69,12 @@ describe("Stage B1 authenticated rendering boundaries", () => {
       ]),
       source("src/modules/catalog/components/CatalogFilterLink.tsx"),
     ]);
-    expect(files[0]).toContain("prefetch={intentPrefetch}");
-    expect(files[0]).toContain("onMouseEnter={startHoverPrefetch}");
+    expect(files[0]).toContain("prefetch={allowPrefetch && intentPrefetch}");
+    expect(files[0]).toContain("onMouseEnter={allowPrefetch ? startHoverPrefetch : undefined}");
     expect(files[0]).toContain("onMouseLeave={cancelHoverPrefetch}");
     expect(files[0]).toContain("}, 100)");
-    expect(files[0]).toContain("onFocus={() => setIntentPrefetch(true)}");
+    expect(files[0]).toContain("onFocus={allowPrefetch ? () => setIntentPrefetch(true) : undefined}");
+    expect(files[0]).toContain('allowPrefetch = item.key !== "opportunities"');
     expect(files.slice(1).join("\n").match(/prefetch=\{false\}/g)?.length).toBeGreaterThanOrEqual(8);
     expect(files[3]).toContain("CatalogFilterLink");
     expect(catalogFilterLink).toContain("prefetch={false}");

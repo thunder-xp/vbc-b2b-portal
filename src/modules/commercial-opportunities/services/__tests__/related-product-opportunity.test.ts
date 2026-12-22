@@ -147,7 +147,7 @@ describe("high-confidence related-product opportunities", () => {
     );
   });
 
-  it("stays in the existing async projection and one Dashboard read", () => {
+  it("stays in the existing async projection without Dashboard reads", () => {
     expect(migration).toContain(
       "private.refresh_partner_related_product_opportunities",
     );
@@ -155,11 +155,9 @@ describe("high-confidence related-product opportunities", () => {
       "partner_commercial_opportunity_dirty_companies",
     );
     expect(migration).toContain("'related_product',\n    'active',\n    55");
-    expect(dashboardService).toContain(
-      'filter: "all", limit: 12, offset: 0',
-    );
-    expect(dashboardService).toContain(".slice(0, opportunityLimit)");
-    expect(dashboardView).toContain("<OpportunityCard");
+    expect(dashboardService).not.toMatch(/opportunityRepository|rankOpportunities/);
+    expect(dashboardService).not.toContain(".slice(0, opportunityLimit)");
+    expect(dashboardView).not.toContain("<OpportunityCard");
     expect(dashboardService).not.toContain("product_relations");
     expect(dashboardService).not.toContain("partner_order_history");
   });

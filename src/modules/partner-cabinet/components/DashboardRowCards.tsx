@@ -1,30 +1,13 @@
 import { ProductCard } from "../../catalog/components/ProductCard";
-import { OpportunityCard } from "../../commercial-opportunities/components/OpportunityCard";
 import { partnerText, type PartnerLocale } from "../../partner-locale";
 import type { DashboardCursor, WorkspaceHomeDto } from "../services/workspace-home.service";
 
-type RowData = Pick<WorkspaceHomeDto, "capabilities" | "viewer" | "opportunities" | "reorderProducts" | "discoveryProducts" | "specialOfferProducts">;
+type RowData = Pick<WorkspaceHomeDto, "capabilities" | "viewer" | "reorderProducts" | "discoveryProducts" | "specialOfferProducts">;
 
 // Render both the first batch and subsequent batches on the server. Keep commercial
 // projections and capabilities in the same card components for every page.
 export function dashboardRowCards(row: DashboardCursor["row"], data: RowData, locale: PartnerLocale) {
   const capabilities = data.capabilities.productCard;
-  if (row === "opportunities") {
-    return data.opportunities.map((opportunity) => ({
-      id: opportunity.product?.id ?? opportunity.id,
-      impression: { id: opportunity.id, type: opportunity.type, product: opportunity.product && { id: opportunity.product.id } },
-      content: <OpportunityCard
-        canAddToOrder={capabilities.canAddToOrder}
-        canAddToSpecification={capabilities.canAddToSpecification}
-        canManagePurchasingLists={capabilities.canManagePurchasingLists}
-        companyId={data.viewer?.companyId}
-        locale={locale}
-        opportunity={opportunity}
-        route="/cabinet"
-        userId={data.viewer?.userId}
-      />,
-    }));
-  }
   const offers = row === "offers";
   const repeat = row === "repeat";
   const products = offers ? data.specialOfferProducts : repeat ? data.reorderProducts : data.discoveryProducts;

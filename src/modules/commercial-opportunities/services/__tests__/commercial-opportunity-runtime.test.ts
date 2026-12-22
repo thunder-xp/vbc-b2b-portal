@@ -6,9 +6,9 @@ import { secondaryCopy } from "@/src/modules/partner-locale";
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), "utf8");
 
 describe("commercial opportunity runtime boundaries", () => {
-  it("registers partner navigation, dashboard and a private canonical route", () => {
+  it("registers partner navigation outside the dashboard and a private canonical route", () => {
     expect(read("src/modules/partner-cabinet/services/workspace-capability.service.ts")).toContain('/cabinet/opportunities');
-    expect(read("src/modules/partner-cabinet/components/OperationalDashboard.tsx")).toContain('actionHref="/cabinet/opportunities"');
+    expect(read("src/modules/partner-cabinet/components/OperationalDashboard.tsx")).not.toContain('/cabinet/opportunities');
     expect(read("app/(partner)/cabinet/opportunities/page.tsx")).toContain("getPartnerWorkspaceContextAction()");
     expect(secondaryCopy("ru").opportunitiesTitle).toBe("Возможности для закупки");
     expect(secondaryCopy("ro").opportunitiesTitle).toBe("Oportunități de achiziție");
@@ -22,11 +22,13 @@ describe("commercial opportunity runtime boundaries", () => {
     expect(card).not.toMatch(/createOrder|submitOrder|Document_Заказ/);
   });
 
-  it("uses one bounded opportunity read for both page and dashboard", () => {
+  it("uses one bounded opportunity read only on the dedicated page", () => {
     const repository = read("src/modules/commercial-opportunities/repositories/supabase/commercial-opportunity.supabase-repository.ts");
     expect(repository.match(/\.rpc\(/g)).toHaveLength(2);
     expect(repository).toContain("list_partner_commercial_opportunities");
-    expect(read("src/modules/partner-cabinet/services/workspace-home.service.ts")).toContain("limit: 12");
+    expect(read("src/modules/partner-cabinet/services/workspace-home.service.ts")).not.toMatch(/opportunityRepository|CommercialOpportunityRepository/);
+    expect(read("src/modules/partner-cabinet/actions/service-factory.ts")).not.toContain("CommercialOpportunityRepository");
+    expect(read("app/(partner)/cabinet/opportunities/page.tsx")).toContain("listCommercialOpportunitiesAction({ filter, page: 1, pageSize: 50 })");
   });
 
   it("protects the worker with canonical cron authorization", () => {

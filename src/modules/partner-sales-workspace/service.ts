@@ -35,13 +35,14 @@ export class PartnerSalesWorkspaceService {
         permissions: { ...permissions, canManage: false },
       });
       if (guided.state === "resume_checkout" && source.acceptedAt) {
-        return [toOpportunity(source, "resume_checkout", 1, source.acceptedAt)];
+        return [{ ...toOpportunity(source, "resume_checkout", 1, source.acceptedAt), resumeCartId: guided.resumeCartId ?? undefined }];
       }
       if (guided.state === "accepted_ready_to_order" && guided.primaryAction === "continue_order" && source.acceptedAt) {
         return [toOpportunity(source, "accepted_ready_to_order", 2, source.acceptedAt)];
       }
-      if (guided.state === "ready_to_send" && guided.primaryAction === "send") {
-        return [toOpportunity(source, "ready_to_send", 3, source.createdAt)];
+      if (guided.state === "ready_to_send") {
+        const action = guided.primaryAction === "send" ? "open_and_send" : "review";
+        return [toOpportunity(source, "ready_to_send", 3, source.createdAt, null, action)];
       }
       if (["awaiting_customer", "awaiting_customer_opened", "expired"].includes(guided.state) && source.sentAt) {
         const followUpState = deriveFollowUpState(source);

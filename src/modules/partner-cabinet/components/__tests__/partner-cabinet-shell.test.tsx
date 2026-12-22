@@ -135,7 +135,7 @@ describe("Partner workspace shell", () => {
     const topLevelLabels = (section: HTMLElement) => Array.from(section.querySelectorAll<HTMLElement>('[data-sidebar-top-level="true"]'))
       .map((item) => item.querySelector(":scope > span.flex-1")?.textContent?.trim() ?? item.textContent?.trim());
     expect(topLevelLabels(sections[0]!)).toEqual(["Рабочий стол", "Заказы и финансы"]);
-    expect(topLevelLabels(sections[1]!)).toEqual(["Товары", "Покупки", "Подборки"]);
+    expect(topLevelLabels(sections[1]!)).toEqual(["Товары", "Покупки", "Подборки", "Возможности для закупки"]);
     expect(topLevelLabels(sections[2]!)).toEqual(["Сметы и КП", "Монтаж и заявки", "Проектная защита"]);
     expect(topLevelLabels(sections[3]!)).toEqual(["Экспертиза Novotech", "Программы лояльности", "Гарантия и техподдержка"]);
     expect(document.querySelector("[data-sidebar-font]")).not.toBeInTheDocument();
@@ -162,7 +162,7 @@ describe("Partner workspace shell", () => {
     const selectionButton = screen.getByRole("button", { name: "Покупки" });
     await user.click(selectionButton);
     const purchases = within(document.getElementById("purchases-navigation")!);
-    expect(purchases.getAllByRole("link").map((link) => link.textContent)).toEqual(["Быстрый подбор", "Возможности для закупки", "Специальные предложения"]);
+    expect(purchases.getAllByRole("link").map((link) => link.textContent)).toEqual(["Быстрый подбор", "Специальные предложения"]);
     expect(purchases.getAllByRole("link").every((link) => link.dataset.sidebarSubmenuItem === "true")).toBe(true);
     const collectionsButton = screen.getByRole("button", { name: "Подборки" });
     await user.click(collectionsButton);
@@ -729,9 +729,20 @@ describe("Partner workspace shell", () => {
     expect(screen.queryByRole("navigation", { name: "Рабочие разделы" })).not.toBeInTheDocument();
   });
 
+  it("keeps a single independent authorized opportunities link, even when it is the only purchasing entry", () => {
+    pathname = "/cabinet/opportunities";
+    const { rerender } = render(<PartnerSidebar navigation={navigation} />);
+    const link = () => screen.getByRole("link", { name: "Возможности для закупки" });
+    expect(link()).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Покупки" })).toHaveAttribute("aria-expanded", "false");
+    rerender(<PartnerSidebar navigation={navigation.filter((item) => item.key === "opportunities")} />);
+    expect(link()).toHaveAttribute("data-sidebar-top-level", "true");
+    rerender(<PartnerSidebar navigation={navigation.filter((item) => item.key !== "opportunities")} />);
+    expect(document.querySelector('a[href="/cabinet/opportunities"]')).toBeNull();
+  });
+
   it.each([
     ["/cabinet/quick-order", "Быстрый подбор"],
-    ["/cabinet/opportunities", "Возможности для закупки"],
     ["/cabinet/offers", "Специальные предложения"],
   ])("opens and highlights purchases for direct URL %s", (route, label) => {
     pathname = route;

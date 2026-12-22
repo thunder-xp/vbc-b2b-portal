@@ -29,7 +29,7 @@ export function PartnerDesktopSidebar({
 
   return (
     <div
-      className={`hidden transition-[width] duration-150 lg:fixed lg:inset-y-0 lg:left-0 lg:block ${collapsed ? "lg:w-20" : "lg:w-64"}`}
+      className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:block"
       data-partner-sidebar-shell
       data-sidebar-collapsed={collapsed ? "true" : "false"}
       ref={shellRef}

@@ -11,9 +11,14 @@ describe("partner sidebar label readability", () => {
     const desktop = source("src/modules/partner-cabinet/components/PartnerDesktopSidebar.tsx");
     const mobile = source("src/modules/partner-cabinet/components/PartnerMobileNavigation.tsx");
 
-    expect(desktop).toContain("lg:w-64");
-    expect(layout).toContain("lg:pl-64");
-    expect(mobile).toContain("w-72 max-w-[85vw]");
+    const shell = source("src/modules/partner-cabinet/components/workspace-shell.css");
+    expect(desktop).toContain("data-partner-sidebar-shell");
+    expect(shell).toContain("width: var(--nav-size)");
+    expect(shell).toContain("padding-left: var(--nav-size)");
+    expect(layout).toContain("data-partner-main-shell");
+    expect(mobile).toContain("data-workspace-drawer");
+    expect(shell).toContain("min(100vw, 21rem)");
+    expect(desktop + layout + mobile).not.toMatch(/lg:w-64|lg:pl-64|85vw/);
   });
 
   it("never applies ellipsis to expanded navigation labels", () => {
@@ -21,7 +26,7 @@ describe("partner sidebar label readability", () => {
     const capabilities = source("src/modules/partner-cabinet/services/workspace-capability.service.ts");
 
     expect(sidebar).not.toContain("flex-1 truncate");
-    expect(sidebar.match(/flex-1 \[overflow-wrap:anywhere\]/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+    expect(sidebar.match(/flex-1 whitespace-nowrap/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
     expect(capabilities).toContain("Возможности для закупки");
     expect(capabilities).toContain("Специальные предложения");
     expect(sidebar).toContain('label={t("nav.group.support")}');
