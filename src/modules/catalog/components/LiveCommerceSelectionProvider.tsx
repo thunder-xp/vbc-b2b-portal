@@ -25,7 +25,20 @@ import { ProductThumbnail } from "./ProductThumbnail";
 import { refreshLiveCommerceSelectionAction } from "../actions/live-commerce-selection.action";
 import { SaveLiveSelectionAsKitButton } from "../../purchasing-lists/components/SaveLiveSelectionAsKitButton";
 
+import type { RepeatOperation } from "../../orders/services/repeat-batch";
+
+function remainingItems(current: LiveCommerceSelectionItem[], sent: RepeatOperation["lines"]) {
+  const quantities = new Map(sent.map(item => [item.id, item.quantity]));
+  return current.flatMap(item => {
+    const quantity = item.quantity - (quantities.get(item.id) ?? 0);
+    return quantity > 0 ? [{ ...item, quantity }] : [];
+  });
+}
+
 type SelectionContextValue = {
+  operation?: RepeatOperation;
+  beginBatch: (op: RepeatOperation) => boolean;
+  finishBatch: (op: RepeatOperation, applied: boolean) => void;
   items: LiveCommerceSelectionItem[];
   hydrated: boolean;
   scope?: string;
@@ -36,7 +49,7 @@ type SelectionContextValue = {
   openSelection: () => void;
 };
 
-const SelectionContext = createContext<SelectionContextValue>({ items: [], hydrated: false, choosing: false, choose: () => undefined, setQuantity: () => undefined, clear: () => undefined, openSelection: () => undefined });
+const SelectionContext = createContext<SelectionContextValue>({ beginBatch: () => false, finishBatch: () => undefined, items: [], hydrated: false, choosing: false, choose: () => undefined, setQuantity: () => undefined, clear: () => undefined, openSelection: () => undefined });
 
 export function useLiveCommerceSelection(): SelectionContextValue {
   return useContext(SelectionContext);
@@ -61,6 +74,7 @@ export function LiveCommerceSelectionProvider({
   const router = useRouter();
   const pathname = usePathname();
   const key = scope && LIVE_COMMERCE_SELECTION_STORAGE_KEY + ":" + scope;
+  const [operation, setOperation] = useState<RepeatOperation>();
   const [mode, choose] = useState(false);
   const choosing = mode && pathname === "/cabinet/repeat-purchase" && canAddToCart;
   const [previewIds, setPreviewIds] = useState<string[]>([]);
@@ -106,6 +120,12 @@ export function LiveCommerceSelectionProvider({
           if (!product) throw new Error();
           return { ...product, quantity: row.quantity };
         });
+        const op = "operation" in saved[0] ? saved[0].operation as RepeatOperation : null;
+        if (op && validSelectionLines(op.lines) && op.cart && op.key && op.proof) {
+          sending.current = true;
+          setOperation(op);
+          choose(true);
+        }
         setPreviewIds(saved.filter(row => "preview" in row && row.preview).map(row => row.id));
         setItems(current => mergeLiveCommerceSelectionBatch(restored,
           current.map(product => ({ product, quantity: product.quantity }))));
@@ -154,12 +174,12 @@ export function LiveCommerceSelectionProvider({
   useEffect(() => {
     if (!key || !hydrated || restoreFailed) return;
     try {
-      if (items.length) sessionStorage.setItem(key, JSON.stringify(items.map(({ id, quantity }) => ({
-        id, quantity, preview: previewIds.includes(id),
+      if (items.length) sessionStorage.setItem(key, JSON.stringify(items.map(({ id, quantity }, index) => ({
+        id, quantity, ...(index === 0 && operation ? { operation } : {}), preview: previewIds.includes(id),
       }))));
       else sessionStorage.removeItem(key);
     } catch { /* Storage disabled. Keep in memory. */ }
-  }, [hydrated, items, key, previewIds, restoreFailed]);
+  }, [hydrated, items, key, previewIds, restoreFailed, operation]);
 
   const clear = useCallback(() => {
     if (sending.current) return;
@@ -205,8 +225,31 @@ export function LiveCommerceSelectionProvider({
     setPreviewIds(ids => quantity ? [...new Set([...ids, product.id])] : ids.filter(id => id !== product.id));
     setBarVisible(true);
   }, [hydrated]);
-  const context = useMemo(() => ({ items, hydrated, clear, openSelection, scope, choosing, choose, setQuantity }),
-    [clear, hydrated, items, openSelection, scope, choosing, setQuantity]);
+  // Persist the signed intent before dispatch so reload can reconcile a lost reply.
+  // Never persist quotes, prices, permissions, or authentication credentials.
+  const beginBatch = useCallback((op: RepeatOperation) => {
+    if (!key || sending.current || !hydrated || restoreFailed) return false;
+    try {
+      sessionStorage.setItem(key, JSON.stringify(items.map(({ id, quantity }, index) => ({
+        id, quantity, preview: true, ...(index === 0 ? { operation: op } : {}),
+      }))));
+    } catch { return false; }
+    sending.current = true;
+    setPreviewIds(items.map(item => item.id));
+    setOperation(op);
+    return true;
+  }, [hydrated, items, key, restoreFailed]);
+  const finishBatch = useCallback((op: RepeatOperation, applied: boolean) => {
+    sending.current = false;
+    setOperation(undefined);
+    if (applied) {
+      setItems(current => remainingItems(current, op.lines));
+      setRefreshed(null);
+      setOpen(false);
+    }
+  }, []);
+  const context = useMemo(() => ({ operation, beginBatch, finishBatch, items, hydrated, clear, openSelection, scope, choosing, choose, setQuantity }),
+    [clear, hydrated, items, openSelection, scope, choosing, setQuantity, operation, beginBatch, finishBatch]);
 
   function updateQuantity(productId: string, quantity: number) {
     if (sending.current) return;
@@ -222,7 +265,7 @@ export function LiveCommerceSelectionProvider({
     setMessage(null);
   }
 
-  const previewOnly = items.some(item => previewIds.includes(item.id));
+  const previewOnly = !!operation || items.some(item => previewIds.includes(item.id));
   const addDisabled = previewOnly || !canAddToCart || pending || needsRefresh || adding || cart.busy || cart.active?.submitting;
   async function addToCart() {
     if (!items.length || addDisabled || sending.current) return;
@@ -248,11 +291,7 @@ export function LiveCommerceSelectionProvider({
         return;
       }
       // Other selection producers can still append items while the cart request is in flight.
-      const sent = new Map(items.map((item) => [item.id, item.quantity]));
-      setItems((current) => current.flatMap((item) => {
-        const remaining = item.quantity - (sent.get(item.id) ?? 0);
-        return remaining > 0 ? [{ ...item, quantity: remaining }] : [];
-      }));
+      setItems(current => remainingItems(current, items));
       setOpen(false);
       router.push("/cabinet/cart");
     } catch {
@@ -300,7 +339,7 @@ export function LiveCommerceSelectionProvider({
           </div>
           <footer className="max-h-[50dvh] shrink-0 space-y-2 overflow-y-auto overscroll-contain border-t border-zinc-200 bg-white p-3">
             {pending ? <p role="status" className="text-sm text-zinc-600">{copy.refreshing}</p> : null}
-            {previewOnly && <p role="status">{locale === "ro" ? "Produsele din «Produsele mele» pot fi doar verificate. Adăugați-le individual." : "Позиции из «Моих товаров» доступны для проверки. Добавляйте их по одной."}</p>}
+            {previewOnly && <p role="status">{locale === "ro" ? "Confirmați selecția în „Produsele mele”." : "Проверьте и подтвердите подбор в «Моих товарах»."}</p>}
             {needsRefresh && !adding ? <div className="flex items-center justify-between gap-2 text-sm text-amber-900">
               <p role="alert">{copy.refreshFailed}</p>
               <button type="button" className="min-h-11 shrink-0 px-2 font-semibold underline" onClick={refreshSelection}>{copy.retry}</button>

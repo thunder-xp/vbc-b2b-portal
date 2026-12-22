@@ -5,20 +5,22 @@ import { useEffect, useRef, useState } from "react";
 import { useLiveCommerceSelection } from "../../catalog/components/LiveCommerceSelectionProvider";
 import { usePartnerLocale } from "../../partner-locale";
 import { inspectRepeatSelection } from "../actions/repeat-preview.action";
-import { matchCounts, previewTotal, type RepeatCheck } from "../services/repeat-preview";
+import { useRepeatBatch } from "./useRepeatBatch";
+import { matchCounts, previewTotal } from "../services/repeat-preview";
 import { useCartWorkspace } from "./CartWorkspaceProvider";
 import { CartSelector } from "./CartWorkspaceControls";
 import styles from "./RepeatSelection.module.css";
 
-type Props = { prices: Map<string, number | null>; show: boolean };
+type Props = { prices: Map<string, number | null>; show: boolean; canReview: boolean };
 
 export function RepeatSummary(props: Props) {
-  const { active, busy } = useCartWorkspace();
-  // Reset checked quantities and discard pending replies even for A → B → A.
-  return <Summary key={busy ? "busy" : active?.id ?? "none"} {...props} />;
+  const { active } = useCartWorkspace();
+  // Changing the destination discards the old review. A pending write belongs
+  // to the shared selection, so it survives navigation and can be reconciled.
+  return <Summary key={active?.id ?? "none"} {...props} />;
 }
 
-function Summary({ prices, show }: Props) {
+function Summary({ prices, show, canReview }: Props) {
   const ro = usePartnerLocale() === "ro";
   const { items, setQuantity, scope } = useLiveCommerceSelection();
   const { active, name, workspace, busy } = useCartWorkspace();
@@ -31,12 +33,9 @@ function Summary({ prices, show }: Props) {
     return () => query.removeEventListener("change", update);
   }, []);
   const dialog = useRef<HTMLDialogElement>(null);
-  const pending = useRef(false);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [result, setResult] = useState<{ source: typeof items; rows: RepeatCheck[] }>();
-  const checked = result?.source === items ? result.rows : null;
-  const cartId = active && !active.submitting && !busy ? active.id : null;
+  const cartId = active && !active.submitting ? active.id : null;
+  const { run, loading, ready, message, retry, operation } = useRepeatBatch(cartId);
+  const checked = ready?.rows;
   const [counts, setCounts] = useState<Map<string, number>>();
   // One bounded lookup per visible product set or cart. Never key by quantity.
   const ids = [...new Set([...items.map(item => item.id), ...prices.keys()])].slice(0, 50).sort().join(",");
@@ -50,31 +49,14 @@ function Summary({ prices, show }: Props) {
     return () => { disposed = true; };
   }, [scope, cartId, ids]);
 
-  async function check() {
-    if (!scope || !cartId || pending.current || !items.length) return;
-    pending.current = true;
-    setLoading(true);
-    setResult(undefined);
-    setFailed(false);
-    try {
-      const data = await inspectRepeatSelection(scope, cartId, items.map(({ id, quantity }) => ({ id, quantity })), true);
-      if (!data?.review) throw new Error();
-      setResult({ source: items, rows: data.review });
-      setCounts(matchCounts(items.map(item => item.id), data.existing));
-    } catch {
-      setFailed(true);
-    } finally {
-      pending.current = false;
-      setLoading(false);
-    }
-  }
-
   const amounts = checked ? new Map(checked.map(row => [row.id, row.price])) : prices;
   const total = previewTotal(items, amounts);
   const money = (amount: number) => new Intl.NumberFormat(ro ? "ro-MD" : "ru-RU", { style: "currency", currency: "MDL" }).format(amount);
   const unavailable = ro ? "De confirmat" : "Уточняется";
   const title = ro ? "De adăugat" : "К добавлению";
-  const verify = ro ? "Verifică selecția" : "Проверить подбор";
+  const verify = operation ? retry ? (ro ? "Reîncearcă aceeași cerere" : "Повторить тот же запрос")
+    : (ro ? "Verifică rezultatul" : "Проверить результат")
+    : ready?.intent ? (ro ? "Adaugă în coș" : "Добавить в корзину") : ro ? "Verifică selecția" : "Проверить подбор";
   const cartName = active ? name : ro ? "Coș indisponibil" : "Корзина недоступна";
   const body = <div className={styles.inner}>
     <h2><ShoppingCart size={23} aria-hidden />{checked ? (ro ? "Verificați cantitățile" : "Проверьте количество") : title}</h2>
@@ -101,11 +83,14 @@ function Summary({ prices, show }: Props) {
               <small>{ro ? "Preț modificat" : "Цена изменилась"}</small>}
             {row && <>
               {row.available !== null && <small>{ro ? "În stoc" : "В наличии"} {row.available}</small>}
-              {(row.status !== "available" || row.after > 9999 || (row.available !== null && row.available < row.after)) &&
-                <small>{ro ? "Verificați disponibilitatea și condițiile." : "Уточните доступность и условия."}</small>}
+              <small>{row.problem === "unit" ? (ro ? "Unitate neconfirmată" : "Единица не подтверждена")
+                : row.problem === "limit" ? (ro ? "Maximum 9 999 în coș" : "Максимум 9 999 в корзине")
+                : row.problem === "stock" ? (ro ? "Stoc insuficient sau neconfirmat" : "Недостаточно товара или остаток не подтверждён")
+                : row.problem === "price" ? (ro ? "Preț neconfirmat" : "Цена не подтверждена")
+                : (ro ? "Unități de comandă" : "Единицы заказа")}</small>
             </>}
           </div>
-          <button type="button" disabled={loading} aria-label={(ro ? "Elimină " : "Убрать ") + item.name}
+          <button type="button" disabled={busy || loading || !!operation} aria-label={(ro ? "Elimină " : "Убрать ") + item.name}
             onClick={() => setQuantity(item, 0)}><Trash2 size={17} /></button>
         </li>;
       })}
@@ -115,12 +100,20 @@ function Summary({ prices, show }: Props) {
       {show && !!items.length && <strong className={styles.total}>{total === null ? unavailable : money(total)}</strong>}
       <small>{ro ? "Estimare pentru selecție, fără restul coșului." : "Предварительно, без остальных товаров корзины."}</small>
     </div>
-    {failed && <p role="alert">{ro ? "Verificarea a eșuat. Reîncărcați pagina." : "Не удалось проверить подбор. Обновите страницу."}</p>}
+    {!canReview && <p role="status">{ro ? "Acces limitat. Folosiți repetarea individuală." : "Доступ ограничен. Используйте повтор по одной позиции."}</p>}
+    {message === "failed" && <p role="alert">{ro ? "Verificați produsele și coșul activ." : "Проверьте товары и активную корзину."}</p>}
+    {message === "denied" && <p role="alert">{ro ? "Accesul s-a schimbat. Reîncărcați pagina." : "Доступ изменился. Обновите страницу."}</p>}
+    {message === "applied" && <p role="status">{ro ? "Adăugat. Deschidem coșul actual." : "Добавлено. Открываем актуальную корзину."}</p>}
+    {operation && !loading && <p role="alert">{operation.cart !== cartId
+      ? (ro ? "Reveniți la coșul inițial." : "Вернитесь в исходную корзину.")
+      : (ro ? "Rezultatul nu este confirmat. Verificați coșul." : "Результат не подтверждён. Проверьте корзину.")}</p>}
     {checked && <p role="status" data-smart-preview className={styles.note}>
-      {ro ? "Coșul nu a fost modificat. Adăugarea în grup nu este disponibilă. Folosiți repetarea individuală."
-        : "Корзина не изменена. Групповое добавление пока недоступно. Используйте повтор по одной позиции."}
+      {message === "changed" && <b>{ro ? "Condițiile s-au schimbat. " : "Условия изменились. "}</b>}
+      {ready?.intent ? (ro ? "Verificați cantitățile și prețurile. Coșul nu a fost modificat." : "Сверьте количество и цены. Корзина ещё не изменена.")
+        : (ro ? "Corectați selecția. Nu s-a adăugat nimic." : "Исправьте подбор. Ничего не добавлено.")}
     </p>}
-    <button className={styles.primary} type="button" data-smart-check disabled={!cartId || loading || !items.length} onClick={check}>
+    <button className={styles.primary} type="button" data-smart-check data-smart-submit={ready?.intent ? "true" : undefined}
+      disabled={busy || !canReview || !cartId || loading || !items.length || (!!operation && operation.cart !== cartId)} onClick={run}>
       {loading ? "…" : verify} <ArrowRight size={18} />
     </button>
   </div>;

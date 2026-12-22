@@ -1,0 +1,89 @@
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useLiveCommerceSelection } from "../../catalog/components/LiveCommerceSelectionProvider";
+import { useCartWorkspace } from "./CartWorkspaceProvider";
+import { repeatBatchAction } from "../actions/repeat-batch.action";
+import type { BatchResponse, RepeatOperation } from "../services/repeat-batch";
+
+type Review = Extract<BatchResponse, { state: "review" }>;
+
+export function useRepeatBatch(cartId: string | null) {
+  const { scope, items, operation, beginBatch, finishBatch } = useLiveCommerceSelection();
+  const router = useRouter();
+  const cart = useCartWorkspace();
+  const pending = useRef(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState<"failed" | "changed" | "denied" | "applied" | "unknown">();
+  const [result, setResult] = useState<{ source: typeof items; data: Review }>();
+  const ready = result?.source === items && !cart.busy ? result.data : undefined;
+  const [retry, setRetry] = useState(false);
+
+  async function review(changed = false) {
+    setResult(undefined);
+    if (!scope || !cartId) return;
+    const data = await repeatBatchAction(scope, cartId, items.map(({ id, quantity }) => ({ id, quantity })), "review");
+    if (data.state !== "review" || data.rows.some((row, i) => row.sku !== items[i]?.sku)) {
+      setMessage(data.state === "denied" ? "denied" : "failed");
+      return;
+    }
+    setMessage(changed ? "changed" : undefined);
+    setResult({ source: items, data });
+  }
+
+  async function run() {
+    if (!scope || !cartId || pending.current || !items.length || cart.busy) return;
+    pending.current = true;
+    setLoading(true);
+    setMessage(undefined);
+    try {
+      const op: RepeatOperation | undefined = operation ?? (ready?.intent ? {
+        ...ready.intent, cart: cartId, lines: items.map(({ id, quantity }) => ({ id, quantity })),
+      } : undefined);
+      if (!op) return await review();
+      if (op.cart !== cartId) return;
+      let changed = false;
+      await cart.add(async target => {
+        if (target !== cartId || (!operation && !beginBatch(op))) {
+          setMessage("failed");
+          return false;
+        }
+        setResult(undefined);
+        const request = (mode: "commit" | "status") =>
+          repeatBatchAction(scope, cartId, op.lines, mode, { key: op.key, proof: op.proof })
+            .catch(() => ({ state: "unknown" } as const));
+        const mode = operation && !retry ? "status" : "commit";
+        let reply = await request(mode);
+        // A transport failure can mean COMMIT succeeded. Never infer it from totals.
+        if (mode === "commit" && reply.state === "unknown") reply = await request("status");
+        if (reply.state === "applied") {
+          finishBatch(op, true);
+          setMessage("applied");
+          router.push("/cabinet/cart");
+          return true;
+        }
+        if (reply.state === "unknown" || reply.state === "review") {
+          setRetry(true);
+          setMessage("unknown");
+          return false;
+        }
+        setRetry(false);
+        if (reply.state === "denied") {
+          if (!operation) finishBatch(op, false);
+          setMessage("denied");
+          return false;
+        }
+        finishBatch(op, false);
+        changed = true;
+        return false;
+      });
+      if (changed) await review(true);
+    } catch {
+      setMessage("failed");
+    } finally {
+      pending.current = false;
+      setLoading(false);
+    }
+  }
+
+  return { run, loading, message, retry, operation, ready };
+}

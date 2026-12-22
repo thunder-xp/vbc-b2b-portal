@@ -67,12 +67,12 @@ export function RepeatSelection({ history, preferList, ...catalog }: ComponentPr
   const prices = new Map(catalog.products.map(({ id }) =>
     [id, show ? catalog.commercialViews[id]?.partnerCheckoutPriceMdl?.amount ?? null : null]));
   return <div className={styles.workspace} data-smart>
-    <section className={styles.products}>
+    <section className={styles.products} inert={!!selection.operation}>
       <div className="flex items-center gap-1"><div className="min-w-0 flex-1">{catalog.quickLinks}</div>
         <CatalogViewSwitcher mode={mode} onChange={setMode} /></div>
       {catalog.products.length > 0 && <p className="py-2 text-xs text-zinc-600">
-        {ro ? "Introduceți cantitatea. Unitatea și ambalajul comenzii anterioare nu sunt confirmate."
-          : "Введите количество. Единица и упаковка прошлой покупки не подтверждены."}
+        {ro ? "Introduceți cantitatea în unitățile comenzii curente. Ambalajul anterior nu este confirmat."
+          : "Укажите количество в единицах текущего заказа. Упаковка прошлой покупки не подтверждена."}
       </p>}
       {selection.items.length >= LIVE_COMMERCE_SELECTION_MAX_PRODUCTS && <p role="status">{ro ? "Limită de 50 de produse" : "Выбрано 50 товаров — это максимум"}</p>}
       {!catalog.products.length && catalog.emptyState}
@@ -111,6 +111,6 @@ export function RepeatSelection({ history, preferList, ...catalog }: ComponentPr
         })}
       </div>
     </section>
-    <RepeatSummary prices={prices} show={show} />
+    <RepeatSummary prices={prices} show={show} canReview={show && !!catalog.capabilities.showStock} />
   </div>;
 }
