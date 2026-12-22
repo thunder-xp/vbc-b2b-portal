@@ -5,14 +5,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   addToCart: vi.fn(),
   refresh: vi.fn(),
+  restore: vi.fn(),
   push: vi.fn(),
   createKit: vi.fn(),
 }));
 
 vi.mock("../../../orders/actions/cart.actions", () => ({ addSelectionToCartAction: mocks.addToCart }));
-vi.mock("../../actions/live-commerce-selection.action", () => ({ refreshLiveCommerceSelectionAction: mocks.refresh }));
+vi.mock("../../actions/live-commerce-selection.action", () => ({ refreshLiveCommerceSelectionAction: (...args: unknown[]) => mocks.restore.getMockImplementation() ? mocks.restore(...args) : mocks.refresh(...args) }));
 vi.mock("../../../purchasing-lists/actions", () => ({ createLiveCommerceKitAction: mocks.createKit }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/cabinet/repeat-purchase", useRouter: () => ({ push: mocks.push }) }));
 vi.mock("next/link", () => ({
   default: ({ children, prefetch, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { prefetch?: boolean }) =>
     <a {...props} data-prefetch={prefetch}>{children}</a>,
@@ -20,7 +21,7 @@ vi.mock("next/link", () => ({
 vi.mock("../ProductThumbnail", () => ({ ProductThumbnail: ({ alt }: { alt: string }) => <span aria-label={alt} role="img" /> }));
 
 import { emitLiveCommerceSelectionAdd, LIVE_COMMERCE_SELECTION_STORAGE_KEY, type LiveCommerceSelectionProduct } from "../../services/live-commerce-selection";
-import { LiveCommerceSelectionProvider } from "../LiveCommerceSelectionProvider";
+import { LiveCommerceSelectionProvider, useLiveCommerceSelection } from "../LiveCommerceSelectionProvider";
 import { QuickActionsMenu } from "../../../partner-cabinet/components/QuickActionsMenu";
 
 const product: LiveCommerceSelectionProduct = {
@@ -33,21 +34,27 @@ const product: LiveCommerceSelectionProduct = {
   stock: { status: "in_stock", label: "Available", exactAvailableQuantity: 487, lastUpdatedAt: null },
 };
 
+const scopedKey = LIVE_COMMERCE_SELECTION_STORAGE_KEY + ":owner";
+
 function Workspace({ withQuickActions = false }: { withQuickActions?: boolean }) {
-  return <LiveCommerceSelectionProvider canAddToCart canCreateEstimate canSaveAsKit><button onClick={() => emitLiveCommerceSelectionAdd({ product, quantity: 2 })} type="button">Add camera</button>{withQuickActions ? <QuickActionsMenu actions={[{ key: "cart", href: "/cabinet/cart", label: "Открыть корзину" }]} /> : null}</LiveCommerceSelectionProvider>;
+  return <LiveCommerceSelectionProvider scope="owner" canAddToCart canCreateEstimate canSaveAsKit><button onClick={() => emitLiveCommerceSelectionAdd({ product, quantity: 2 })} type="button">Add camera</button>{withQuickActions ? <QuickActionsMenu actions={[{ key: "cart", href: "/cabinet/cart", label: "Открыть корзину" }]} /> : null}</LiveCommerceSelectionProvider>;
 }
 
 const second = { ...product, id: "22222222-2222-4222-8222-222222222222", name: "Camera B", sku: "400541" };
 
 async function openSavedSelection(products = [product]) {
-  sessionStorage.setItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY, JSON.stringify(products.map((item) => ({ ...item, quantity: 2 }))));
+  sessionStorage.setItem(scopedKey, JSON.stringify(products.map((item) => ({ ...item, quantity: 2 }))));
+  mocks.restore.mockImplementation(async () => ({ success: true, data: products }));
   render(<Workspace />);
+  await screen.findByRole("button", { name: "Открыть" });
+  mocks.restore.mockReset();
   fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
   return within(await screen.findByTestId("live-selection-panel"));
 }
 
 describe("LiveCommerceSelectionProvider", () => {
   beforeEach(() => {
+    mocks.restore.mockReset();
     sessionStorage.clear();
     mocks.addToCart.mockReset().mockResolvedValue({ success: true, data: { cartId: "cart-1", added: 1, updated: 0, priceChanged: 0, missingPrice: 0 }, message: "ok" });
     mocks.refresh.mockReset().mockResolvedValue({ success: true, data: [product], message: "ok" });
@@ -62,7 +69,7 @@ describe("LiveCommerceSelectionProvider", () => {
     await user.click(screen.getByRole("button", { name: "Add camera" }));
     expect(await screen.findByText(/1 товаров/)).toBeInTheDocument();
     expect(screen.getByText(/4 шт/)).toBeInTheDocument();
-    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY) ?? "[]")[0]).toMatchObject({ id: product.id, quantity: 4 }));
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(scopedKey) ?? "[]")[0]).toMatchObject({ id: product.id, quantity: 4 }));
 
     await user.click(screen.getByRole("button", { name: "Открыть" }));
     const quantity = await screen.findByRole("spinbutton", { name: `Количество: ${product.name}` });
@@ -103,7 +110,7 @@ describe("LiveCommerceSelectionProvider", () => {
     fireEvent.click(screen.getByRole("button", { name: "Очистить подборку" }));
     await act(async () => last.resolve({ success: true, data: [product] }));
     expect(screen.queryByTestId("live-selection-bar")).toBeNull();
-    expect(sessionStorage.getItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(scopedKey)).toBeNull();
   });
 
   it("keeps an omitted product unpriced and blocks the transfer until removal or refresh", async () => {
@@ -142,7 +149,7 @@ describe("LiveCommerceSelectionProvider", () => {
     expect(panel.getByRole("button", { name: "Очистить подборку" })).toBeDisabled();
     act(() => emitLiveCommerceSelectionAdd({ product, quantity: 3 }));
     await act(async () => write.resolve({ success: true, data: { totalUnitCount: 2 } }));
-    expect(JSON.parse(sessionStorage.getItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY)!)).toMatchObject([{ id: product.id, quantity: 3 }]);
+    expect(JSON.parse(sessionStorage.getItem(scopedKey)!)).toMatchObject([{ id: product.id, quantity: 3 }]);
     expect(mocks.push).toHaveBeenCalledTimes(1);
   });
 
@@ -166,7 +173,7 @@ describe("LiveCommerceSelectionProvider", () => {
     await user.click(await screen.findByRole("button", { name: "В корзину" }));
     await waitFor(() => expect(mocks.addToCart).toHaveBeenCalledWith([{ productId: product.id, quantity: 2, snapshotPartnerPrice: 52.9 }], null));
     expect(mocks.push).toHaveBeenCalledWith("/cabinet/cart");
-    expect(sessionStorage.getItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(scopedKey)).toBeNull();
   });
 
   it("keeps the mobile bar safe-area aware and exposes the standard Estimate route", async () => {
@@ -205,7 +212,7 @@ describe("LiveCommerceSelectionProvider", () => {
     await user.click(screen.getByRole("button", { name: "Add camera" }));
     await user.click(screen.getByRole("button", { name: "Закрыть подборку" }));
     expect(screen.queryByTestId("live-selection-bar")).not.toBeInTheDocument();
-    expect(JSON.parse(sessionStorage.getItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY) ?? "[]")).toHaveLength(1);
+    expect(JSON.parse(sessionStorage.getItem(scopedKey) ?? "[]")).toHaveLength(1);
 
     await user.click(screen.getByRole("button", { name: "Быстрые действия" }));
     const openSelection = screen.getByRole("menuitem", { name: "Открыть подборку" });
@@ -225,4 +232,35 @@ describe("LiveCommerceSelectionProvider", () => {
     await user.click(screen.getByRole("button", { name: "Сохранить" }));
     await waitFor(() => expect(mocks.createKit).toHaveBeenCalledWith({ name: "CCTV test kit", items: [{ productId: product.id, quantity: 2 }] }));
   });
+});
+
+function Probe() {
+  const { items, setQuantity } = useLiveCommerceSelection();
+  return <button onClick={() => setQuantity(product, 4)}>{items[0]?.quantity ?? "empty"}</button>;
+}
+
+it("isolates restore before render, ignores legacy data and pending replies after a tenant switch", async () => {
+  sessionStorage.clear();
+  mocks.refresh.mockReset();
+  sessionStorage.setItem("novotech:live-commerce-selection:v1", JSON.stringify([{ ...product, quantity: 2 }]));
+  const show = (scope: string) => <LiveCommerceSelectionProvider key={scope} scope={scope} canAddToCart canCreateEstimate canSaveAsKit><Probe /></LiveCommerceSelectionProvider>;
+  const view = render(show("owner"));
+  expect(mocks.refresh).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("empty"));
+  fireEvent.click(screen.getByText("4"));
+  expect(JSON.parse(sessionStorage.getItem(scopedKey)!)).toEqual([{ id: product.id, quantity: 4, preview: true }]);
+  view.rerender(show("employee"));
+  expect(screen.getByText("empty")).toBeVisible();
+  const read = Promise.withResolvers<unknown>();
+  mocks.refresh.mockReturnValueOnce(read.promise);
+  view.rerender(show("owner"));
+  expect(screen.getByText("empty")).toBeVisible();
+  view.rerender(show("employee"));
+  await act(async () => read.resolve({ success: true, data: [product] }));
+  expect(screen.getByText("empty")).toBeVisible();
+  mocks.refresh.mockResolvedValue({ success: true, data: [product] });
+  view.rerender(show("owner"));
+  await screen.findByText("4");
+  fireEvent.click(screen.getByRole("button", { name: "Открыть" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "В корзину" })).toBeDisabled());
 });

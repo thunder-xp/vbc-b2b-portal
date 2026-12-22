@@ -1,9 +1,11 @@
+import Form from "next/form";
+import { RepeatSelection, RepeatToggle } from "@/src/modules/orders/components/RepeatSelection";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { BehaviorViewEvent } from "@/src/modules/behavior-analytics/components";
-import { CatalogPresentation, type ProductPresentationSlot } from "@/src/modules/catalog/components/CatalogPresentation";
+import type { ProductPresentationSlot } from "@/src/modules/catalog/components/CatalogPresentation";
 import {
   CATALOG_VIEW_COOKIE,
   parseCategoryIds,
@@ -148,10 +150,11 @@ export default async function RepeatPurchasePage({ searchParams }: { searchParam
     <BehaviorViewEvent dedupeKey={`repeat-purchase:${period}:${selectedCategoryIds.join(",") || "all"}:${search}:${page}`} eventName="catalog_viewed" resultCount={data.totalCount} route="/cabinet/repeat-purchase" searchQuery={search || undefined} sourceSurface="repeat_purchase_history" />
     <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1" data-partner-page-header>
       <div className="flex min-w-0 flex-wrap items-center gap-x-4"><h1 className="text-2xl font-semibold text-zinc-950">{history.products}</h1><RollingPeriodSelector activePeriod={periodState} hrefForPeriod={(target) => repeatPurchaseHref({ ...query, period: target })} locale={locale} /></div>
+      {capabilities.canAddToOrder && <RepeatToggle />}
       <p className="text-sm font-medium text-zinc-600" data-repeat-purchase-total><strong className="text-zinc-950">{data.totalCount}</strong> {copy.products}</p>
     </header>
     <div className="border-y border-zinc-200 bg-white py-3">
-      <form action="/cabinet/repeat-purchase" className="flex min-w-0 flex-wrap gap-2" method="get" role="search">
+      <Form prefetch={false} action="/cabinet/repeat-purchase" className="flex min-w-0 flex-wrap gap-2" role="search">
         <input name="sort" type="hidden" value={sort} />
         {selectedCategoryIds.length ? <input name="categories" type="hidden" value={selectedCategoryIds.join(",")} /> : null}
         {periodState ? <input name="period" type="hidden" value={periodState} /> : null}
@@ -159,7 +162,7 @@ export default async function RepeatPurchasePage({ searchParams }: { searchParam
         <button className="inline-flex h-11 items-center justify-center rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white" type="submit">{copy.search}</button>
         <Link className="inline-flex h-11 items-center justify-center rounded-none border border-zinc-300 bg-white px-4 text-sm font-semibold text-zinc-800 hover:border-emerald-600 hover:text-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600" href="/cabinet/catalog" prefetch={false}>{copy.wholeCatalog}</Link>
         {search ? <Link className="inline-flex h-11 items-center justify-center rounded border border-zinc-300 px-3 text-sm font-semibold text-zinc-700" href={repeatPurchaseHref({ ...query, search: "" })} prefetch={false}>{copy.clearSearch}</Link> : null}
-      </form>
+      </Form>
       <nav aria-label={history.sort} className="mt-2 flex flex-wrap items-center gap-x-4 text-sm">
         {(["recent", "frequent", "name"] as const).map((key) => <Link
           aria-current={sort === key ? "page" : undefined}
@@ -170,13 +173,24 @@ export default async function RepeatPurchasePage({ searchParams }: { searchParam
         >{history[key]}</Link>)}
       </nav>
     </div>
-    <CatalogPresentation
+    <RepeatSelection
+      preferList={!cookieStore.has(CATALOG_VIEW_COOKIE)}
+      history={data.items.map(item => ({
+        alternatives: item.current.canWatch || item.current.analogs.length > 0,
+        last: item.lastQuantity,
+        date: formatPartnerDate(item.lastPurchasedAt, locale, { dateStyle: "short", timeZone: "Europe/Chisinau" }),
+        enabled: item.current.canRepeat && item.current.productId === item.id && item.current.status !== "temporarily_unavailable",
+      }))}
       capabilities={capabilities}
       catalogState={{ attributeFilters: {}, availability: "all", categoryId: undefined, categoryIds: selectedCategoryIds, explicitAll: true, page, search: search || undefined, sort: "default" }}
       commercialViews={commercialViews}
       companyId={workspaceResult.data.companyId}
       detailReturnHref={currentHref}
-      emptyState={<section className="border border-zinc-200 bg-white p-6"><h2 className="font-semibold text-zinc-950">{copy.emptyTitle}</h2><p className="mt-1 text-sm text-zinc-600">{copy.emptyMessage}</p></section>}
+      emptyState={<section className="border border-zinc-200 bg-white p-6"><h2 className="font-semibold text-zinc-950">{copy.emptyTitle}</h2><p className="mt-1 text-sm text-zinc-600">{copy.emptyMessage}</p>
+        <Link prefetch={false} className="inline-flex min-h-11 items-center text-emerald-800 underline"
+          href={data.allCount ? "/cabinet/repeat-purchase" : "/cabinet/catalog"}>
+          {data.allCount ? (locale === "ro" ? "Resetează filtrele" : "Сбросить фильтры") : copy.wholeCatalog}
+        </Link></section>}
       initialMode={parseCatalogViewMode(cookieStore.get(CATALOG_VIEW_COOKIE)?.value)}
       products={products}
       productSlots={productSlots}

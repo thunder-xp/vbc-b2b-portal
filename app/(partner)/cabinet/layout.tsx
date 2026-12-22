@@ -1,3 +1,4 @@
+import { selectionScope } from "@/src/modules/partner-cabinet/services/selection-scope";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 
@@ -47,6 +48,7 @@ export default async function CabinetLayout({ children }: { children: ReactNode 
   const shell = {
     appearance,
     locale,
+    selectionScope: selectionScope(context),
     userDisplayName: context.userDisplayName,
     userEmail: context.userEmail,
     companyName: context.companyName,

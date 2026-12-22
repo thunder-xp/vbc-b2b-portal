@@ -2,7 +2,7 @@
 
 import { Minus, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { addSelectionToCartAction } from "../../orders/actions/cart.actions";
@@ -16,7 +16,7 @@ import {
   mergeLiveCommerceSelection,
   mergeLiveCommerceSelectionBatch,
   normalizeSelectionQuantity,
-  normalizeStoredLiveCommerceSelection,
+  setSelectionQuantity, validSelectionLines, type LiveCommerceSelectionProduct,
   type LiveCommerceSelectionAddDetail,
   type LiveCommerceSelectionAddBatchDetail,
   type LiveCommerceSelectionItem,
@@ -28,22 +28,28 @@ import { SaveLiveSelectionAsKitButton } from "../../purchasing-lists/components/
 type SelectionContextValue = {
   items: LiveCommerceSelectionItem[];
   hydrated: boolean;
+  scope?: string;
+  choosing: boolean;
+  choose: (value: boolean) => void;
+  setQuantity: (product: LiveCommerceSelectionProduct, quantity: number) => void;
   clear: () => void;
   openSelection: () => void;
 };
 
-const SelectionContext = createContext<SelectionContextValue>({ items: [], hydrated: false, clear: () => undefined, openSelection: () => undefined });
+const SelectionContext = createContext<SelectionContextValue>({ items: [], hydrated: false, choosing: false, choose: () => undefined, setQuantity: () => undefined, clear: () => undefined, openSelection: () => undefined });
 
 export function useLiveCommerceSelection(): SelectionContextValue {
   return useContext(SelectionContext);
 }
 
 export function LiveCommerceSelectionProvider({
+  scope,
   canAddToCart,
   canCreateEstimate,
   canSaveAsKit,
   children,
 }: {
+  scope?: string;
   canAddToCart: boolean;
   canCreateEstimate: boolean;
   canSaveAsKit: boolean;
@@ -53,6 +59,12 @@ export function LiveCommerceSelectionProvider({
   const copy = getQuickProductCopy(locale);
   const cart = useCartWorkspace();
   const router = useRouter();
+  const pathname = usePathname();
+  const key = scope && LIVE_COMMERCE_SELECTION_STORAGE_KEY + ":" + scope;
+  const [mode, choose] = useState(false);
+  const choosing = mode && pathname === "/cabinet/repeat-purchase" && canAddToCart;
+  const [previewIds, setPreviewIds] = useState<string[]>([]);
+  const [restoreFailed, setRestoreFailed] = useState(false);
   const [items, setItems] = useState<LiveCommerceSelectionItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [open, setOpen] = useState(false);
@@ -79,19 +91,38 @@ export function LiveCommerceSelectionProvider({
   }, [open]);
 
   useEffect(() => {
-    let restored: LiveCommerceSelectionItem[] = [];
-    try {
-      restored = normalizeStoredLiveCommerceSelection(JSON.parse(sessionStorage.getItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY) ?? "[]"));
-    } catch {
-      sessionStorage.removeItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY);
+    let disposed = false;
+    async function restore() {
+      try {
+        if (!key || !scope) return;
+        const saved = JSON.parse(sessionStorage.getItem(key) ?? "[]");
+        if (!validSelectionLines(saved)) return;
+        const result = await refreshLiveCommerceSelectionAction(saved.map(row => row.id), scope);
+        if (disposed) return;
+        if (!result.success) throw new Error();
+        const products = new Map(result.data.map(product => [product.id, product]));
+        const restored = saved.map(row => {
+          const product = products.get(row.id);
+          if (!product) throw new Error();
+          return { ...product, quantity: row.quantity };
+        });
+        setPreviewIds(saved.filter(row => "preview" in row && row.preview).map(row => row.id));
+        setItems(current => mergeLiveCommerceSelectionBatch(restored,
+          current.map(product => ({ product, quantity: product.quantity }))));
+        setBarVisible(true);
+      } catch {
+        if (!disposed) setRestoreFailed(true);
+      } finally {
+        if (!disposed) setHydrated(true);
+      }
     }
-    const restoreTimer = window.setTimeout(() => {
-      setItems(restored);
-      setBarVisible(restored.length > 0);
-      setHydrated(true);
-    }, 0);
-    return () => window.clearTimeout(restoreTimer);
-  }, []);
+    void restore();
+    function resume(event: PageTransitionEvent) {
+      if (event.persisted) window.location.reload();
+    }
+    window.addEventListener("pageshow", resume);
+    return () => { disposed = true; window.removeEventListener("pageshow", resume); };
+  }, [key, scope]);
 
   useEffect(() => {
     const add = (event: Event) => {
@@ -121,10 +152,14 @@ export function LiveCommerceSelectionProvider({
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
-    if (items.length) sessionStorage.setItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY, JSON.stringify(items));
-    else sessionStorage.removeItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY);
-  }, [hydrated, items]);
+    if (!key || !hydrated || restoreFailed) return;
+    try {
+      if (items.length) sessionStorage.setItem(key, JSON.stringify(items.map(({ id, quantity }) => ({
+        id, quantity, preview: previewIds.includes(id),
+      }))));
+      else sessionStorage.removeItem(key);
+    } catch { /* Storage disabled. Keep in memory. */ }
+  }, [hydrated, items, key, previewIds, restoreFailed]);
 
   const clear = useCallback(() => {
     if (sending.current) return;
@@ -134,14 +169,14 @@ export function LiveCommerceSelectionProvider({
     setOpen(false);
     setBarVisible(false);
     setMessage(null);
-    sessionStorage.removeItem(LIVE_COMMERCE_SELECTION_STORAGE_KEY);
+    setPreviewIds([]);
   }, []);
   const refreshSelection = useCallback(async () => {
     if (!items.length || sending.current) return;
     const version = ++refreshVersion.current;
     setRefreshed("pending");
     setMessage(null);
-    const result = await refreshLiveCommerceSelectionAction(items.map((item) => item.id)).catch(() => null);
+    const result = await refreshLiveCommerceSelectionAction(items.map((item) => item.id), scope).catch(() => null);
     if (refreshVersion.current !== version) return;
     if (!result?.success) {
       setRefreshed(null);
@@ -154,14 +189,24 @@ export function LiveCommerceSelectionProvider({
       return product ? { ...product, quantity: item.quantity } : { ...item, partnerPrice: null, stock: null };
     }));
     setRefreshed(new Set(products.keys()));
-  }, [items]);
+  }, [items, scope]);
   const openSelection = useCallback(() => {
+    choose(false);
     setOpen(true);
     setBarVisible(true);
     void refreshSelection();
   }, [refreshSelection]);
   const summary = useMemo(() => selectionSummary(items, locale, copy.totalUnavailable), [copy.totalUnavailable, items, locale]);
-  const context = useMemo(() => ({ items, hydrated, clear, openSelection }), [clear, hydrated, items, openSelection]);
+  const setQuantity = useCallback((product: LiveCommerceSelectionProduct, quantity: number) => {
+    if (sending.current || !hydrated) return;
+    refreshVersion.current++;
+    setRefreshed(null);
+    setItems(rows => setSelectionQuantity(rows, product, quantity));
+    setPreviewIds(ids => quantity ? [...new Set([...ids, product.id])] : ids.filter(id => id !== product.id));
+    setBarVisible(true);
+  }, [hydrated]);
+  const context = useMemo(() => ({ items, hydrated, clear, openSelection, scope, choosing, choose, setQuantity }),
+    [clear, hydrated, items, openSelection, scope, choosing, setQuantity]);
 
   function updateQuantity(productId: string, quantity: number) {
     if (sending.current) return;
@@ -172,11 +217,13 @@ export function LiveCommerceSelectionProvider({
   function remove(productId: string) {
     if (sending.current) return;
     if (items.length === 1) return clear();
+    setPreviewIds(ids => ids.filter(id => id !== productId));
     setItems((current) => current.filter((item) => item.id !== productId));
     setMessage(null);
   }
 
-  const addDisabled = !canAddToCart || pending || needsRefresh || adding || cart.busy || cart.active?.submitting;
+  const previewOnly = items.some(item => previewIds.includes(item.id));
+  const addDisabled = previewOnly || !canAddToCart || pending || needsRefresh || adding || cart.busy || cart.active?.submitting;
   async function addToCart() {
     if (!items.length || addDisabled || sending.current) return;
     sending.current = true;
@@ -218,7 +265,8 @@ export function LiveCommerceSelectionProvider({
 
   return <SelectionContext value={context}>
     {children}
-    {hydrated && items.length ? <>
+    {restoreFailed ? <p role="alert">{locale === "ro" ? "Selecția nu a fost restabilită. Reîncărcați pagina." : "Подбор не восстановлен. Обновите страницу."}</p> : null}
+    {!choosing && hydrated && items.length ? <>
       {barVisible ? <aside className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-xl items-center gap-2 rounded-xl border border-emerald-700 bg-zinc-950 px-3 py-2 text-white shadow-2xl lg:left-auto lg:right-6 lg:mx-0 lg:w-[26rem]" data-testid="live-selection-bar">
         <button className="flex min-h-11 min-w-0 flex-1 items-center text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400" onClick={openSelection} type="button">
           <span className="min-w-0"><span className="block text-sm font-semibold">{copy.selection} · {summary.productCount} {copy.productsShort}</span><span className="block truncate text-xs text-zinc-300">{summary.quantity} {copy.units} · {summary.total}</span></span>
@@ -252,6 +300,7 @@ export function LiveCommerceSelectionProvider({
           </div>
           <footer className="max-h-[50dvh] shrink-0 space-y-2 overflow-y-auto overscroll-contain border-t border-zinc-200 bg-white p-3">
             {pending ? <p role="status" className="text-sm text-zinc-600">{copy.refreshing}</p> : null}
+            {previewOnly && <p role="status">{locale === "ro" ? "Produsele din «Produsele mele» pot fi doar verificate. Adăugați-le individual." : "Позиции из «Моих товаров» доступны для проверки. Добавляйте их по одной."}</p>}
             {needsRefresh && !adding ? <div className="flex items-center justify-between gap-2 text-sm text-amber-900">
               <p role="alert">{copy.refreshFailed}</p>
               <button type="button" className="min-h-11 shrink-0 px-2 font-semibold underline" onClick={refreshSelection}>{copy.retry}</button>
