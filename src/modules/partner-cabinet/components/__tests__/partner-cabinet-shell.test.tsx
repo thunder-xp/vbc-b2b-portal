@@ -303,7 +303,7 @@ describe("Partner workspace shell", () => {
   it("moves cart and sign out into the operational header", async () => {
     const user = userEvent.setup();
     render(<PartnerHeader context={{ ...context, cartItemCount: 125 }} />);
-    expect(screen.getByRole("link", { name: "Корзина: 125 позиций" })).toHaveAttribute("href", "/cabinet/cart");
+    expect(screen.getByRole("link", { name: "Корзина: 125 ед." })).toHaveAttribute("href", "/cabinet/cart");
     expect(screen.queryByRole("button", { name: "Выйти" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Открыть меню пользователя" }));
     expect(screen.getByRole("menuitem", { name: "Выйти" })).toBeInTheDocument();
@@ -320,7 +320,7 @@ describe("Partner workspace shell", () => {
     for (const control of document.querySelectorAll("[data-header-control]")) {
       expect(control).toHaveClass("size-11", "shrink-0");
     }
-    expect(screen.getByRole("link", { name: "Корзина: 125 позиций" })).toHaveClass("size-11", "shrink-0");
+    expect(screen.getByRole("link", { name: "Корзина: 125 ед." })).toHaveClass("size-11", "shrink-0");
     expect(screen.getByTestId("partner-header-actions")).toHaveClass("gap-2");
   });
 
