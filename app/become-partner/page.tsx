@@ -32,10 +32,9 @@ export default async function BecomePartnerPage({ searchParams }: { searchParams
   return (
     <PublicRetailShell languagePath="/become-partner" locale={locale}>
       <PublicStructuredData data={schema} />
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+      <main className="mx-auto max-w-4xl px-4 pt-4 pb-8 sm:px-6 sm:pb-12 lg:px-8">
         <header className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">NOVOTECH SYSTEMS</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{ru ? "Как вы хотите сотрудничать с Novotech?" : "Cum doriți să colaborați cu Novotech?"}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{ru ? "Как вы хотите сотрудничать с Novotech?" : "Cum doriți să colaborați cu Novotech?"}</h1>
           <p className="mt-3 text-sm leading-6 text-zinc-600">{ru ? "Выберите направление. Для каждого действует отдельный процесс проверки и активации." : "Alegeți direcția. Fiecare are un proces separat de verificare și activare."}</p>
         </header>
 

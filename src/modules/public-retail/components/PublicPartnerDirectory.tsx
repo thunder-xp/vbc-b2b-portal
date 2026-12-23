@@ -47,10 +47,9 @@ export function PublicPartnerDirectory({
   const ru = locale === "ru";
   const filtering = Boolean(filters.search || filters.locality || filters.capability);
 
-  return <section className="mx-auto min-h-[calc(100vh-8rem)] max-w-[1440px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:py-12">
+  return <section className="mx-auto min-h-[calc(100vh-8rem)] max-w-[1440px] px-4 pt-4 pb-8 sm:px-6 sm:pb-10 lg:px-8 lg:pb-12">
     <header className="max-w-3xl">
-      <p className="text-sm font-semibold text-blue-700">NOVOTECH SYSTEMS</p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{ru ? "Сообщество партнёров" : "Comunitatea partenerilor"}</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{ru ? "Сообщество партнёров" : "Comunitatea partenerilor"}</h1>
       <p className="mt-3 text-sm leading-6 text-zinc-600">{ru
         ? "Публичные профили компаний, которые работают с профессиональными системами безопасности и решениями Novotech."
         : "Profiluri publice ale companiilor care lucrează cu sisteme profesionale de securitate și soluții Novotech."}</p>

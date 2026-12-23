@@ -14,6 +14,15 @@ describe("public retail request keys", () => {
     expect(publicCatalogKey({ page: 2, mode: "price_asc" }, "facets")).toBe(publicCatalogKey({}, "facets"));
   });
 
+  it("propagates explicit price order through search without switching to a collection", () => {
+    const search = { search: "IP", categorySlug: "ipc", facets: { [a]: ["256 GB"] } };
+    const defaultKey = publicCatalogKey(search, "products");
+    expect(publicCatalogKey({ ...search, mode: "popular" }, "products")).toBe(defaultKey);
+    for (const mode of ["price_asc", "price_desc"]) {
+      expect(JSON.parse(publicCatalogKey({ ...search, mode }, "products"))).toMatchObject({ ...search, search: "ip", mode });
+    }
+  });
+
   it.each(["products", "facets"] as const)("shares ASCII search case only, preserving filter values for %s", (kind) => {
     const key = (search: string, value: string) => publicCatalogKey({ mode: "hot", search, facets: { [a]: [value] } }, kind);
     expect(key("IPC-HDW 4MP", "White")).toBe(key("ipc-hdw 4mp", "White"));

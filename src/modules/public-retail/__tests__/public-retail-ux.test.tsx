@@ -2,7 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push }) }));
 
 import { PublicRetailCatalog } from "../components/PublicRetailCatalog";
 import { PublicRetailProductCard } from "../components/PublicRetailProductCard";
@@ -53,7 +54,7 @@ describe("public retail UX", () => {
   });
 
   it("keeps compact identity, commercial state and actions in stable tracks", () => {
-    render(<PublicRetailProductCard badge="Популярное" badgeVariant="TOP" locale="ru" product={{ ...product, name: "Очень длинное название камеры видеонаблюдения с технической моделью" }} />);
+    render(<PublicRetailProductCard badge="Популярное" badgeVariant="TOP" locale="ru" product={{ ...product, isPopular: true, name: "Очень длинное название камеры видеонаблюдения с технической моделью" }} />);
     expect(screen.getByText("Популярное")).toHaveClass("border-amber-300", "bg-amber-50", "text-amber-900");
     expect(screen.getByText("Популярное").closest("div.absolute")).toHaveClass("left-2", "top-2");
     expect(screen.getByRole("link", { name: "Очень длинное название камеры видеонаблюдения с технической моделью" })).toHaveClass("line-clamp-2", "h-10");
@@ -121,7 +122,7 @@ describe("public retail UX", () => {
       attributeFilters: {},
       mode: "popular",
       page: 1,
-      period: 60,
+      periodState: 60,
     }, { availability: "in_stock" });
     const query = new URL(href, "https://www.nsd.md").searchParams;
 
@@ -144,7 +145,7 @@ describe("public retail UX", () => {
     const selectedFacet = screen.getByRole("link", { name: /4 Мп/ });
     expect(selectedFacet).not.toHaveAttribute("href", expect.stringContaining("attr.property_11111111-1111-1111-1111-111111111111"));
     expect(selectedFacet.querySelector("[aria-hidden='true']")).toHaveClass("bg-blue-700");
-    expect(screen.getAllByRole("button", { name: "Применить" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Применить" })).not.toBeInTheDocument();
     expect(screen.getByText("1")).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Следующая страница" })).toHaveAttribute("href", expect.stringContaining("page=2"));
     expect(screen.getByRole("link", { name: "Следующая страница" })).toHaveAttribute("href", expect.stringContaining("sort=price_asc"));
@@ -190,10 +191,26 @@ describe("public retail UX", () => {
     expect(publicRetailCatalogReturnHref("ru", "https://evil.example/catalog?lang=ru")).toBeUndefined();
   });
 
-  it("keeps sorting on the catalog results header level", () => {
+  it("sorts from the search toolbar once, retaining the catalog context and resetting pagination", async () => {
+    const user = userEvent.setup();
+    const original = window.location.href;
+    const params = new URLSearchParams({
+      lang: "ru", view: "all", q: "камера", category: "video", availability: "in_stock", page: "2",
+      "attr.property_11111111-1111-1111-1111-111111111111": "4 Мп", return: "/catalog?lang=ru&view=all",
+    });
+    window.history.replaceState(null, "", "/catalog?" + params);
     render(<PublicRetailCatalog categories={[]} facets={[]} locale="ru" products={{ items: [], totalCount: 0, limit: 24, offset: 0 }} state={{ attributeFilters: {}, page: 1 }} />);
-    expect(screen.getByLabelText("Сортировка").closest("header")).toContainElement(screen.getByRole("heading", { level: 1, name: "Каталог" }));
-    expect(screen.queryByRole("region", { name: "Управление каталогом" })).not.toBeInTheDocument();
+    try {
+      expect(screen.getByRole("heading", { level: 1, name: "Каталог" })).toHaveClass("sr-only");
+      const sort = screen.getByRole("combobox", { name: "Сортировка" });
+      expect(screen.getByRole("search").nextElementSibling).toBe(sort);
+      await user.selectOptions(sort, "price_desc");
+      params.delete("page");
+      params.set("sort", "price_desc");
+      expect(push).toHaveBeenCalledExactlyOnceWith("/catalog?" + params);
+    } finally {
+      window.history.replaceState(null, "", original);
+    }
   });
 
   it("names the full current replenishment collection explicitly", () => {
@@ -209,15 +226,15 @@ describe("public retail UX", () => {
     ["popular", "Популярное", "text-amber-900"],
     ["new", "Новинки", "text-sky-800"],
     ["hot", "Горячая цена", "text-rose-800"],
-    ["special", "Спецпредложения", "text-amber-900"],
+    ["special", "Спецпредложения", "bg-orange-500"],
     ["replenishment", "Поступление", "text-emerald-900"],
-  ] as const)("shows the %s collection badge on every catalog card", (mode, label, tone) => {
-    render(<PublicRetailCatalog categories={[]} facets={[]} locale="ru" products={{ items: [product], totalCount: 1, limit: 24, offset: 0 }} state={{ attributeFilters: {}, mode, page: 1 }} />);
+  ] as const)("shows the %s badge on a matching catalog card", (mode, label, tone) => {
+    render(<PublicRetailCatalog categories={[]} facets={[]} locale="ru" products={{ items: [{ ...product, isPopular: mode === "popular" }], totalCount: 1, limit: 24, offset: 0 }} state={{ attributeFilters: {}, mode, page: 1 }} />);
     const badge = screen.getAllByText(label).find((element) => element.tagName === "SPAN");
     if (!badge) {
       throw new Error(`Merchandising badge not found: ${label}`);
     }
-    expect(badge).toHaveClass("min-h-6", "rounded-sm", "border", "px-2", "text-[11px]", "font-semibold", tone);
+    expect(badge).toHaveClass("h-6", "rounded-sm", "border", "px-2", "text-xs", "font-semibold", tone);
   });
 
   it("localizes the storefront controls in Romanian", () => {
