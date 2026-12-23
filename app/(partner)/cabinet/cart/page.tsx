@@ -186,6 +186,7 @@ async function renderCartPage() {
                   : cart.retailReferenceTotal ?? null}
                 total113={cart.onlineTotal ?? null}
                 savings={cart.onlineSavings ?? null}
+                onlinePaymentPreflightEligible={cart.onlinePaymentPreflightEligible}
                 locale={locale}
                 copy={copy}
                 cartId={cart.id!}
