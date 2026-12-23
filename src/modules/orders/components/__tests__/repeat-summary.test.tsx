@@ -65,6 +65,8 @@ it("hides stale counts until reconciliation and keeps positions, units and revie
   expect(await screen.findByText("Подтвердить и добавить")).toBeEnabled();
   expect(screen.getByRole("option", { selected: true })).toHaveTextContent(/Project · 2/);
   expect(screen.getByRole("link", { name: "Корзина: 7 шт." })).toBeVisible();
+  expect(screen.getByText(/Ваш подбор ещё не добавлен/)).toBeVisible();
+  expect(screen.queryByText(/Корзина ещё не изменена/)).toBeNull();
   expect(screen.getByText(/сейчас 1.*ещё 4, станет 5/).parentElement).toHaveAttribute("role", "alert");
   expect(actions.push).not.toHaveBeenCalled();
 });

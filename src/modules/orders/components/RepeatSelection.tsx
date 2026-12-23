@@ -35,7 +35,7 @@ export function RepeatToggle() {
   useEffect(() => {
     if (!choosing) return;
     function close(e: KeyboardEvent) {
-      if (e.key !== "Escape" || document.querySelector("dialog[open], :popover-open") || e.defaultPrevented) return;
+      if (e.key !== "Escape" || document.querySelector("dialog[open], #repeat-options:popover-open") || e.defaultPrevented) return;
       choose(false);
       toggle.current?.focus();
     }
@@ -139,13 +139,8 @@ export function RepeatSelection({ controls, catalogLabel, history, preferList, .
               {!exact && previous.enabled && <small>
                 {quantity > 0
                   ? (ro ? "Manual · ambalaj neconfirmat" : "Вручную · упаковка не подтверждена")
-                  : <>{ro ? "Introduceți cantitatea manual" : "Укажите количество вручную"}
-                    <button className={styles.help} type="button" popoverTarget={"pack-" + id}
-                      aria-label={ro ? "De ce manual?" : "Почему вручную?"}>?</button>
-                    <span id={"pack-" + id} className={styles.hint} popover="auto">
-                      {ro ? "Ambalajul comenzii anterioare nu este confirmat." : "Упаковка предыдущего заказа не подтверждена."}
-                    </span>
-                  </>}
+                  : <>{ro ? "Introduceți cantitatea manual" : "Укажите количество вручную"}<br />
+                    {ro ? "Ambalaj neconfirmat" : "Упаковка не подтверждена"}</>}
               </small>}
             </div>
             {show && <strong>{amount == null ? (ro ? "Preț de confirmat" : "Цена уточняется") : formatBusinessAmount(amount, REPEAT_QUOTE_CURRENCY)}</strong>}

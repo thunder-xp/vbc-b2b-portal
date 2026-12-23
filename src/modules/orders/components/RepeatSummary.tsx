@@ -13,7 +13,11 @@ import { useCartWorkspace } from "./CartWorkspaceProvider";
 import { CartSelector } from "./CartWorkspaceControls";
 import styles from "./RepeatSelection.module.css";
 
-type Props = { onDenied: () => void; prices: Map<string, number | null>; show: boolean; canReview: boolean;
+type Props = {
+  onDenied: () => void;
+  prices: Map<string, number | null>;
+  show: boolean;
+  canReview: boolean;
   renderList?: (amounts: ReadonlyMap<string, number | null>) => ReactNode;
 };
 

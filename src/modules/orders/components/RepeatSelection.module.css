@@ -61,8 +61,6 @@
 .row strong,.inner strong {color:var(--green);font-size:15px;font-variant-numeric:tabular-nums}
 .last,.row > strong {text-align:center}
 .last {font-weight:600}
-.last .help {min-height:24px;min-width:24px;margin-block:-4px;color:var(--green);font-weight:700;text-decoration:underline}
-.hint {margin:auto;max-width:min(300px,90vw);border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--paper);color:var(--muted);font-size:14px}
 .product,.model {min-width:0;overflow-wrap:anywhere}
 .step {display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--paper);position:relative}
 .step input {text-align:center;min-width:0;width:48px;height:44px;font-weight:600;border-inline:1px solid var(--line)}
