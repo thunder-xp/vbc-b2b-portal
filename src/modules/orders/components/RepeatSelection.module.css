@@ -24,7 +24,7 @@
 .toggle {color:var(--green);border-color:var(--green)}
 .toggle[aria-pressed=true],.row[data-selected=true] {background:var(--tint)}
 .workspace button:disabled {opacity:.55}
-.workspace button:hover:enabled,.toggle:hover {opacity:.84}
+.workspace button:not(.dock):hover:enabled,.toggle:hover {opacity:.84}
 .workspace button:active:enabled,.toggle:active {transform:scale(.97)}
 .filters button svg {display:none}
 :global([data-repeat-purchase-page]):has(.workspace) > header {align-items:center;justify-content:flex-start}
