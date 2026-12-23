@@ -57,7 +57,7 @@ describe("Public Retail catalog showcase", () => {
     expect(screen.getAllByText("Горячая цена")[1]).toHaveClass("text-rose-800");
     const replenishmentBadge = screen.getAllByText("Поступление")
       .find((element) => element.classList.contains("border-emerald-700"));
-    expect(replenishmentBadge).toHaveClass("border-emerald-700", "bg-emerald-50", "text-emerald-900", "rounded-sm", "text-[11px]");
+    expect(replenishmentBadge).toHaveClass("border-emerald-700", "bg-emerald-50", "text-emerald-900", "rounded-sm", "text-xs");
   });
 
   it("localizes section-derived merchandising badges in Romanian", () => {

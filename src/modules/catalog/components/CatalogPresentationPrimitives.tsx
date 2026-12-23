@@ -11,7 +11,10 @@ export function CatalogProductGridFrame({ children, className = "", layout = "de
   return <div className={`${gridClassName} ${className}`.trim()} data-product-grid={layout}>{children}</div>;
 }
 
-export function CatalogToolbarFrame({ children }: { children: ReactNode }) {
+export function CatalogToolbarFrame({ children, layout = "default" }: { children: ReactNode; layout?: "default" | "public-retail" }) {
+  if (layout === "public-retail") {
+    return <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 sm:gap-3 lg:flex-nowrap max-lg:[&>form]:order-first max-lg:[&>form]:basis-full">{children}</div>;
+  }
   return <div className="grid min-w-0 grid-cols-1 gap-2 max-sm:has-[[data-partner-search]]:grid-cols-[auto_minmax(0,1fr)] sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-3 xl:grid-cols-[auto_minmax(16rem,1fr)_auto_auto] xl:items-center">{children}</div>;
 }
 

@@ -44,7 +44,7 @@ export function CatalogProductCardFrame({
         <div className={compact ? "h-12" : "h-[5.75rem]"}>{commercial}</div>
         <div className={compact ? "h-8" : "h-9"}>{availability}</div>
       </div>
-      <div className={`mt-auto ${searchResult ? "max-sm:order-2" : ""} ${compact ? "pt-2" : "pt-3"}`}>
+      <div data-retail-actions={tone === "retail" || undefined} className={`mt-auto ${searchResult ? "max-sm:order-2" : ""} ${compact ? "pt-2" : "pt-3"}`}>
         {actions}
         {secondaryActions ? <div aria-label={secondaryActionsLabel} className="mt-2 flex min-h-11 justify-end gap-1.5">{secondaryActions}</div> : null}
       </div>

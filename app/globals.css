@@ -189,7 +189,7 @@ body {
   --retail-focus: #1769c2;
 }
 
-.public-retail :where(a, button, input, summary):focus-visible {
+.public-retail :where(a, button, input, select, summary):focus-visible {
   outline: 2px solid var(--retail-focus);
   outline-offset: 2px;
 }
@@ -213,5 +213,57 @@ body {
 @media (min-width: 1366px) {
   .public-retail-product-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* Keep touch and hybrid devices in the normal, always actionable layout. */
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .public-retail-product-grid > article {
+    position: relative;
+    overflow: visible;
+    transition: box-shadow 160ms ease-out;
+  }
+
+  .public-retail-product-grid > article:is(:hover, :focus-within) {
+    z-index: 20;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .public-retail-product-grid [data-retail-actions] {
+    position: absolute;
+    inset-inline: -1px;
+    top: 100%;
+    padding: 0.5rem 0.625rem 0.625rem;
+    border: 1px solid var(--color-zinc-200);
+    border-top: 0;
+    background: white;
+    box-shadow: 0 10px 12px -6px rgb(0 0 0 / 0.15);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 160ms ease-out, transform 160ms ease-out;
+  }
+
+  .public-retail-product-grid [data-retail-actions] [aria-live]:empty {
+    margin: 0;
+    min-height: 0;
+  }
+
+  .public-retail-product-grid article:is(:hover, :focus-within) [data-retail-actions] {
+    pointer-events: auto;
+    opacity: 1;
+    transform: none;
+  }
+
+  .public-retail-product-grid article:focus-within [data-retail-actions] {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .public-retail-product-grid > article,
+    .public-retail-product-grid [data-retail-actions] {
+      transition: none;
+      transform: none;
+    }
   }
 }
