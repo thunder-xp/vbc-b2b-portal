@@ -102,27 +102,27 @@ async function renderCartPage() {
                         {group.description}
                       </p>
                     </header>
-                    <ul className="divide-y divide-zinc-200">
+                    <ul className="@container divide-y divide-zinc-200">
                       {lines.map((line) => (
                         <li
                           className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 p-3 md:grid-cols-[minmax(0,1fr)_7rem_auto] md:items-center md:gap-3 md:p-4"
                           key={line.id}
                         >
-                          <div className="grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] gap-3 sm:grid-cols-[4rem_minmax(0,1fr)]">
+                          <div className="grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] gap-3 @max-xs:col-span-full sm:grid-cols-[4rem_minmax(0,1fr)]">
                             <ProductLineThumbnail
                               imageUrl={line.imageUrl}
                               productName={line.productName}
                             />
                             <div className="min-w-0">
-                              <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5" data-cart-product-identity>
-                                <span className="shrink-0 text-xs text-zinc-500">
+                              <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 [overflow-wrap:anywhere]" data-cart-product-identity>
+                                <span className="min-w-0 text-xs text-zinc-500">
                                   SKU {line.sku}
                                 </span>
                                 <span aria-hidden="true" className="text-xs text-zinc-300">·</span>
                                 {line.catalogVisible === false
-                                  ? <p className="min-w-0 line-clamp-2 font-semibold text-zinc-950">{line.productName}</p>
+                                  ? <p className="min-w-0 font-semibold text-zinc-950">{line.productName}</p>
                                   : <Link
-                                      className="min-w-0 line-clamp-2 font-semibold text-zinc-950 hover:text-emerald-700"
+                                      className="min-w-0 font-semibold text-zinc-950 hover:text-emerald-700"
                                       href={`/cabinet/catalog/${line.slug}`}
                                       prefetch={false}
                                     >
@@ -152,7 +152,7 @@ async function renderCartPage() {
                               )}
                             </div>
                           </div>
-                          <div className="text-sm">
+                          <div className="text-sm @max-xs:col-span-full @max-xs:flex @max-xs:flex-wrap @max-xs:items-baseline @max-xs:justify-between">
                             <span className="text-zinc-500">
                               {cart.commercialMode === "full"
                                 ? copy.amount
