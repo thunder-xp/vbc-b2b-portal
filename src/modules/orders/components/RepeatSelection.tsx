@@ -10,7 +10,8 @@ import { ProductThumbnail } from "../../catalog/components/ProductThumbnail";
 import { useLiveCommerceSelection } from "../../catalog/components/LiveCommerceSelectionProvider";
 import { toLiveCommerceSelectionProduct, LIVE_COMMERCE_SELECTION_MAX_PRODUCTS } from "../../catalog/services/live-commerce-selection";
 import { usePartnerLocale } from "../../partner-locale";
-import { exactRepeatQuantity } from "../services/repeat-preview";
+import { formatBusinessAmount } from "../../platform-ui/formatters";
+import { exactRepeatQuantity, REPEAT_QUOTE_CURRENCY } from "../services/repeat-preview";
 import { RepeatSummary } from "./RepeatSummary";
 import styles from "./RepeatSelection.module.css";
 
@@ -34,7 +35,7 @@ export function RepeatToggle() {
   useEffect(() => {
     if (!choosing) return;
     function close(e: KeyboardEvent) {
-      if (e.key !== "Escape" || document.querySelector("dialog[open], #repeat-options:popover-open") || e.defaultPrevented) return;
+      if (e.key !== "Escape" || document.querySelector("dialog[open], :popover-open") || e.defaultPrevented) return;
       choose(false);
       toggle.current?.focus();
     }
@@ -86,7 +87,8 @@ export function RepeatSelection({ controls, catalogLabel, history, preferList, .
   const prices = new Map(catalog.products.map(({ id }) =>
     [id, show ? catalog.commercialViews[id]?.partnerCheckoutPriceMdl?.amount ?? null : null]));
   return <div className={styles.workspace} data-smart>
-    <section className={styles.products} inert={!!selection.operation}>
+    <RepeatSummary onDenied={() => setDenied(true)} prices={prices} show={show} canReview={show && !!catalog.capabilities.showStock}
+      renderList={amounts => <section className={styles.products} inert={!!selection.operation}>
       <div className={styles.toolbar}>
         {controls}
         <div className={styles.options}>
@@ -117,6 +119,7 @@ export function RepeatSelection({ controls, catalogLabel, history, preferList, .
           const quantity = selection.items.find(item => item.id === id)?.quantity ?? 0;
           const full = !quantity && selection.items.length >= LIVE_COMMERCE_SELECTION_MAX_PRODUCTS;
           const view = catalog.commercialViews[id];
+          const amount = amounts.get(id);
           const change = (n: number) => selection.setQuantity(toLiveCommerceSelectionProduct({
             id, name, sku, imageUrl, slug, commercialView: show ? view : null,
           }), n);
@@ -133,15 +136,24 @@ export function RepeatSelection({ controls, catalogLabel, history, preferList, .
             <div className={styles.last}>
               {exact && previous.enabled ? <button type="button" disabled={full} onClick={() => change(exact)}>{last}</button> : last}
               <small>{previous.date}</small>
-              {!exact && quantity > 0 && <small>{ro ? "Ambalaj neconfirmat · manual" : "Упаковка не подтверждена · вручную"}</small>}
+              {!exact && previous.enabled && <small>
+                {quantity > 0
+                  ? (ro ? "Manual · ambalaj neconfirmat" : "Вручную · упаковка не подтверждена")
+                  : <>{ro ? "Introduceți cantitatea manual" : "Укажите количество вручную"}
+                    <button className={styles.help} type="button" popoverTarget={"pack-" + id}
+                      aria-label={ro ? "De ce manual?" : "Почему вручную?"}>?</button>
+                    <span id={"pack-" + id} className={styles.hint} popover="auto">
+                      {ro ? "Ambalajul comenzii anterioare nu este confirmat." : "Упаковка предыдущего заказа не подтверждена."}
+                    </span>
+                  </>}
+              </small>}
             </div>
-            {show && <strong>{view?.partnerCheckoutPriceMdl?.formattedAmount || (ro ? "Preț de confirmat" : "Цена уточняется")}</strong>}
+            {show && <strong>{amount == null ? (ro ? "Preț de confirmat" : "Цена уточняется") : formatBusinessAmount(amount, REPEAT_QUOTE_CURRENCY)}</strong>}
             {previous.enabled ? <Counter quantity={quantity} disabled={full} change={change} name={name} />
               : <span>{ro ? "Indisponibil" : "Недоступно"}</span>}
           </article>;
         })}
       </div>
-    </section>
-    <RepeatSummary onDenied={() => setDenied(true)} prices={prices} show={show} canReview={show && !!catalog.capabilities.showStock} />
+    </section>} />
   </div>;
 }

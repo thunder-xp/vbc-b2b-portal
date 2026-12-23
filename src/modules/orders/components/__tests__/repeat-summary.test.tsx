@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PartnerLocaleProvider } from "../../../partner-locale";
 import { PartnerCartLink } from "../../../partner-cabinet/components/PartnerCartLink";
 import { CartWorkspaceProvider } from "../CartWorkspaceProvider";
+import type { ComponentProps } from "react";
+import { RepeatSelection } from "../RepeatSelection";
 import { RepeatSummary } from "../RepeatSummary";
 
 const actions = vi.hoisted(() => ({
@@ -17,9 +19,13 @@ vi.mock("../../actions/repeat-preview.action", () => ({ inspectRepeatSelection: 
 vi.mock("next/navigation", () => ({ useRouter: () => actions }));
 vi.mock("../../../catalog/components/LiveCommerceSelectionProvider", () => ({
   useLiveCommerceSelection: () => ({
-    scope: "scope", items: selected, beginBatch: () => true, finishBatch: actions.finishBatch,
+    choosing: true, scope: "scope", items: selected, beginBatch: () => true, finishBatch: actions.finishBatch,
   }),
 }));
+
+vi.mock("../../../catalog/components/CatalogPresentation", () => ({ CatalogPresentation: () => null }));
+vi.mock("../../../catalog/components/CatalogViewSwitcher", () => ({ CatalogViewSwitcher: () => null }));
+vi.mock("../../../catalog/components/ProductThumbnail", () => ({ ProductThumbnail: () => null }));
 
 const workspace = (positionCount: number, totalUnitCount: number) => {
   const cart = { id: "a", name: "Project", positionCount, totalUnitCount, submitting: false, isDefault: false };
@@ -61,6 +67,29 @@ it("hides stale counts until reconciliation and keeps positions, units and revie
   expect(screen.getByRole("link", { name: "Корзина: 7 шт." })).toBeVisible();
   expect(screen.getByText(/сейчас 1.*ещё 4, станет 5/).parentElement).toHaveAttribute("role", "alert");
   expect(actions.push).not.toHaveBeenCalled();
+});
+
+it("uses the reviewed unit quote in the list, line and total before reconfirmation", async () => {
+  const product = { ...items[0], slug: "model" };
+  const props = {
+    products: [product], preferList: true, history: [{ last: 12, enabled: true }],
+    capabilities: { canAddToOrder: true, showPartnerPrice: true, showStock: true },
+    commercialViews: { p: { partnerCheckoutPriceMdl: { amount: 10, currencyCode: "MDL", formattedAmount: "10 MDL" } } },
+  } as unknown as ComponentProps<typeof RepeatSelection>;
+  const changed = review(0);
+  changed.rows[0].price = 12;
+  actions.getCartWorkspaceAction.mockResolvedValue({ success: true, data: workspace(0, 0) });
+  actions.repeatBatchAction.mockResolvedValueOnce({ state: "changed" }).mockResolvedValueOnce(changed);
+  const { container } = render(<PartnerLocaleProvider locale="ru"><CartWorkspaceProvider initial={workspace(0, 0)}>
+    <RepeatSelection {...props} />
+  </CartWorkspaceProvider></PartnerLocaleProvider>);
+  fireEvent.click(screen.getByText("Проверить подбор"));
+  fireEvent.click(await screen.findByText("Добавить в корзину"));
+  expect(await screen.findByText("Подтвердить и добавить")).toBeEnabled();
+  expect(container.querySelector("[data-smart-row] strong")).toHaveTextContent(/12\s*MDL/);
+  expect(container.querySelector("[data-checked-line]")).toHaveTextContent(/48\s*MDL/);
+  expect(container.querySelector("[data-smart-footer]")).toHaveTextContent(/48\s*MDL/);
+  expect(actions.repeatBatchAction).toHaveBeenCalledTimes(3);
 });
 
 it("retains the confirmed state through selection clearing and delayed navigation", async () => {

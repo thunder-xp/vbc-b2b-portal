@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLiveCommerceSelection } from "../../catalog/components/LiveCommerceSelectionProvider";
 import { cartChannel } from "./cart-badge-events";
@@ -8,15 +8,28 @@ import type { BatchResponse, RepeatOperation } from "../services/repeat-batch";
 
 type Review = Extract<BatchResponse, { state: "review" }>;
 
-export function useRepeatBatch(cartId: string | null, onDenied: () => void) {
+export function useRepeatBatch(cartId: string | null, onDenied: () => void, prices: ReadonlyMap<string, number | null>) {
   const { scope, items, operation, beginBatch, finishBatch } = useLiveCommerceSelection();
   const router = useRouter();
   const cart = useCartWorkspace();
   const pending = useRef(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<"failed" | "changed" | "denied" | "applied" | "unknown">();
-  const [result, setResult] = useState<{ source: typeof items; data: Review; previous?: Review }>();
-  const ready = result?.source === items && !cart.countsPending ? result.data : undefined;
+  const [result, setResult] = useState<{ source?: typeof items; baseline: typeof prices; data: Review; previous?: Review }>();
+  const current = useRef<typeof items | null>(null);
+  useLayoutEffect(() => {
+    current.current = items;
+    return () => { current.current = null; };
+  }, [items]);
+  const superseded = result?.data.rows.some(row => prices.has(row.id) &&
+    prices.get(row.id) !== row.price && prices.get(row.id) !== result.baseline.get(row.id));
+  const ready = result?.source === items && !superseded && !cart.countsPending ? result.data : undefined;
+
+  // Invalidate the write proof immediately, without reverting the displayed
+  // quote to the older page snapshot during reconciliation.
+  function invalidate() {
+    setResult(last => last && { data: last.data, baseline: last.baseline });
+  }
   const [retry, setRetry] = useState(false);
 
   const [recheck, setRecheck] = useState(0);
@@ -30,20 +43,24 @@ export function useRepeatBatch(cartId: string | null, onDenied: () => void) {
   }
 
   async function review(changed = false, previous?: Review) {
-    setResult(undefined);
+    invalidate();
     if (!scope || !cartId) return;
     const data = await repeatBatchAction(scope, cartId, items.map(({ id, quantity }) => ({ id, quantity })), "review");
-    if (data.state !== "review" || data.rows.some((row, i) => row.sku !== items[i]?.sku)) {
+    if (current.current !== items) return;
+    if (data.state !== "review" || data.rows.length !== items.length ||
+        data.rows.some((row, i) => row.id !== items[i]?.id || row.sku !== items[i]?.sku || row.added !== items[i]?.quantity)) {
       if (data.state === "denied") denied();
       else setMessage("failed");
       return;
     }
-    setMessage(changed ? "changed" : undefined);
-    setResult({ source: items, data, previous });
+    const repriced = data.rows.some(row => prices.has(row.id) && prices.get(row.id) !== row.price);
+    setMessage(changed || repriced ? "changed" : undefined);
+    setResult({ source: items, data, previous, baseline: prices });
+    if (repriced) router.refresh();
   }
 
   async function reconcile(previous?: Review, background = false) {
-    setResult(undefined);
+    invalidate();
     const sameCart = await cart.reconcile();
     if (sameCart && items.length && (!background || previous)) await review(true, previous);
     else if (!sameCart) setMessage("failed");
@@ -136,5 +153,5 @@ export function useRepeatBatch(cartId: string | null, onDenied: () => void) {
   }
 
   const previous = ready ? result?.previous : undefined;
-  return { run, loading, message, retry, operation, ready, previous, recheck };
+  return { run, loading, message, retry, operation, ready, previous, recheck, quotes: superseded ? undefined : result?.data.rows, baseline: result?.baseline };
 }

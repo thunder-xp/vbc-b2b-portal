@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { formatBusinessAmount } from "../../platform-ui/formatters";
 import { ArrowRight, CheckCircle2, Info, ShoppingCart, Trash2, TriangleAlert, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLiveCommerceSelection } from "../../catalog/components/LiveCommerceSelectionProvider";
 import { usePartnerLocale } from "../../partner-locale";
 import { inspectRepeatSelection } from "../actions/repeat-preview.action";
@@ -13,16 +13,19 @@ import { useCartWorkspace } from "./CartWorkspaceProvider";
 import { CartSelector } from "./CartWorkspaceControls";
 import styles from "./RepeatSelection.module.css";
 
-type Props = { onDenied: () => void; prices: Map<string, number | null>; show: boolean; canReview: boolean };
+type Props = { onDenied: () => void; prices: Map<string, number | null>; show: boolean; canReview: boolean;
+  renderList?: (amounts: ReadonlyMap<string, number | null>) => ReactNode;
+};
 
 export function RepeatSummary(props: Props) {
   const { active } = useCartWorkspace();
+  const { scope } = useLiveCommerceSelection();
   // Changing the destination discards the old review. A pending write belongs
   // to the shared selection, so it survives navigation and can be reconciled.
-  return <Summary key={active?.id ?? "none"} {...props} />;
+  return <Summary key={JSON.stringify([scope, active?.id, props.show, props.canReview])} {...props} />;
 }
 
-function Summary({ onDenied, prices, show, canReview }: Props) {
+function Summary({ onDenied, prices, show, canReview, renderList }: Props) {
   const ro = usePartnerLocale() === "ro";
   const { items, setQuantity, scope } = useLiveCommerceSelection();
   const { active, name, workspace, busy } = useCartWorkspace();
@@ -38,7 +41,7 @@ function Summary({ onDenied, prices, show, canReview }: Props) {
   const panel = useRef<HTMLDivElement>(null);
   const [submittedHeight, setSubmittedHeight] = useState<number>();
   const cartId = active && !active.submitting ? active.id : null;
-  const { run, loading, ready, message, retry, operation, previous, recheck } = useRepeatBatch(cartId, onDenied);
+  const { run, loading, ready, message, retry, operation, previous, recheck, quotes, baseline } = useRepeatBatch(cartId, onDenied, prices);
   const checked = ready?.rows;
   const [counts, setCounts] = useState<Map<string, number>>();
   // One bounded lookup per visible product set or cart. Never key by quantity.
@@ -53,7 +56,11 @@ function Summary({ onDenied, prices, show, canReview }: Props) {
     return () => { disposed = true; };
   }, [scope, cartId, ids, recheck]);
 
-  const amounts = checked ? new Map(checked.map(row => [row.id, row.price])) : prices;
+  // A null review quote is authoritative too. Never fall back to a page
+  // amount for a row that no longer has a confirmed commercial price.
+  const amounts = new Map(prices);
+  for (const row of quotes ?? []) amounts.set(row.id, row.price);
+  // Use the same reviewed map for both totals and the product list.
   const total = previewTotal(items, amounts);
   const money = (amount: number) => formatBusinessAmount(amount, REPEAT_QUOTE_CURRENCY);
   const unavailable = ro ? "Sumă neconfirmată" : "Сумма не подтверждена";
@@ -92,7 +99,7 @@ function Summary({ onDenied, prices, show, canReview }: Props) {
         </div>
         {(workspace?.carts.length ?? 0) > 1 && <small>{ro ? "Se schimbă coșul activ în tot cabinetul." : "Выбор меняет активную корзину всего кабинета."}</small>}
       </div>
-      <div className={styles.details}>
+      <div className={styles.details} tabIndex={0} role="region" aria-label={title}>
         {!items.length && <p>{ro ? "Selectați produse din listă." : "Отметьте товары в списке."}</p>}
         {!!items.length && <div className={styles.legend} aria-hidden>
           <b>{ro ? "Produs" : "Товар"}</b><span>{ro ? "Era" : "Было"}</span>
@@ -104,7 +111,7 @@ function Summary({ onDenied, prices, show, canReview }: Props) {
             const prior = previous?.rows.find(value => value.id === item.id);
             const before = row?.before ?? counts?.get(item.id);
             const price = amounts.get(item.id);
-            const oldPrice = prior ? prior.price : prices.get(item.id);
+            const oldPrice = prior ? prior.price : baseline?.get(item.id);
             const lineTotal = previewTotal([item], amounts);
             const after = row?.after ?? (before === undefined ? undefined : before + item.quantity);
             const priceChange = show && row && price != null && oldPrice != null && price !== oldPrice;
@@ -152,7 +159,7 @@ function Summary({ onDenied, prices, show, canReview }: Props) {
         {checked && !loading && <p role={changed || !ready?.intent ? "alert" : "status"} data-smart-preview className={styles.note}>
           {changed || !ready?.intent ? <TriangleAlert size={18} aria-hidden /> : <Info size={18} aria-hidden />}
           <span>{changed && <b>{ro ? "Condițiile s-au schimbat. " : "Условия изменились. "}</b>}
-            {ready?.intent ? (ro ? "Verificați cantitățile și prețurile. Coșul nu a fost modificat." : "Сверьте количество и цены. Корзина ещё не изменена.")
+            {ready?.intent ? (ro ? "Verificați cantitățile și prețurile. Selecția dvs. nu a fost încă adăugată." : "Сверьте количество и цены. Ваш подбор ещё не добавлен.")
               : (ro ? "Modificați selecția sau eliminați poziția marcată." : "Измените подбор или уберите отмеченную позицию.")}</span>
         </p>}
         <button type="button" className={styles.primary} data-smart-check data-smart-submit={ready?.intent && !operation ? "true" : undefined}
@@ -163,8 +170,10 @@ function Summary({ onDenied, prices, show, canReview }: Props) {
     </>}
   </div>;
 
-  if (!mobile) return <aside className={styles.side}>{body}</aside>;
+  const list = renderList?.(amounts);
+  if (!mobile) return <>{list}<aside className={styles.side}>{body}</aside></>;
   return <>
+    {list}
     <button type="button" data-smart-dock className={styles.dock} onClick={() => dialog.current?.showModal()}>
       <span>{cartName}<small>{applied ? success : <>{items.length} {positions}{show && total !== null ? " · " + money(total) : ""}</>}</small></span>
       {!applied && <b>{ro ? "Verifică" : "Проверить"} <ArrowRight size={16} /></b>}
