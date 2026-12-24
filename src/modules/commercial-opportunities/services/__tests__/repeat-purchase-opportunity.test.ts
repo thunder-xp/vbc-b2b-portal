@@ -89,9 +89,9 @@ describe("high-confidence repeat-purchase opportunities", () => {
     expect(migration).toContain("partner_commercial_opportunity_dirty_companies");
     expect(migration).toContain("perform private.refresh_partner_repeat_purchase_opportunities");
     expect(migration).toContain("'repeat_purchase_available',\n    'active',\n    90");
-    expect(dashboard).toContain("filter: \"all\", limit: 12, offset: 0");
-    expect(dashboard).toContain("opportunityLimit = Math.min(4, 5 -");
-    expect(dashboardView).toContain("<OpportunityCard");
+    expect(dashboard).not.toContain('timedDashboardRead("opportunities"');
+    expect(dashboardView).not.toContain("<OpportunityCard");
+    expect(dashboardView).toContain('row="repeat" section="repeat-purchase"');
     expect(dashboard).not.toContain("partner_order_history");
   });
 
