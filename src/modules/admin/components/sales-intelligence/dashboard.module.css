@@ -543,6 +543,7 @@
   min-height: 32px;
 }
 .tableWrap {
+  position: relative;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
