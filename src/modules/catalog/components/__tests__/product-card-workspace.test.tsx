@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { resolveWorkspaceCapabilities } from "../../../partner-cabinet/services";
+import { PartnerCardInput } from "../PartnerCardInput";
 import { ProductCard } from "../ProductCard";
 
 vi.mock("../../../orders/components/AddToCartButton", () => ({
@@ -123,7 +124,7 @@ describe("ProductCard workspace context", () => {
 
     const cropImageUrl = imageUrl.replace("camera_thumb.png", "camera_crop_thumb.png");
     rerender(<ProductCard capabilities={capabilities} product={{ ...product, imageUrl: cropImageUrl }} />);
-    expect(screen.getByRole("img", { name: "IP Camera" })).toHaveClass("object-cover", "object-center");
+    expect(screen.getByRole("img", { name: "IP Camera" })).toHaveClass("object-contain", "object-center");
 
     rerender(<ProductCard capabilities={capabilities} product={{ ...product, id: "product-2", imageUrl: null }} />);
     expect(screen.getByRole("img", { name: "IP Camera" })).toHaveAttribute("src", expect.stringContaining("/product-placeholder.svg"));
@@ -141,7 +142,7 @@ describe("ProductCard workspace context", () => {
     expect(media).toContainElement(overlay);
     expect(overlay).toHaveClass("pointer-events-none", "z-10", "max-w-[calc(100%-1rem)]");
     expect(overlay?.querySelectorAll("span")).toHaveLength(2);
-    expect(media).toHaveClass("relative", "aspect-[4/3]", "overflow-hidden");
+    expect(media).toContainElement(screen.getByText(product.sku));
   });
 
   it("removes low-value listing metadata and raw attribute chips", () => {
@@ -151,7 +152,8 @@ describe("ProductCard workspace context", () => {
     expect(container.textContent).not.toContain("4-5 MPX");
     expect(screen.queryByText("4")).not.toBeInTheDocument();
     expect(screen.queryByText("Да")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Подробнее" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Подробнее" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: product.name })).toHaveLength(2);
   });
 
   it("does not render commercial values when permissions deny them", () => {
@@ -160,6 +162,35 @@ describe("ProductCard workspace context", () => {
     expect(screen.queryByText("$45.81")).not.toBeInTheDocument();
     expect(screen.queryByText("Ожидается")).not.toBeInTheDocument();
   });
+  it("switches modality once per workspace and removes listeners on unmount", () => {
+    const { unmount } = render(<PartnerCardInput />);
+    const root = document.documentElement;
+    const input = (type: string, pointerType: string) =>
+      window.dispatchEvent(Object.assign(new Event(type), { pointerType, isPrimary: true }));
+    input("pointerover", "mouse");
+    expect(root.dataset.cardInput).toBe("mouse");
+    input("pointerdown", "touch");
+    expect(root.dataset.cardInput).toBe("touch");
+    input("pointermove", "mouse");
+    expect(root.dataset.cardInput).toBe("mouse");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+    expect(root.dataset.cardInput).toBe("keyboard");
+    unmount();
+    input("pointerover", "mouse");
+    expect(root.dataset.cardInput).toBeUndefined();
+  });
+
+  it("renders a text-only stock strip and keeps model endings and raw SKU", () => {
+    const capabilities = resolveWorkspaceCapabilities(new Set(["catalog.view", "stock.view"])).productCard;
+    const name = "DH-IPC-HDBW2431RP-ZAS-27135-S2";
+    const { container } = render(<ProductCard capabilities={capabilities} commercialView={commercialView} product={{...product, name, sku: "00-Nv-1"}} />);
+    expect(container.querySelector("[data-card-title]")).toHaveTextContent(name);
+    expect(container.querySelector("[data-product-card-media] [data-product-number]")).toHaveTextContent(/^00-Nv-1$/);
+    expect(container.querySelector('[data-stock="expected"]')).toHaveTextContent(/К поступлению/);
+    expect(container.querySelector("[data-product-availability] [aria-hidden]")).toBeNull();
+    expect(container.querySelector("[data-card-actions]")).toBeNull();
+  });
+
   it("shows exact public stock quantity",()=>{const capabilities=resolveWorkspaceCapabilities(new Set(["catalog.view","stock.view"])).productCard;render(<ProductCard capabilities={capabilities} commercialView={{...commercialView,stock:{...commercialView.stock,status:"in_stock",label:"В наличии: 12 шт.",exactAvailableQuantity:12}}} product={product}/>);expect(screen.getByText("В наличии: 12 шт.")).toBeInTheDocument();});
   it("shows the localized confirmed supplier arrival date",()=>{const capabilities=resolveWorkspaceCapabilities(new Set(["catalog.view","stock.view"])).productCard;render(<ProductCard capabilities={capabilities} commercialView={{...commercialView,stock:{...commercialView.stock,status:"expected",label:"Ожидается к поступлению\n1 августа 2026 г.",expectedArrival:{expectedQuantity:5,expectedDate:"2026-08-01",sourceStatus:"confirmed_supply"}}}} product={product}/>);expect(screen.getByText(/К поступлению/)).toBeInTheDocument();expect(screen.getByText(/1 августа 2026 г\./)).toBeInTheDocument();});
   it("rebuilds availability presentation for Romanian instead of reusing the Russian DTO label",()=>{const capabilities=resolveWorkspaceCapabilities(new Set(["catalog.view","stock.view"])).productCard;render(<ProductCard capabilities={capabilities} commercialView={{...commercialView,stock:{...commercialView.stock,status:"expected",label:"Ожидается к поступлению\n1 августа 2026 г.",expectedArrival:{expectedQuantity:5,expectedDate:"2026-08-01",sourceStatus:"confirmed_supply"}}}} locale="ro" product={product}/>);expect(screen.getByText(/Recepție estimată/)).toBeInTheDocument();expect(screen.getByText(/1 august 2026/)).toBeInTheDocument();expect(screen.queryByText(/Ожидается к поступлению/)).not.toBeInTheDocument();});

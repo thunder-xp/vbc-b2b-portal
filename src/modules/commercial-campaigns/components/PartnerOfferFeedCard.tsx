@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ProductThumbnail } from "@/src/modules/catalog/components/ProductThumbnail";
-import { MerchandisingBadge } from "@/src/modules/catalog/components/MerchandisingBadges";
+import { PartnerCardMedia } from "@/src/modules/catalog/components/PartnerCardMedia";
+import styles from "@/src/modules/catalog/components/ProductCard.module.css";
+import { MerchandisingBadge, MerchandisingBadgeOverlay } from "@/src/modules/catalog/components/MerchandisingBadges";
 import {
   formatPartnerDate,
   type PartnerLocale,
@@ -27,6 +29,8 @@ export function PartnerOfferFeedCard({
   const ro = locale === "ro",
     c = offer.campaign;
   const terms = `/cabinet/offers/${offer.campaignId}`;
+  const productCard = offer.kind === "PRODUCT";
+  const oneClick = productCard && offer.directCart && offer.mechanicType !== "quantity_threshold_promo";
   const reward = c.products.find(
     (p) => p.attachRole === "REWARD" || p.spendRole === "REWARD",
   );
@@ -35,13 +39,13 @@ export function PartnerOfferFeedCard({
   const thumbnails = c.products.filter((p) => p.imageUrl).slice(0, 4);
   return (
     <article
-      className="flex min-w-0 flex-col gap-3 rounded-md border border-zinc-200 bg-white p-3"
+      className={productCard ? `${styles.card} bg-white` : "flex min-w-0 flex-col gap-3 rounded-md border border-zinc-200 bg-white p-3"}
       data-offer-id={offer.offerId}
       data-offer-kind={offer.kind}
       data-campaign-id={offer.campaignId}
       data-rank-position={rankPosition}
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+      {!productCard && <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <MerchandisingBadge
           variant="SPECIAL_OFFER"
           label={ro ? "Ofertă specială" : "Спецпредложение"}
@@ -51,10 +55,10 @@ export function PartnerOfferFeedCard({
           locale={locale}
           compact
         />
-      </div>
+      </div>}
       {offer.kind === "PRODUCT" ? (
         <>
-          <div className="relative h-32">
+          <PartnerCardMedia sku={offer.product.sku}>
             <ProductThumbnail
               priority={priority}
               alt={offer.product.name}
@@ -62,31 +66,43 @@ export function PartnerOfferFeedCard({
               sizes="(max-width:767px) 100vw, (max-width:1279px) 40vw, 20vw"
               href={`/cabinet/catalog/${offer.product.slug}`}
             />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[11px] text-zinc-500">SKU {offer.product.sku}</p>
-            <h2 className="mt-1 break-words text-[13px] font-semibold leading-snug">
+            <MerchandisingBadgeOverlay>
+              <MerchandisingBadge variant="SPECIAL_OFFER" label={ro ? "Ofertă specială" : "Спецпредложение"} />
+            </MerchandisingBadgeOverlay>
+          </PartnerCardMedia>
+          <div data-card-title>
+            <h2>
               <Link
                 className="focus-visible:outline-2 focus-visible:outline-emerald-700"
                 href={`/cabinet/catalog/${offer.product.slug}`}
+                prefetch={false}
                 data-offer-open="product"
               >
                 {offer.product.name}
               </Link>
             </h2>
           </div>
-          {offer.mechanicType === "quantity_threshold_promo" &&
-          offer.product.promoThresholdQuantity ? (
-            <p className="text-[11px] font-medium text-zinc-700">
-              {ro ? "Preț special de la" : "Спеццена от"}{" "}
-              {offer.product.promoThresholdQuantity} {ro ? "buc." : "шт."}
-            </p>
-          ) : null}
-          <CommercialBenefit product={offer.product} locale={locale} />
-          <Stock product={offer.product} locale={locale} />
-          <div className="mt-auto">
+          <div data-card-context className="flex flex-wrap items-center justify-between gap-2">
+            <CampaignCountdown remainingSeconds={offer.remainingSeconds} locale={locale} compact />
+            <Link className="text-xs underline underline-offset-2" href={terms} prefetch={false} data-offer-open="detail">
+              {ro ? "Deschide oferta" : "Открыть предложение"}
+            </Link>
+            {offer.mechanicType === "quantity_threshold_promo" &&
+            offer.product.promoThresholdQuantity ? (
+              <p className="text-[11px] font-medium text-zinc-700">
+                {ro ? "Preț special de la" : "Спеццена от"}{" "}
+                {offer.product.promoThresholdQuantity} {ro ? "buc." : "шт."}
+              </p>
+            ) : null}
+          </div>
+          <div data-card-commerce>
+            <CommercialBenefit product={offer.product} locale={locale} />
+          </div>
+          <Stock product={offer.product} locale={locale} strip />
+          <div data-card-actions className={oneClick ? styles.buy : "mt-2"}>
             {offer.directCart ? (
               <CampaignCartControl
+                oneClick={oneClick}
                 itemId={offer.product.itemId}
                 publicationVersion={offer.publicationVersion}
                 minimum={offer.product.minimumQuantity}
@@ -266,14 +282,14 @@ export function PartnerOfferFeedCard({
           )}
         </>
       )}
-      <Link
+      {!productCard && <Link
         className="text-[11px] text-zinc-600 underline underline-offset-2 focus-visible:outline-2"
         href={terms}
         prefetch={false}
         data-offer-open="detail"
       >
         {ro ? "Deschide oferta" : "Открыть предложение"}
-      </Link>
+      </Link>}
     </article>
   );
 }
@@ -330,17 +346,20 @@ function CommercialBenefit({
 }
 
 function Stock({
+  strip,
   product,
   locale,
 }: {
   product: CampaignProduct;
   locale: PartnerLocale;
+  strip?: boolean;
 }) {
   const ro = locale === "ro";
+  const status = product.availableQuantity === null ? "pending" : product.availableQuantity > 0 ? "in_stock" : "out_of_stock";
   return (
-    <div className="text-[11px] tabular-nums">
+    <div className={strip ? styles.stock : "text-[11px] tabular-nums"} data-product-availability={strip || undefined} data-stock={strip ? status : undefined}>
       <p
-        className={
+        className={strip ? undefined :
           product.availableQuantity === null
             ? "text-zinc-600"
             : product.availableQuantity > 0
@@ -355,7 +374,7 @@ function Stock({
           : `${ro ? "În stoc" : "В наличии"}: ${product.availableQuantity}`}
       </p>
       {product.expectedArrivalDate ? (
-        <p className="mt-1 text-zinc-600">
+        <p className={strip ? undefined : "mt-1 text-zinc-600"}>
           {ro ? "Sosire" : "Поступление"}:{" "}
           {formatPartnerDate(product.expectedArrivalDate, locale)}
         </p>

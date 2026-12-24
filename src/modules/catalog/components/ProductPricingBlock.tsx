@@ -21,9 +21,9 @@ export function ProductPricingBlock({ commercialView, locale = "ru", showPartner
     {showRetailPrice && prices.msrpPriceUsd ? <ListPrice label={copy.msrp} missingValue={copy.pricePending} value={prices.msrpPriceUsd.formattedAmount} /> : null}
   </div>;
   if (variant === "card") return <div className={styles.prices}>
-    {showPartnerPrice ? <CardPrice emphasized hideLabel label={copy.partnerPrice} mdlEquivalentLabel={copy.mdlEquivalent} missingValue={copy.pricePending} secondaryValue={partnerMdlEquivalent(commercialView, copy.mdlUnavailable)} value={prices.partnerPrice?.formattedAmount} /> : null}
-    {showRetailPrice ? <CardPrice emphasized={!showPartnerPrice} label={copy.retailPrice} missingValue={copy.pricePending} secondary={showPartnerPrice} value={prices.retailPriceMdl?.formattedAmount} /> : null}
-    {showRetailPrice && prices.msrpPriceUsd ? <CardPrice label={copy.msrp} missingValue={copy.pricePending} secondary value={prices.msrpPriceUsd.formattedAmount} /> : null}
+    {showPartnerPrice ? <CardPrice row="partner" emphasized hideLabel label={copy.partnerPrice} mdlEquivalentLabel={copy.mdlEquivalent} missingValue={copy.pricePending} secondaryValue={partnerMdlEquivalent(commercialView, copy.mdlUnavailable)} value={prices.partnerPrice?.formattedAmount} /> : null}
+    {showRetailPrice ? <CardPrice row="retail" emphasized={!showPartnerPrice} label={copy.retailPrice} missingValue={copy.pricePending} secondary={showPartnerPrice} value={prices.retailPriceMdl?.formattedAmount} /> : null}
+    {showRetailPrice && prices.msrpPriceUsd ? <CardPrice row="msrp" label={copy.msrp} missingValue={copy.pricePending} secondary value={prices.msrpPriceUsd.formattedAmount} /> : null}
   </div>;
 
   return <div className="overflow-hidden border border-zinc-200 bg-white">
@@ -41,9 +41,9 @@ function DetailMetric({ emphasized = false, label, missingValue, price, secondar
   return <div className={`min-w-0 border-b border-r border-zinc-200 px-3 py-2.5 ${emphasized ? "bg-blue-50" : "bg-white"}`}><p className="text-xs font-semibold text-zinc-500">{label}</p><p className={`mt-0.5 break-words font-semibold text-zinc-950 ${emphasized ? "text-lg" : "text-base"}`}>{price?.formattedAmount ?? value ?? missingValue}</p>{secondaryValue ? <p className="mt-0.5 text-xs font-medium text-zinc-600">{secondaryValue}</p> : null}{warning ? <p className="mt-1 text-xs text-amber-700">{warning}</p> : null}</div>;
 }
 function formatSecondaryUsd(price?: ProductPriceViewDto | null): string | null { return price?.currencyCode === "USD" && price.formattedAmount ? `${price.formattedAmount} USD` : null; }
-function CardPrice({ emphasized = false, hideLabel = false, label, mdlEquivalentLabel = "MDL", missingValue, secondary = false, secondaryValue, value }: { emphasized?: boolean; hideLabel?: boolean; label: string; mdlEquivalentLabel?: string; missingValue: string; secondary?: boolean; secondaryValue?: string | null; value?: string | null }) {
+function CardPrice({ row, emphasized = false, hideLabel = false, label, mdlEquivalentLabel = "MDL", missingValue, secondary = false, secondaryValue, value }: { row: "partner" | "retail" | "msrp"; emphasized?: boolean; hideLabel?: boolean; label: string; mdlEquivalentLabel?: string; missingValue: string; secondary?: boolean; secondaryValue?: string | null; value?: string | null }) {
   const displayValue = value ?? missingValue;
-  return <div className={secondary ? styles.secondary : undefined}>
+  return <div data-price-row={row} className={secondary ? styles.secondary : undefined}>
     {!hideLabel && <p className={styles.label}>{label}</p>}
     <div className={styles.amounts}>
       <p aria-label={`${label}: ${displayValue}`} className={!value ? "text-xs font-medium text-zinc-600" : emphasized && hideLabel ? styles.primary : styles.amount} title={displayValue}>{displayValue}</p>

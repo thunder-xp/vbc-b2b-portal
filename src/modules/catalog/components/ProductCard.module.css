@@ -1,36 +1,153 @@
-.card {
-  --buy-blue: #074fe5;
+article.card {
   --card-inset: 13px;
+  position: relative;
   isolation: isolate;
-  border-radius: 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr repeat(5, auto);
+  min-width: 0;
+  padding: 0 var(--card-inset) 10px;
+  border: 1px solid light-dark(#e1e5eb, var(--partner-line));
+  border-radius: 7px;
+  box-shadow: 0 1px 3px #0f172a0f;
   transition: box-shadow 220ms ease-out;
 }
 
-.card.compact { --card-inset: 11px; }
+.card.compact { --card-inset: 12px; }
 
-.card [data-product-card-media] {
-  flex: none;
-  border-radius: 3px 3px 0 0;
+.card [data-card-body],
+.card [data-card-commerce],
+.card .prices { display: contents; }
+
+/* Share eight tracks within each row. Mixed grids retain standalone card layout. */
+@supports (grid-template-rows: subgrid) {
+  :global(.grid):has(> .card) { column-gap: 12px; }
+
+  :global(.grid):has(> .card):not(:has(> :not(.card))),
+  [data-product-carousel]:has(> div > .card):not(:has(> div > :not(.card))) {
+    row-gap: 0;
+  }
+
+  :global(.grid):not(:has(> :not(.card))) > .card {
+    height: auto;
+    margin-bottom: 10px;
+    grid-row: span 8;
+    grid-template-rows: subgrid;
+  }
+
+  [data-product-carousel]:not(:has(> div > :not(.card))) > [data-dashboard-product]:has(> .card),
+  [data-product-carousel]:not(:has(> div > :not(.card))) > [data-dashboard-product] > .card {
+    display: grid;
+    grid-row: span 8;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+  }
 }
 
-.card [data-product-card-media] > a {
-  background: linear-gradient(#fafafa, white);
+.media {
+  position: relative;
+  grid-row: 1;
+  align-self: start;
+  margin-inline: calc(-1 * var(--card-inset));
+  aspect-ratio: 1.25;
+  overflow: hidden;
+  border-radius: 6px 6px 0 0;
 }
 
-.card [data-product-thumbnail] {
+.card .media > a {
+  background: radial-gradient(ellipse, #fff 5%, transparent 85%), linear-gradient(155deg, #f1f4f9, #e9edf5);
+}
+
+.card .media [data-product-thumbnail] {
+  object-fit: contain;
+  padding: 2% 6% 8%;
+  mix-blend-mode: multiply;
   transition: transform 220ms ease-out;
 }
 
-.sku {
-  color: light-dark(#687283, #b6bfcd);
+.card .media [data-merchandising-badge] {
+  border-radius: 5px;
+  border-color: transparent;
+  white-space: normal;
+  height: auto;
+  min-height: 24px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 1px 4px #071a4514;
+}
+
+.card .media [data-merchandising-badge]:global(.bg-orange-500) {
+  color: #92400e;
+  background: #ffedd5;
+}
+
+.card .media [data-product-card-image-actions] { right: 2px; top: 2px; }
+
+.card .media [data-product-card-image-actions] button {
+  border: 0;
+  background: transparent;
+  color: #475569;
+  border-radius: 50%;
+}
+
+.media [data-product-card-image-actions] button svg {
+  width: 20px;
+  height: 20px;
+  filter: drop-shadow(0 0 2px white);
+}
+
+.card .media [data-product-card-image-actions] button:is(:hover, [aria-pressed="true"]) {
+  color: #074fe5;
+  background: #ffffffc9;
+}
+
+.number, .sku {
+  color: light-dark(#697386, #b6bfcd);
   font-size: 12px;
   font-weight: 400;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
+.number {
+  position: absolute;
+  left: var(--card-inset);
+  bottom: 8px;
+  right: var(--card-inset);
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--card-inset));
+  color: #606b7e;
+  user-select: text;
+}
+
+.card [data-card-title] {
+  grid-row: 2;
+  margin: 10px 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  min-height: 2lh;
+  overflow-wrap: anywhere;
+}
+
+.card [data-card-title] h2 { font: inherit; }
+.card [data-card-context] { grid-row: 3; margin: 0 0 8px; }
+.card[data-offer-kind] [data-card-commerce] > dl > div {
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.card[data-offer-kind] dl dd:not([data-special-price]) {
+  font-size: 14px;
+  font-weight: 600;
+}
+.card[data-offer-kind] [data-card-commerce] > dl > div:has([data-special-price]) { order: -1; }
+.card [data-card-commerce] > :not(.prices, .stock) { grid-row: 4 / 7; }
+.card [data-card-actions] { grid-row: 8; }
+.card [data-price-row="partner"] { grid-row: 4; }
+.card [data-price-row="retail"] { grid-row: 5; }
+.card [data-price-row="msrp"] { grid-row: 6; }
+
 .prices {
-  container-type: inline-size;
   min-width: 0;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
@@ -45,90 +162,140 @@
   gap: 3px 6px;
 }
 
-.secondary {
-  margin-top: 6px;
-  padding-top: 5px;
-  border-top: 1px solid var(--partner-line);
-}
+.secondary { margin-top: 6px; }
+.secondary .amounts { margin-left: auto; }
 
 .label {
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--color-zinc-600);
 }
 
-.primary {
-  font-size: clamp(25px, 12cqw, 30px);
-  font-weight: 800;
+.primary, .card [data-special-price] {
+  font-size: 24px;
+  font-weight: 650;
   color: light-dark(#074fe5, #82baff);
   letter-spacing: -.025em;
+  line-height: 1.15;
 }
 
 .equivalent, .amount {
   margin-left: auto;
-  font-weight: 700;
-  color: var(--color-zinc-950);
+  font-weight: 600;
+  color: light-dark(#374151, #e2e8f0);
   text-align: right;
 }
 
-.equivalent { font-size: clamp(16px, 7cqw, 18px); }
-.amount { font-size: 16px; }
-.secondary .amounts { margin-left: auto; }
+.equivalent { font-size: 15px; }
+.amount { font-size: 14px; }
 
-@media (max-width: 639px) {
-  .primary { font-size: clamp(21px, 9cqw, 25px); }
+.stock {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  grid-row: 7;
+  min-height: 28px;
+  margin: 9px -5px 0;
+  padding-inline: 5px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  background: #eceff4;
+  color: #4b5563;
 }
 
-/* The button stays in the normal flow for touch, including hybrid devices. */
+.stock[data-stock="in_stock"] { background: #e5f8ee; color: #08734f; }
+.stock[data-stock="low_stock"] { background: #fff4d9; color: #985000; }
+.stock[data-stock="expected"] { background: #e8f2ff; color: #1456a0; }
+.stock[data-stock="out_of_stock"] { background: #fdebec; color: #b42332; }
+
+@media (max-width: 639px) {
+  article.card { --card-inset: 11px; }
+  .primary, .card [data-special-price] { font-size: 22px; }
+}
+
+/* Touch has a full-size, in-flow button before hydration. */
 .buy {
-  order: 2;
-  margin: 12px calc(-1 * var(--card-inset)) calc(-1 * var(--card-inset));
   background: var(--surface, white);
-  border-radius: 0 0 4px 4px;
+  border-radius: 0 0 7px 7px;
 }
 
 .card .buy [data-product-card-primary-action] {
   width: 100%;
   height: 48px;
-  border-radius: 0 0 4px 4px;
-  background-color: var(--buy-blue);
-  font-size: 17px;
+  justify-content: center;
+  border-radius: 0 0 7px 7px;
+  background: #074fe5;
+  color: white;
+  font-size: 16px;
   font-weight: 700;
   text-transform: uppercase;
 }
 
-.buy [data-product-card-primary-action]:not([data-cart-confirmed]) svg { display: none; }
+.card .buy [data-product-card-primary-action]:hover { background: #003fc2; }
+.card .buy [data-cart-confirmed="true"] { background: var(--color-green-700); }
+.buy [data-product-card-primary-action] svg { display: none; }
 .buy > div > div { margin-block-end: 0; }
-.buy [role="alert"] { padding: 4px 8px; }
+.buy [role="alert"], .buy [role="status"] { padding: 4px 8px; }
+.card :is(button, a):focus-visible { outline: 2px solid #074fe5; outline-offset: -3px; }
+.card .buy button:focus-visible { outline-color: white; }
 
+/* Real mouse input also covers devices whose primary pointer is touch. */
 @media (hover: hover) and (pointer: fine) {
-  .card:is(:hover, :focus-within) {
-    z-index: 25;
-    box-shadow: 0 4px 16px #071a4526;
-  }
-
-  .card:is(:hover, :focus-within) [data-product-thumbnail] {
-    transform: scale(1.08);
+  :global(html:not([data-card-input="touch"])) .card {
+    --panel-position: absolute;
+    --panel-row: auto;
+    --panel-margin: 0;
+    --panel-opacity: 0;
+    --panel-hit: none;
+    --panel-offset: -6px;
   }
 }
 
-@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-  .buy {
-    position: absolute;
-    inset: 100% -1px auto;
-    margin: 0;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 180ms ease-out;
-    box-shadow: 0 8px 14px #071a4526;
-  }
+:global(html[data-card-input="mouse"]) .card {
+  --panel-position: absolute;
+  --panel-row: auto;
+  --panel-margin: 0;
+  --panel-opacity: 0;
+  --panel-hit: none;
+  --panel-offset: -6px;
+}
 
-  .card:is(:hover, :focus-within) .buy {
+.card .buy {
+  position: var(--panel-position, static);
+  inset: 100% -1px auto;
+  grid-row: var(--panel-row, 8);
+  margin: var(--panel-margin, 10px calc(-1 * var(--card-inset) - 1px) -11px);
+  opacity: var(--panel-opacity, 1);
+  pointer-events: var(--panel-hit, auto);
+  transition: opacity 180ms ease-out;
+}
+
+.buy > div {
+  transform: translateY(var(--panel-offset, 0));
+  transition: transform 180ms ease-out;
+}
+
+:global(html:not([data-card-input="touch"], [data-card-input="keyboard"])) .card:hover,
+:global(html:not([data-card-input="mouse"])) .card:has(:focus-visible) {
+  z-index: 25;
+  box-shadow: 0 4px 16px #071a4526;
+
+  & [data-product-thumbnail] { transform: scale(1.08); }
+  & .buy {
     opacity: 1;
     pointer-events: auto;
+    box-shadow: 0 8px 14px #071a4526;
   }
+  & .buy > div { transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card, .card [data-product-thumbnail], .buy { transition: none; }
-  .card:is(:hover, :focus-within) [data-product-thumbnail] { transform: none; }
+  article.card, .card .media [data-product-thumbnail], .card .buy, .card .buy > div {
+    transition: none;
+    transform: none !important;
+  }
 }

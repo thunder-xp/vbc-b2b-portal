@@ -91,7 +91,7 @@ describe("mixed offer presentation", () => {
         }
       />,
     );
-    expect(screen.getByText("SKU SKU-1")).toBeTruthy();
+    expect(screen.getByText("SKU-1").closest("[data-product-card-media]")).toBeTruthy();
     expect(
       screen.getByRole("link", { name: product.name }).getAttribute("href"),
     ).toBe("/cabinet/catalog/sensor");
@@ -99,6 +99,7 @@ describe("mixed offer presentation", () => {
       "92",
     );
     expect(mocks.cart.mock.calls[0]?.[0]).toMatchObject({
+      oneClick: true,
       itemId: "item",
       publicationVersion: 1,
       minimum: 1,

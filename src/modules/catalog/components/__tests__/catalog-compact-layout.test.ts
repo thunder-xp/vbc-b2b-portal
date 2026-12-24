@@ -36,7 +36,7 @@ describe("compact catalog layout", () => {
     expect(card).not.toContain("CatalogQuantityCartAction");
     expect(card).toContain("20vw");
     expect(card).toContain("CatalogCardImage");
-    expect(card).toContain("data-product-number>{product.sku}");
+    expect(card).toContain("<PartnerCardMedia sku={product.sku}>");
     expect(card).toContain("[overflow-wrap:anywhere]");
     expect(cardFrame).toContain('compact ? "h-12" : "h-[5.75rem]"');
     expect(cardFrame).toContain('compact ? "h-8" : "h-9"');
