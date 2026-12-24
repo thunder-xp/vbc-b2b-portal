@@ -1,6 +1,6 @@
 import type { ProductCommercialViewDto } from "../../pricing-inventory";
 
-export const LIVE_COMMERCE_SELECTION_STORAGE_KEY = "novotech:live-commerce-selection:v1";
+export const LIVE_COMMERCE_SELECTION_STORAGE_KEY = "novotech:live-commerce-selection:v2";
 export const LIVE_COMMERCE_SELECTION_ADD_EVENT = "novotech:live-selection-add";
 export const LIVE_COMMERCE_SELECTION_ADD_BATCH_EVENT = "novotech:live-selection-add-batch";
 export const LIVE_COMMERCE_SELECTION_MAX_PRODUCTS = 50;
@@ -156,4 +156,20 @@ function normalizeStoredStock(value: unknown): LiveCommerceSelectionProduct["sto
     exactAvailableQuantity: Number.isFinite(stock.exactAvailableQuantity) ? Number(stock.exactAvailableQuantity) : null,
     lastUpdatedAt: typeof stock.lastUpdatedAt === "string" ? stock.lastUpdatedAt : null,
   };
+}
+
+export function validSelectionLines(value: unknown): value is { id: string; quantity: number }[] {
+  return Array.isArray(value) && value.length > 0 && value.length <= LIVE_COMMERCE_SELECTION_MAX_PRODUCTS
+    && value.every(row => typeof row?.id === "string" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(row.id)
+      && Number.isSafeInteger(row.quantity) && row.quantity >= 1 && row.quantity <= LIVE_COMMERCE_SELECTION_MAX_QUANTITY)
+    && new Set(value.map(row => row.id)).size === value.length;
+}
+
+export function setSelectionQuantity(items: LiveCommerceSelectionItem[], product: LiveCommerceSelectionProduct, quantity: number) {
+  if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > LIVE_COMMERCE_SELECTION_MAX_QUANTITY) return items;
+  if (!quantity) return items.filter(row => row.id !== product.id);
+  if (!items.some(row => row.id === product.id)) {
+    return items.length < LIVE_COMMERCE_SELECTION_MAX_PRODUCTS ? [...items, { ...product, quantity }] : items;
+  }
+  return items.map(row => row.id === product.id ? { ...row, quantity } : row);
 }

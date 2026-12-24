@@ -303,7 +303,7 @@ describe("Partner workspace shell", () => {
   it("moves cart and sign out into the operational header", async () => {
     const user = userEvent.setup();
     render(<PartnerHeader context={{ ...context, cartItemCount: 125 }} />);
-    expect(screen.getByRole("link", { name: "Корзина: 125 позиций" })).toHaveAttribute("href", "/cabinet/cart");
+    expect(screen.getByRole("link", { name: "Корзина: 125 ед." })).toHaveAttribute("href", "/cabinet/cart");
     expect(screen.queryByRole("button", { name: "Выйти" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Открыть меню пользователя" }));
     expect(screen.getByRole("menuitem", { name: "Выйти" })).toBeInTheDocument();
@@ -320,7 +320,7 @@ describe("Partner workspace shell", () => {
     for (const control of document.querySelectorAll("[data-header-control]")) {
       expect(control).toHaveClass("size-11", "shrink-0");
     }
-    expect(screen.getByRole("link", { name: "Корзина: 125 позиций" })).toHaveClass("size-11", "shrink-0");
+    expect(screen.getByRole("link", { name: "Корзина: 125 ед." })).toHaveClass("size-11", "shrink-0");
     expect(screen.getByTestId("partner-header-actions")).toHaveClass("gap-2");
   });
 
@@ -729,9 +729,21 @@ describe("Partner workspace shell", () => {
     expect(screen.queryByRole("navigation", { name: "Рабочие разделы" })).not.toBeInTheDocument();
   });
 
+  it("keeps a single authorized opportunities link under Purchases, even when it is the only purchasing entry", () => {
+    pathname = "/cabinet/opportunities";
+    const { rerender } = render(<PartnerSidebar navigation={navigation} />);
+    const link = () => screen.getByRole("link", { name: "Возможности для закупки" });
+    expect(link()).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Покупки" })).toHaveAttribute("aria-expanded", "true");
+    expect(document.querySelectorAll('a[href="/cabinet/opportunities"]')).toHaveLength(1);
+    rerender(<PartnerSidebar navigation={navigation.filter((item) => item.key === "opportunities")} />);
+    expect(link()).toHaveAttribute("data-sidebar-submenu-item", "true");
+    rerender(<PartnerSidebar navigation={navigation.filter((item) => item.key !== "opportunities")} />);
+    expect(document.querySelector('a[href="/cabinet/opportunities"]')).toBeNull();
+  });
+
   it.each([
     ["/cabinet/quick-order", "Быстрый подбор"],
-    ["/cabinet/opportunities", "Возможности для закупки"],
     ["/cabinet/offers", "Специальные предложения"],
   ])("opens and highlights purchases for direct URL %s", (route, label) => {
     pathname = route;

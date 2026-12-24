@@ -155,6 +155,9 @@ describe("high-confidence related-product opportunities", () => {
       "partner_commercial_opportunity_dirty_companies",
     );
     expect(migration).toContain("'related_product',\n    'active',\n    55");
+    expect(dashboardService).not.toMatch(/opportunityRepository|rankOpportunities/);
+    expect(dashboardService).not.toContain(".slice(0, opportunityLimit)");
+    expect(dashboardView).not.toContain("<OpportunityCard");
     const home = dashboardService.slice(dashboardService.indexOf("async getWorkspaceHome("));
     expect(home).not.toContain("opportunityRepository");
     expect(dashboardView).not.toContain('row="opportunities"');

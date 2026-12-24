@@ -1,0 +1,42 @@
+[data-partner-portal] {
+  --nav-size: 16rem;
+  --ws-press: 80ms;
+  --ws-hover: 120ms;
+  --ws-confirm: 120ms;
+  --ws-panel: 160ms;
+  --ws-ease: cubic-bezier(.15,.82,.22,1);
+}
+[data-partner-portal][data-sidebar-collapsed="true"] { --nav-size: 5rem; }
+[data-partner-sidebar-shell] { width: var(--nav-size); }
+@media (min-width: 64rem) {
+  [data-partner-main-shell] { padding-left: var(--nav-size); }
+}
+[data-partner-content]:has([data-operational-dashboard]) { container: partner-page / inline-size; }
+[data-workspace-drawer] { width: min(100vw, 21rem); }
+@media (max-width: 360px) {
+  [data-workspace-drawer] nav { padding-inline: 2px; }
+  [data-workspace-drawer] nav :is(a,button) { padding-inline: 6px; gap: 6px; }
+}
+[data-partner-portal] :is([data-operational-dashboard], [data-partner-sidebar-shell], [data-workspace-drawer]) :is(a,button) {
+  transition-property: transform, color, background-color, border-color;
+  transition-duration: var(--ws-press), var(--ws-hover), var(--ws-hover), var(--ws-hover);
+  transition-timing-function: var(--ws-ease);
+  &:focus-visible { outline: 3px solid var(--color-blue-700); outline-offset: 2px; }
+  &:active:not(:disabled) { transform: scale(.985); }
+}
+[data-workspace-drawer][open], [data-navigation-panel="open"] {
+  animation: ws-panel var(--ws-panel) var(--ws-ease);
+}
+[data-workspace-drawer][open]::backdrop { animation: ws-dim var(--ws-hover) var(--ws-ease); }
+[data-operational-dashboard] [data-cart-confirmed="true"] { animation: ws-confirm var(--ws-confirm) var(--ws-ease); }
+@keyframes ws-panel { from { opacity: .25; transform: translateX(-10px); } }
+@keyframes ws-dim { from { opacity: 0; } }
+@keyframes ws-confirm { from { opacity: .4; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-partner-portal] :is([data-operational-dashboard], [data-partner-sidebar-shell], [data-workspace-drawer]) :is(a,button) {
+    transition: none;
+    &:active:not(:disabled) { transform: none; }
+  }
+  [data-workspace-drawer][open], [data-workspace-drawer][open]::backdrop, [data-navigation-panel="open"],
+  [data-operational-dashboard] [data-cart-confirmed="true"] { animation: none; }
+}

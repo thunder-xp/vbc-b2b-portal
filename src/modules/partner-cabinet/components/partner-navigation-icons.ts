@@ -3,7 +3,7 @@ import {
   ClipboardList, Coins, Columns3, ContactRound, FileStack, FileText, FlaskConical,
   FolderHeart, FolderKanban, Gauge, Gift, GraduationCap, HardHat, Headset,
   Landmark, LayoutGrid, Layers3, LifeBuoy, Lightbulb, ListChecks, Megaphone,
-  Microscope, SearchCheck, ShieldCheck, ShoppingBag, ShoppingCart, Sparkles,
+  Microscope, Repeat2, SearchCheck, ShieldCheck, ShoppingBag, ShoppingCart, Sparkles,
   Star, UserRound, WalletCards, WandSparkles, Wrench, Zap, type LucideIcon,
 } from "lucide-react";
 
@@ -14,6 +14,7 @@ export const partnerNavigationIconRegistry = {
   dashboard: { iconKey: "Gauge", Icon: Gauge },
   catalog: { iconKey: "Sparkles", Icon: Sparkles },
   catalog_full: { iconKey: "LayoutGrid", Icon: LayoutGrid },
+  repeat_purchase: { iconKey: "Repeat2", Icon: Repeat2 },
   product_selection: { iconKey: "Zap", Icon: Zap },
   opportunities: { iconKey: "Lightbulb", Icon: Lightbulb },
   offers: { iconKey: "Megaphone", Icon: Megaphone },

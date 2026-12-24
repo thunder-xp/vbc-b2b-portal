@@ -7,7 +7,6 @@ import {
 import { SupabaseCommercialFreshnessReadModel } from "../repositories/supabase-commercial-freshness.repository";
 import { SupabaseWorkspaceDashboardRepository } from "../repositories/supabase-workspace-dashboard.repository";
 import { createPricingInventoryService } from "../../pricing-inventory/actions/service-factory";
-import { SupabaseCommercialOpportunityRepository } from "../../commercial-opportunities";
 import { DefaultCatalogService } from "../../catalog/services";
 import { SupabasePartnerOrderHistoryRepository } from "../../orders/repositories/supabase/order-history.supabase-repository";
 import { SupabaseCatalogRepository } from "../../catalog/repositories/supabase";
@@ -32,7 +31,6 @@ export function createWorkspaceHomeService(): DefaultWorkspaceHomeService {
     new SupabaseWorkspaceDashboardRepository(),
     createPricingInventoryService(),
     undefined,
-    new SupabaseCommercialOpportunityRepository(),
     new SupabaseCommercialCampaignRepository(),
     undefined,
     catalogService,

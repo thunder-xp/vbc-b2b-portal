@@ -13,7 +13,10 @@ describe("dashboard commerce and history UX", () => {
 
   it("keeps the repeat-purchase route on the shared catalog card/table contract", () => {
     const page = readFileSync(resolve(process.cwd(), "app/(partner)/cabinet/repeat-purchase/page.tsx"), "utf8");
-    expect(page).toContain("<CatalogPresentation");
+    const selection = readFileSync(resolve(process.cwd(), "src/modules/orders/components/RepeatSelection.tsx"), "utf8");
+    expect(page).toContain("<RepeatSelection");
+    expect(selection).toContain("!selection.choosing || !catalog.capabilities.canAddToOrder");
+    expect(selection).toContain("<CatalogPresentation {...catalog} />");
     expect(page).toContain("parseCatalogViewMode");
     expect(page).toContain("<PartnerTopCategoryFilterBar");
     expect(page).toContain("<NumberedPagination");

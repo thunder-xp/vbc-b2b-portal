@@ -198,6 +198,12 @@ describe("PartnerSalesWorkspaceService", () => {
     ]);
   });
 
+  it("keeps a prepared document viewable without the send action", async () => {
+    await expect(list([base], { ...allowed, canSend: false })).resolves.toEqual([
+      expect.objectContaining({ type: "ready_to_send", action: "review", href: "/cabinet/estimates/estimate-1" }),
+    ]);
+  });
+
   it("uses review rather than resend when the partner lacks send permission", async () => {
     const sent = { ...base, versionStatus: "sent" as const, estimateLifecycleStatus: "sent" as const, sentAt: "2026-09-01T10:00:00Z", lifecycleExpiresAt: "2026-09-20T10:00:00Z", readyDocumentId: "document-1" };
     await expect(list([sent], { ...allowed, canSend: false })).resolves.toEqual([

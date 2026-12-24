@@ -1,4 +1,5 @@
 import "./appearance.css";
+import "./workspace-shell.css";
 import type { Appearance } from "./appearance";
 import type { ReactNode } from "react";
 
@@ -21,6 +22,7 @@ import styles from "./PartnerTableStandard.module.css";
 
 export type PartnerWorkspaceShellContext = {
   locale: PartnerLocale;
+  selectionScope?: string;
   userDisplayName: string;
   userEmail: string;
   companyName: string | null;
@@ -54,8 +56,8 @@ export function PartnerLayout({
   return (
     <PartnerLocaleProvider locale={context.locale}>
     <PresentationBoundary />
-    <CartWorkspaceProvider initial={context.cartWorkspace ?? null}>
-    <LiveCommerceSelectionProvider canAddToCart={Boolean(context.canAddSelectionToCart)} canCreateEstimate={Boolean(context.canCreateEstimateFromSelection)} canSaveAsKit={Boolean(context.canManagePurchasingLists)}>
+    <CartWorkspaceProvider key={context.selectionScope} initial={context.cartWorkspace ?? null}>
+    <LiveCommerceSelectionProvider scope={context.selectionScope} canAddToCart={Boolean(context.canAddSelectionToCart)} canCreateEstimate={Boolean(context.canCreateEstimateFromSelection)} canSaveAsKit={Boolean(context.canManagePurchasingLists)}>
     <div className="group/partner-shell min-h-screen overflow-x-clip bg-zinc-50 text-zinc-950" data-partner-portal data-appearance={context.appearance?.choice ?? "LIGHT"} data-sidebar-collapsed={context.sidebarCollapsed ? "true" : "false"} lang={context.locale}>
       <PartnerDesktopSidebar
         companyName={context.companyName}
@@ -63,7 +65,7 @@ export function PartnerLayout({
         initialCollapsed={Boolean(context.sidebarCollapsed)}
         navigation={context.navigation}
       />
-      <div className="transition-[padding] duration-150 lg:pl-64 lg:group-data-[sidebar-collapsed=true]/partner-shell:pl-20" data-partner-main-shell>
+      <div data-partner-main-shell>
         <PartnerHeader
           context={context}
           mobileNavigation={(

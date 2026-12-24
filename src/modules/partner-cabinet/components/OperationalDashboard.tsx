@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronRight, FileText, RefreshCw } from "lucide-react";
+import { ArrowRight, Plus, FileText, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { getDashboardRowAction } from "../actions/dashboard-row.action";
@@ -7,9 +7,9 @@ import { dashboardRowCards } from "./DashboardRowCards";
 import type { WorkspaceHomeDto } from "../services";
 import { DashboardTrackedLink } from "./DashboardTrackedLink";
 import { DashboardOverviewCards } from "./DashboardOverviewCards";
-import { DashboardCartContinuation } from "./DashboardCartContinuation";
+import { DashboardContinuation } from "./DashboardContinuation";
 import { SupportDashboardBlock } from "../../partner-support";
-import { formatPartnerDate, formatPartnerMoney, partnerText, type PartnerLocale } from "../../partner-locale";
+import { getEstimatesCopy, formatPartnerDate, formatPartnerMoney, partnerText, type PartnerLocale } from "../../partner-locale";
 import { SalesTrendSummary } from "./SalesTrendSummary";
 import { DashboardProductCarousel } from "./DashboardProductCarousel";
 import { FinanceControlCenter } from "./FinanceControlCenter";
@@ -31,35 +31,40 @@ export function OperationalDashboard({
   const available = workspace.capabilities.navigation.filter((item) => item.availability === "available" && item.href);
   const href = (key: (typeof available)[number]["key"]) => available.find((item) => item.key === key)?.href;
   const quickLinks = [
-    { hint: locale === "ro" ? "Caută echipamente" : "Найти оборудование", icon: partnerNavigationIcons.catalog_full, href: href("catalog"), label: locale === "ro" ? "Catalog" : "Каталог" },
-    { hint: locale === "ro" ? "Continuă achiziția" : "Продолжить закупку", icon: partnerNavigationIcons.cart, href: href("cart"), label: locale === "ro" ? "Coșurile mele" : "Мои корзины" },
-    { hint: locale === "ro" ? "Repetă achiziția" : "Повторить покупку", icon: RefreshCw, href: href("orders") && href("catalog") && selectionFullHref(periods.repeat), label: locale === "ro" ? "Produsele mele" : "Мои товары" },
-    { hint: locale === "ro" ? "Pregătește oferta" : "Подготовить предложение", icon: FileText, href: href("proposals"), label: locale === "ro" ? "Devize și oferte" : partnerText(locale, "nav.group.estimates") },
+    { icon: partnerNavigationIcons.catalog_full, href: href("catalog"), label: locale === "ro" ? "Catalog" : "Каталог" },
+    { icon: partnerNavigationIcons.cart, href: href("cart"), label: locale === "ro" ? "Coșurile mele" : "Мои корзины" },
+    { icon: RefreshCw, href: href("orders") && href("catalog") && selectionFullHref(periods.repeat), label: locale === "ro" ? "Produsele mele" : "Мои товары" },
+    { icon: FileText, href: href("proposals"), label: locale === "ro" ? "Devize și oferte" : partnerText(locale, "nav.group.estimates") },
   ];
   return (
     <div className={styles.dashboard} data-operational-dashboard>
+      <header className={styles.title}>
+        <h1>{partnerText(locale, "nav.dashboard")}</h1>
+        {href("proposals") && workspace.capabilities.canViewEstimates && workspace.capabilities.canCreateCommercialProposal && (
+          <DashboardTrackedLink className={styles.create} href="/cabinet/estimates/new"
+            eventName="dashboard_quick_action_clicked" sourceSurface="dashboard_shortcuts">
+            <Plus aria-hidden size={18} />{getEstimatesCopy(locale).newEstimate}
+          </DashboardTrackedLink>
+        )}
+      </header>
       <div className={styles.workspace} data-dashboard-workspace>
-        <h1 className="sr-only">{locale === "ro" ? "Spațiul tău de lucru" : "Ваше рабочее пространство"}</h1>
         {quickLinks.some((item) => item.href) ? (
           <nav aria-label={locale === "ro" ? "Acces rapid" : "Быстрый доступ"} className={styles.shortcuts}>
-            {quickLinks.map(({ href, icon: Icon, label, hint }) => href ? (
+            {quickLinks.map(({ href, icon: Icon, label }) => href ? (
               <DashboardTrackedLink
-                className="group grid min-w-0 content-start items-start gap-1 border border-zinc-200 bg-white text-sm font-semibold text-zinc-900 transition-colors hover:border-blue-500 hover:text-blue-800 focus-visible:ring-2 focus-visible:ring-blue-700"
+                className={styles.shortcut}
                 eventName="dashboard_quick_action_clicked"
                 href={href}
                 key={href}
                 sourceSurface="dashboard_shortcuts"
               >
-                <Icon aria-hidden="true" className="size-6 text-blue-700 sm:size-7" />
-                <span>{label}</span>
-                <span className="flex items-center justify-between gap-1 text-xs font-normal text-zinc-600">
-                  {hint}<ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 sm:block" />
-                </span>
+                <span className={styles.pill}><Icon aria-hidden size={22} /></span>
+                {label}
               </DashboardTrackedLink>
             ) : null)}
           </nav>
         ) : null}
-        <ContinueWork locale={locale} workspace={workspace} />
+        <DashboardContinuation locale={locale} workspace={workspace} />
         <DashboardRow row="discovery" section="discovery" workspace={workspace} locale={locale}
           title={partnerText(locale, "dashboard.forYou")} actionHref="/cabinet/catalog" actionLabel={partnerText(locale, "dashboard.openShowcase")} />
         <DashboardRow row="repeat" section="repeat-purchase" workspace={workspace} locale={locale} period={periods.repeat}
@@ -95,7 +100,7 @@ function DashboardRow({ row, section, title, actionHref, actionLabel, locale, wo
 }) {
   const items = dashboardRowCards(row, workspace, locale);
   const next = workspace.cursors?.[row] ?? null;
-  if (!items.length && !next) return null;
+  if (!items.length) return null;
   const id = row === "repeat" ? "dashboard-dashboard_reorder" : `dashboard-${section}`;
   return (
     <section aria-labelledby={id} data-dashboard-section={section}>
@@ -114,29 +119,6 @@ function DashboardRow({ row, section, title, actionHref, actionLabel, locale, wo
           </DashboardTrackedLink>
         }
       />
-    </section>
-  );
-}
-
-function ContinueWork({ locale, workspace }: { locale: PartnerLocale; workspace: WorkspaceHomeDto }) {
-  const continuations = workspace.continuationItems?.filter((item) => item.kind !== "purchasing_list") ?? [];
-  if (!continuations.length) return null;
-  const linkClass = "flex min-h-16 min-w-0 items-center gap-3 rounded-lg border border-zinc-100 bg-white px-3 py-2 text-sm font-semibold text-zinc-900 hover:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-700";
-  return (
-    <section aria-labelledby="continue-work" data-dashboard-section="priority-work">
-      <h2 className="mb-2 text-lg font-semibold text-zinc-950" id="continue-work">{locale === "ro" ? "Continuă lucrul" : "Продолжить работу"}</h2>
-      <div className="grid gap-2">
-        {continuations.map((item) => item.kind === "cart"
-          ? <DashboardCartContinuation className={linkClass} key={item.id} locale={locale} />
-          : <DashboardTrackedLink className={linkClass} key={item.id} href={item.href} eventName="dashboard_continue_work_clicked" sourceSurface="dashboard_estimate">
-            <FileText aria-hidden className="size-10 shrink-0 rounded-lg bg-blue-50 p-2 text-blue-700" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{item.title || partnerText(locale, "dashboard.draft")}</span>
-              <span className="text-[13px] font-normal text-zinc-600">{partnerText(locale, "dashboard.prepareProposal")}</span>
-            </span>
-            <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-          </DashboardTrackedLink>)}
-      </div>
     </section>
   );
 }

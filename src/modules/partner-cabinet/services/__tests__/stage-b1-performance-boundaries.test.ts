@@ -69,11 +69,12 @@ describe("Stage B1 authenticated rendering boundaries", () => {
       ]),
       source("src/modules/catalog/components/CatalogFilterLink.tsx"),
     ]);
-    expect(files[0]).toContain("prefetch={intentPrefetch}");
-    expect(files[0]).toContain("onMouseEnter={startHoverPrefetch}");
+    expect(files[0]).toContain("prefetch={allowPrefetch && intentPrefetch}");
+    expect(files[0]).toContain("onMouseEnter={allowPrefetch ? startHoverPrefetch : undefined}");
     expect(files[0]).toContain("onMouseLeave={cancelHoverPrefetch}");
     expect(files[0]).toContain("}, 100)");
-    expect(files[0]).toContain("onFocus={() => setIntentPrefetch(true)}");
+    expect(files[0]).toContain("onFocus={allowPrefetch ? () => setIntentPrefetch(true) : undefined}");
+    expect(files[0]).toContain('allowPrefetch = item.key !== "opportunities"');
     expect(files.slice(1).join("\n").match(/prefetch=\{false\}/g)?.length).toBeGreaterThanOrEqual(8);
     expect(files[3]).toContain("CatalogFilterLink");
     expect(catalogFilterLink).toContain("prefetch={false}");
@@ -102,7 +103,10 @@ describe("Stage B1 authenticated rendering boundaries", () => {
   it("keeps the catalog route on direct component imports and one results boundary", async () => {
     const page = await source("app/(partner)/cabinet/catalog/page.tsx");
     expect(page).not.toContain('from "@/src/modules/catalog/components"');
-    expect(page.match(/<Suspense/g)).toHaveLength(1);
+    expect(page.match(/<Suspense/g)).toHaveLength(2);
+    expect(page.match(/<Suspense fallback=\{<CatalogResultsFallback/g)).toHaveLength(1);
+    expect(page.match(/<CatalogSearchWithWorkspace\b/g)).toHaveLength(1);
+    expect(page.match(/listCatalogProductsAction\(/g)).toHaveLength(1);
     expect(page).toContain('routeState.mode === "curated"');
     expect(page).toContain("productsPromise={listCatalogProductsAction({");
     expect(page).not.toContain("const productsPromise");
@@ -138,8 +142,10 @@ describe("Stage B1 authenticated rendering boundaries", () => {
 
   it("counts PostgREST requests at the shared server transport", async () => {
     const serverClient = await source("src/lib/supabase/server.ts");
-    expect(serverClient).toContain("recordDatabaseQuery");
-    expect(serverClient).toContain('pathname.startsWith("/rest/v1/")');
+    const transport = await source("src/lib/supabase/diagnostic-fetch.ts");
+    expect(serverClient).toContain("fetch: diagnosticFetch");
+    expect(transport).toContain("if (isPostgrestRequest(input)) recordDatabaseQuery(");
+    expect(transport).toContain('pathname.startsWith("/rest/v1/")');
   });
 });
 

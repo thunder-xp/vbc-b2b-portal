@@ -141,7 +141,7 @@ describe("B2B catalog list row", () => {
   });
 
   it("keeps selection and secondary controls in one deterministic action row", () => {
-    renderList();
+    renderList(product, true);
 
     const actions = screen.getByTestId("catalog-list-actions");
     expect(actions).toHaveClass(
@@ -153,9 +153,15 @@ describe("B2B catalog list row", () => {
       "min-[1440px]:flex-nowrap",
     );
     expect(actions).toContainElement(screen.getByTestId("quantity-cart"));
-    for (const label of ["Favorite", "Estimate", "Compare", "Direct order"]) {
+    for (const label of ["Favorite", "Estimate", "Compare", "Add to cart"]) {
       expect(actions).toContainElement(screen.getByRole("button", { name: label }));
     }
+  });
+
+  it("offers details instead of an unpriced purchase action", () => {
+    renderList();
+    expect(screen.queryByTestId("quantity-cart")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Direct order" })).not.toBeInTheDocument();
   });
 
   it("omits empty badges and unsupported characteristic placeholders", () => {
@@ -165,6 +171,10 @@ describe("B2B catalog list row", () => {
   });
 });
 
-function renderList(productOverride: CatalogProductCardDto = product) {
-  return render(<ProductList capabilities={capabilities} catalogState={catalogState} companyId="company-1" products={[productOverride]} userId="user-1" />);
+function renderList(productOverride: CatalogProductCardDto = product, priced = false) {
+  const commercialViews = priced ? { [productOverride.id]: {
+    productId: productOverride.id, isDemoData: false, retailPrice: null, stock: null,
+    partnerPrice: { amount: 460, currencyCode: "MDL", formattedAmount: "460 MDL" },
+  } } : {};
+  return render(<ProductList commercialViews={commercialViews} capabilities={{ ...capabilities, showPartnerPrice: priced }} catalogState={catalogState} companyId="company-1" products={[productOverride]} userId="user-1" />);
 }

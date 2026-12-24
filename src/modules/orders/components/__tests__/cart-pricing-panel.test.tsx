@@ -1,4 +1,4 @@
-﻿import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { getOrdersCopy } from "@/src/modules/partner-locale";
 import { CartPricingPanel, CartLineValue } from "../CartPricingPanel";
@@ -75,6 +75,23 @@ describe("cart online pricing selection", () => {
     expect(screen.getByText("Не удалось подтвердить необходимые курсы.")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Оплатить позже" })).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: /Онлайн-оплата/ })).not.toBeInTheDocument();
+  });
+
+  it.each(["ru", "ro"] as const)("separates confirmed savings from payment availability in %s", locale => {
+    const panel = (verified: boolean) => <CartCheckoutCoordinator>
+      <CartPricingPanel {...props} locale={locale} copy={getOrdersCopy(locale)} onlinePaymentEnabled={false}
+        savings="207 MDL" onlinePaymentPreflightEligible={verified} />
+    </CartCheckoutCoordinator>;
+    const { rerender } = render(panel(false));
+    expect(screen.queryByText("207 MDL")).toBeNull();
+    expect(screen.queryByText(/сэкономьте|economisiți/i)).toBeNull();
+    expect(screen.getByText(/подтвердить необходимые курсы|Ratele comerciale necesare/)).toBeVisible();
+    rerender(panel(true));
+    expect(screen.getByText("207 MDL")).toBeVisible();
+    expect(screen.getByText(/Разница при онлайн-оплате|Diferență la plata online/)).toBeVisible();
+    expect(screen.getByText(/временно недоступна|temporar indisponibilă/)).toBeVisible();
+    expect(screen.queryByText(/курсы|Ratele comerciale|сэкономьте|economisiți/i)).toBeNull();
+    expect(screen.getByRole("button", { name: /ОПЛАТИТЬ СЕЙЧАС|PLĂTEȘTE ACUM/ })).toBeDisabled();
   });
 
   it("does not display a saving when the service cannot calculate it authoritatively", () => {

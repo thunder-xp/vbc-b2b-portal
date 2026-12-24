@@ -4,6 +4,7 @@ import { authorizeCronRequest } from "@/src/lib/cron-auth";
 import { getOneCEnv } from "@/src/lib/env";
 import { createChunkedStockSyncService } from "@/src/modules/integration/services";
 import { launchStockSync } from "@/src/modules/integration/sync/stock-sync-launcher";
+import { stockScanDue } from "@/src/modules/integration/sync/stock-scan-due";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -14,13 +15,13 @@ export async function GET(request: Request) {
   }
 
   if (request.headers.get("x-sync-signal") === "checkpoint") {
-    after(async () => { await resume(); });
+    after(async () => { await resume(false); });
     return NextResponse.json({ accepted: true }, { status: 202 });
   }
-  return resume();
+  return resume(true);
 }
 
-async function resume() {
+async function resume(scheduled: boolean) {
   const service = createChunkedStockSyncService(getOneCEnv());
   let state = await service.getState();
   let heartbeat: Awaited<ReturnType<typeof service.heartbeat>> = fallbackHeartbeat(state);
@@ -35,10 +36,11 @@ async function resume() {
   }
   if (!state.activeSyncId || !["queued", "running"].includes(state.status)) {
     const projection = await service.resumePendingProjection();
-    if (heartbeat.recoveryRequired && heartbeat.recoveryAllowed) {
+    const due = scheduled && stockScanDue(state);
+    if ((heartbeat.recoveryRequired || due) && heartbeat.recoveryAllowed) {
       const recovery = state.status === "failed"
         ? await service.resumeFailed()
-        : await service.start("watchdog");
+        : await service.start(heartbeat.recoveryRequired ? "watchdog" : "scheduled");
       state = recovery.state;
       const recovered = "resumed" in recovery ? recovery.resumed : recovery.started;
       if (recovered && state.activeSyncId) {

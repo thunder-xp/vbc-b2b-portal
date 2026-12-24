@@ -12,7 +12,6 @@ const offset = z.number().int().nonnegative().max(2_147_483_647);
 const pageSchema = z.discriminatedUnion("row", [
   z.object({ row: z.literal("repeat"), offset, period: z.union([z.literal(30), z.literal(60), z.literal(90), z.literal(365)]) }),
   z.object({ row: z.literal("offers"), offset, within: offset }),
-  z.object({ row: z.literal("opportunities"), offset }),
   z.object({ row: z.literal("discovery"), offset, signals: z.array(z.enum(["HOT", "NEW", "TOP", "ARRIVAL"]))
     .min(1).max(4).refine((values) => new Set(values).size === values.length) }),
 ]);

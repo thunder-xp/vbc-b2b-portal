@@ -9,10 +9,10 @@ describe("dashboard product pages", () => {
   it("loads overlapping ranked batches only at the boundary, without repeats or skips", async () => {
     const item = (id: string) => ({ id, content: <a href={"/" + id}>{id}</a> });
     const load = vi.fn()
-      .mockResolvedValueOnce({ items: [item("a")], next: { row: "opportunities", offset: 12 } })
+      .mockResolvedValueOnce({ items: [item("a")], next: { row: "repeat", offset: 12 } })
       .mockResolvedValueOnce({ items: [item("b"), item("a"), item("c")], next: null });
     render(<DashboardProductCarousel action={null} heading="Produse" locale="ro"
-      items={[item("a")]} next={{ row: "opportunities", offset: 0 }} loadPageAction={load} />);
+      items={[item("a")]} next={{ row: "repeat", offset: 0 }} loadPageAction={load} />);
     expect(load).not.toHaveBeenCalled();
     const next = screen.getByRole("button", { name: "Pagina următoare de produse" });
     fireEvent.click(next);
@@ -24,6 +24,27 @@ describe("dashboard product pages", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pagina anterioară de produse" }));
     expect(screen.getByText("b")).toBeVisible();
     expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks repeated presses while pending and retries the same cursor after failure", async () => {
+    let fail!: (error: Error) => void;
+    const load = vi.fn().mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }))
+      .mockResolvedValueOnce({ items: [{ id: "two", content: "second" }], next: null });
+    const cursor = { row: "repeat", offset: 1 };
+    render(<DashboardProductCarousel action={null} heading="Товары" locale="ru" next={cursor}
+      items={[{ id: "one", content: "first" }]} loadPageAction={load} />);
+    const next = screen.getByRole("button", { name: "Следующая страница товаров" });
+    fireEvent.click(next);
+    expect(next).toBeDisabled();
+    fireEvent.click(next);
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(async () => fail(new Error("offline")));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.getByText("first")).toBeVisible();
+    fireEvent.click(next);
+    expect(await screen.findByText("second")).toBeVisible();
+    expect(load.mock.calls).toEqual([[cursor], [cursor]]);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it.each([1, 2, 3, 4, 5])("advances by %i whole cards and preserves the active item on resize", (count) => {

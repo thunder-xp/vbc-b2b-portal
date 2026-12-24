@@ -14,10 +14,10 @@ const primary = "inline-flex min-h-11 items-center justify-center gap-1.5 rounde
 const select = "h-11 min-w-0 max-w-full truncate rounded-md border border-zinc-300 bg-white px-2 text-sm font-medium text-zinc-800 disabled:opacity-60";
 
 export function CartSelector({ manage = false }: { manage?: boolean }) {
-  const { active, name, workspace, copy, busy, change } = useCartWorkspace();
+  const { active, name, workspace, copy, busy, change, countsPending } = useCartWorkspace();
   if (!workspace) return null;
   if (workspace.carts.length < 2) {
-    return manage ? <span className="flex min-h-11 items-center gap-2 font-semibold"><ShoppingCart aria-hidden className="size-4" />{name} · {active?.positionCount ?? 0} {copy.positions}</span> : null;
+    return manage ? <span className="flex min-h-11 items-center gap-2 font-semibold"><ShoppingCart aria-hidden className="size-4" />{name}{!countsPending && active && ` · ${active.positionCount} ${copy.positions}`}</span> : null;
   }
   return <select aria-label={manage ? copy.choose : copy.active} className={`${select} ${manage ? "w-full" : "w-32 xl:w-40"}`}
     data-cart-selector={manage ? "manage" : "header"} disabled={busy} title={name} value={workspace.activeCartId ?? ""}
@@ -26,7 +26,7 @@ export function CartSelector({ manage = false }: { manage?: boolean }) {
       if (id !== active?.id) void change(() => selectProjectCartAction(id));
     }}>
     {workspace.carts.map((cart) => <option key={cart.id} value={cart.id}>
-      {cart.name ?? copy.main}{manage ? ` · ${cart.positionCount} ${copy.positions}` : ""}
+      {cart.name ?? copy.main}{manage && !countsPending ? ` · ${cart.positionCount} ${copy.positions}` : ""}
     </option>)}
   </select>;
 }

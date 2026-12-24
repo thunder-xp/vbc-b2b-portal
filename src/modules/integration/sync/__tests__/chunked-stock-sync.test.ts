@@ -3,8 +3,27 @@ vi.mock("server-only",()=>({}));
 import { IntegrationProviderUnavailableError,IntegrationTimeoutError } from "../../errors";
 import { ChunkedStockSyncService,isRetryableStockSourceError,type StockSyncState,type StockSyncStore } from "../chunked-stock-sync";
 import type { StockBalanceProvider,SupplierArrivalProvider } from "../../providers/one-c";
+import { stockScanDue } from "../stock-scan-due";
 
 describe("ChunkedStockSyncService",()=>{
+  it("bounds intervening idle starts by the original observation, keeping manual and recovery paths", async () => {
+    const store = fixture();
+    const snapshotTime = "2026-12-23T23:50:00Z";
+    let now = Date.parse(snapshotTime) + 7_199_999;
+    Object.assign(store.state, { status: "succeeded", activeSyncId: null, snapshotTime, startedAt: snapshotTime });
+    const service = new ChunkedStockSyncService(providerFixture(), supplierFixture(), store, () => now);
+    expect((await service.start()).started).toBe(false);
+    expect(store.start).not.toHaveBeenCalled();
+    await service.start("manual");
+    await service.start("watchdog");
+    now++;
+    expect(stockScanDue(store.state, now)).toBe(true);
+    await service.start();
+    expect(store.start.mock.calls).toEqual([["manual"], ["watchdog"], ["scheduled"]]);
+    expect(stockScanDue({ ...store.state, status: "failed" }, now)).toBe(false);
+    expect(stockScanDue({ ...store.state, activeSyncId: syncId }, now)).toBe(false);
+    expect(stockScanDue({ ...store.state, snapshotTime: null }, now)).toBeNull();
+  });
   it("reclaims stock_publication once without fetching the supplier snapshot again", async () => {
     const store = fixture(), supplier = supplierFixture();
     Object.assign(store.state, { status: "running", scanComplete: true, currentStage: "stock_publication" });

@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 const repository = readFileSync(resolve("src/modules/partner-sales-workspace/supabase.repository.ts"), "utf8");
 const service = readFileSync(resolve("src/modules/partner-sales-workspace/service.ts"), "utf8");
 const guidedState = readFileSync(resolve("src/modules/estimates/services/guided-state.ts"), "utf8");
-const dashboard = readFileSync(resolve("src/modules/partner-cabinet/components/OperationalDashboard.tsx"), "utf8");
+const dashboard = ["OperationalDashboard", "DashboardContinuation", "ContinuationPanel"]
+  .map((file) => readFileSync(resolve(`src/modules/partner-cabinet/components/${file}.tsx`), "utf8")).join("\n");
 const copy = readFileSync(resolve("src/modules/partner-locale/copy.ts"), "utf8");
 const workspace = readFileSync(resolve("src/modules/partner-cabinet/services/workspace-home.service.ts"), "utf8");
 const capabilities = readFileSync(resolve("src/modules/partner-cabinet/services/workspace-capability.service.ts"), "utf8");
@@ -41,7 +42,8 @@ describe("estimate sales workspace boundaries", () => {
   });
 
   it("keeps one direct governed route, a non-mutating Dashboard action, and full RU/RO sales copy", () => {
-    expect(dashboard).toContain('href={item.href}');
+    expect(dashboard).toContain("href: offer.href");
+    expect(dashboard).toContain("href={primary.href}");
     expect(dashboard).toContain('eventName="dashboard_continue_work_clicked"');
     expect(dashboard).not.toMatch(/addEstimateEquipmentToCartAction|mergeEstimateProducts/);
     expect(dashboard).not.toMatch(/sendProposalDeliveryAction|createDraftFromEstimateVersionAction/);

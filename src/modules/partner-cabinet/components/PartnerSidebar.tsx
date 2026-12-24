@@ -17,6 +17,7 @@ import { isCatalogDiscoveryLocation } from "../../catalog/services/catalog-route
 import { activeNavigationKey, productNavigationAccess } from "./active-navigation";
 import { NavigationPendingIndicator } from "./NavigationPendingIndicator";
 import { partnerNavigationIcons, type PartnerNavigationIconKey } from "./partner-navigation-icons";
+import { purchaseHistoryCopy } from "../../partner-locale/purchase-history-copy";
 import { partnerNavigationLabel, usePartnerLocale, usePartnerText } from "../../partner-locale";
 
 const dashboardNavigationOrder: readonly WorkspaceCapabilityKey[] = ["dashboard"];
@@ -102,6 +103,7 @@ function NavigationItem({
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(null);
   const Icon = partnerNavigationIcons[item.key];
   const enabled = Boolean(hasWorkspaceAccess && item.availability === "available" && item.href);
+  const allowPrefetch = item.key !== "opportunities";
   const active = enabled && activeKey === item.key;
   const spacing = sidebarCollapsed
     ? `${COLLAPSED_TOP_LEVEL_CLASS} ${submenu ? "relative before:absolute before:left-0 before:top-1/2 before:h-px before:w-4 before:-translate-y-px" : ""}`
@@ -165,10 +167,10 @@ function NavigationItem({
       data-sidebar-submenu-item={submenu ? "true" : undefined}
       data-sidebar-top-level={submenu ? undefined : "true"}
       onClick={onNavigate}
-      onFocus={() => setIntentPrefetch(true)}
-      onMouseEnter={startHoverPrefetch}
+      onFocus={allowPrefetch ? () => setIntentPrefetch(true) : undefined}
+      onMouseEnter={allowPrefetch ? startHoverPrefetch : undefined}
       onMouseLeave={cancelHoverPrefetch}
-      prefetch={intentPrefetch}
+      prefetch={allowPrefetch && intentPrefetch}
       tabIndex={expanded ? undefined : -1}
       title={sidebarCollapsed ? item.label : undefined}
     >
@@ -236,7 +238,8 @@ function ExpandableNavigationGroup({
       </button>
       <div
         aria-hidden={!visualExpanded}
-        className={`grid transition-[grid-template-rows,opacity] duration-150 ease-out ${
+        data-navigation-panel={visualExpanded ? "open" : "closed"}
+        className={`grid ${
           visualExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
         }`}
         id={id}
@@ -285,9 +288,11 @@ export function PartnerSidebar({
   const searchParams = useSearchParams();
   const { catalogAvailable, quickProductAvailable } = productNavigationAccess(navigation);
   const canSelectProducts = hasWorkspaceAccess && quickProductAvailable;
+  const repeatRoute = pathname === "/cabinet/repeat-purchase" && hasWorkspaceAccess;
   const activeKey = catalogAvailable && pathname === "/cabinet/catalog" && isCatalogDiscoveryLocation(searchParams)
     ? "catalog_full"
     : activeNavigationKey(pathname, searchParams, [
+    ...(repeatRoute ? [{ key: "repeat_purchase", href: pathname }] : []),
     ...navigation.filter((item) => item.availability === "available"),
     ...(catalogAvailable ? [{ key: "catalog_full", href: "/cabinet/catalog?view=all" }] : []),
     ...(canSelectProducts ? [{ key: "product_selection", href: "/cabinet/quick-order" }] : []),
@@ -306,10 +311,14 @@ export function PartnerSidebar({
       { ...item, key: "catalog_full", label: partnerNavigationLabel(locale, "catalog"), href: "/cabinet/catalog?view=all" },
     ] : [];
   });
-  const businessNavigation = businessNavigationOrder.flatMap((key) => {
+  const businessNavigation: SidebarNavigationItem[] = businessNavigationOrder.flatMap((key) => {
     const item = navigationByKey.get(key);
     return item ? [item] : [];
   });
+  const orders = navigationByKey.get("orders");
+  if (repeatRoute && orders?.availability === "available") {
+    businessNavigation.unshift({ ...orders, key: "repeat_purchase", href: pathname, label: purchaseHistoryCopy(locale).products });
+  }
   const supportNavigation = supportNavigationOrder.flatMap((key) => {
     const item = navigationByKey.get(key);
     return item ? [item] : [];

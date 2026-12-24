@@ -25,6 +25,14 @@ const workspaceSchema = z.object({
 });
 
 export class SupabaseCartRepository implements CartRepository {
+  async listStandardQuantities(cartId: string, ids: string[]) {
+    const { data, error } = await (await createClient()).from("cart_items")
+      .select("product_id, quantity").eq("cart_id", cartId)
+      .eq("commercial_source", "STANDARD").in("product_id", ids);
+    if (error || !data) throw new OrderRepositoryError();
+    return z.array(z.object({ product_id: z.string(), quantity: z.number().int().positive() })).parse(data);
+  }
+
   async getWorkspace(companyId: string) {
     const { data, error } = await (await createClient()).rpc("get_partner_cart_workspace", {
       target_company_id: companyId,

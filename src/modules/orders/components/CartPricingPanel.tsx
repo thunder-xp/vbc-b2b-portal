@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect } from "react";
 import { useCartCheckoutCoordinator } from "./CartCheckoutCoordinator";
@@ -17,6 +17,7 @@ type CartPricingPanelProps = {
   checkoutOptions?: PartnerCheckoutOptionsDto | null;
   commercialRateId?: string | null;
   onlinePaymentEnabled: boolean;
+  onlinePaymentPreflightEligible?: boolean;
   reconciliationLocked: boolean;
   submissionKey: string;
   cartId: string;
@@ -30,9 +31,10 @@ export function CartPricingPanel(props: CartPricingPanelProps) {
   const onlineSelected = paymentMethod === "online";
   const cashlessEnabled = props.checkoutOptions?.paymentMethods.some((option) => option.value === "cashless" && option.enabled) === true;
   const cashEnabled = props.checkoutOptions?.paymentMethods.some((option) => option.value === "cash" && option.enabled) === true;
+  const verified = props.onlinePaymentPreflightEligible ?? props.onlinePaymentEnabled;
   const labels = props.locale === "ro"
-    ? { payNow: "PLĂTEȘTE ACUM", payLater: "Plătește mai târziu", save: "Plătiți acum și economisiți la curs: ", unavailable: "Ratele comerciale necesare nu sunt disponibile.", selected: "Selectat" }
-    : { payNow: "ОПЛАТИТЬ СЕЙЧАС", payLater: "Оплатить позже", save: "Оплатите сейчас и сэкономьте на курсовой разнице: ", unavailable: "Не удалось подтвердить необходимые курсы.", selected: "Выбрано" };
+    ? { difference: "Diferență la plata online: ", offline: "Plata online este temporar indisponibilă.", payNow: "PLĂTEȘTE ACUM", payLater: "Plătește mai târziu", save: "Plătiți acum și economisiți la curs: ", unavailable: "Ratele comerciale necesare nu sunt disponibile.", selected: "Selectat" }
+    : { difference: "Разница при онлайн-оплате: ", offline: "Онлайн-оплата временно недоступна.", payNow: "ОПЛАТИТЬ СЕЙЧАС", payLater: "Оплатить позже", save: "Оплатите сейчас и сэкономьте на курсовой разнице: ", unavailable: "Не удалось подтвердить необходимые курсы.", selected: "Выбрано" };
 
   useEffect(() => {
     if (!paymentMethod) return;
@@ -51,8 +53,8 @@ export function CartPricingPanel(props: CartPricingPanelProps) {
         </dl>
         <p className="mt-3 border-t border-zinc-200 pt-3 text-sm text-zinc-600">{props.copy.total}</p>
         <p aria-live="polite" className="mt-1 text-xl font-semibold text-zinc-800">{onlineSelected ? (props.total113 ?? props.copy.pricePending) : (props.total999 ?? props.copy.pricePending)}</p>
-        {!onlineSelected && props.savings ? <p className="mt-3 rounded-md bg-emerald-50 p-2 text-sm font-medium text-emerald-800">{labels.save}<strong className="text-zinc-800">{props.savings}</strong></p> : null}
-        {!props.onlinePaymentEnabled ? <p className="mt-3 text-xs text-amber-800">{labels.unavailable}</p> : null}
+        {!onlineSelected && verified && props.savings ? <p className="mt-3 rounded-md bg-emerald-50 p-2 text-sm font-medium text-emerald-800">{props.onlinePaymentEnabled ? labels.save : labels.difference}<strong className="text-zinc-800">{props.savings}</strong></p> : null}
+        {!props.onlinePaymentEnabled ? <p className="mt-3 text-xs text-amber-800">{verified ? labels.offline : labels.unavailable}</p> : null}
       </section>
 
       <section aria-label={labels.payNow} className="rounded-lg border border-blue-200 bg-blue-50/40 p-4">

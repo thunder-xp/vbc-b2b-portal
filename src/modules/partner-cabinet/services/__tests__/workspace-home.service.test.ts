@@ -1,3 +1,5 @@
+import { CommercialOpportunityService } from "../../../commercial-opportunities/services/commercial-opportunity.service";
+import { SupabaseCommercialOpportunityRepository } from "../../../commercial-opportunities/repositories/supabase/commercial-opportunity.supabase-repository";
 import { describe, expect, it, vi } from "vitest";
 
 import type { PricingInventoryService } from "../../../pricing-inventory";
@@ -180,7 +182,6 @@ describe("DefaultWorkspaceHomeService", () => {
       fakeFreshness(),
       fakeDashboardRepository(),
       fakePricingInventoryService(),
-      undefined,
       undefined,
       undefined,
       undefined,
@@ -463,7 +464,6 @@ describe("DefaultWorkspaceHomeService", () => {
       undefined,
       undefined,
       undefined,
-      undefined,
       productReferences,
       undefined,
       undefined,
@@ -513,13 +513,6 @@ describe("DefaultWorkspaceHomeService", () => {
       offerCandidateCount: 5,
       rotationBucket: 10,
     } satisfies WorkspaceDashboardSelections);
-    const opportunityRepository = {
-      list: vi.fn().mockResolvedValue({
-        totalCount: 10,
-        items: candidates.map((candidate) => opportunity(candidate.id)),
-      }),
-      dismiss: vi.fn(),
-    };
     const campaignRepository = {
       listPartner: vi.fn().mockResolvedValue({
         totalCount: 1,
@@ -532,7 +525,6 @@ describe("DefaultWorkspaceHomeService", () => {
       dashboardRepository,
       fakePricingInventoryService(),
       undefined,
-      opportunityRepository as never,
       campaignRepository as never,
     );
 
@@ -549,102 +541,99 @@ describe("DefaultWorkspaceHomeService", () => {
     expect(ids(next)).not.toEqual(ids(first));
     expect(specialOfferIds(next)).not.toEqual(specialOfferIds(first));
     expect(first.reorderProducts).toHaveLength(10);
-    expect(first.opportunities).toEqual([]);
-    expect(first.cursors?.opportunities).toBeUndefined();
-    expect(first.sourceCounts?.opportunities).toBeUndefined();
+    expect(first).not.toHaveProperty("opportunities");
+    expect(first.cursors).not.toHaveProperty("opportunities");
+    expect(first.sourceCounts).not.toHaveProperty("opportunities");
     expect(first.discoveryProducts).toHaveLength(10);
     expect(first.specialOfferProducts).toHaveLength(10);
     expect(first.specialOfferProducts.every((item) => item.product.merchandisingLabels?.includes("SPECIAL_OFFER"))).toBe(true);
     expect(new Set(first.discoveryProducts.map((item) => item.product.id)).size).toBe(10);
-    expect(opportunityRepository.list).not.toHaveBeenCalled();
     expect(campaignRepository.listPartner).toHaveBeenCalledTimes(3);
   });
 
-  it("preserves commercial priority before session rotation across dashboard pages", async () => {
-    const opportunityRepository = {
-      list: vi.fn().mockResolvedValue({
-        totalCount: 6,
-        items: [
-          { ...opportunity("lower-1"), priority: 80 },
-          { ...opportunity("higher-1"), priority: 20 },
-          { ...opportunity("related-1"), priority: 55 },
-          { ...opportunity("lower-2"), priority: 80 },
-          { ...opportunity("related-2"), priority: 55 },
-          { ...opportunity("related-3"), priority: 55 },
-        ],
-      }),
-      dismiss: vi.fn(),
-    };
-
-    const workspace = await new DefaultWorkspaceHomeService(
-      fakeContextService(),
-      fakeFreshness(),
-      fakeDashboardRepository(),
-      fakePricingInventoryService(),
-      undefined,
-      opportunityRepository as never,
-      emptyCampaignPage(),
-    ).getDashboardPage("partner-1", "login-a", { row: "opportunities", offset: 0 });
-
-    expect(workspace.opportunities.map((item) => item.priority)).toEqual([20, 55, 55, 55, 80, 80]);
-  });
-
-  it("prioritizes watched arrivals without losing products to two live continuations", async () => {
+  it("keeps authorized work including read-only estimates without reviving the purchasing feed", async () => {
     const continuationItems: WorkspaceDashboardProjection["continuationItems"] = [
       { id: "draft", kind: "estimate", name: "Site", positionCount: 2, totalUnits: 0, updatedAt: "2026-12-13" },
       { id: "mine", kind: "cart", name: null, positionCount: 1, totalUnits: 2, updatedAt: "2026-12-13" },
     ];
+    continuationItems.unshift({ ...continuationItems[0], updatedAt: "invalid", name: "Older duplicate" });
     const repository = fakeDashboardRepository({ continuationItems });
     const read = (permissions: string[]) => new DefaultWorkspaceHomeService(
       fakeContextService({ capabilities: resolveWorkspaceCapabilities(new Set(permissions)) }),
       fakeFreshness(), repository, fakePricingInventoryService(), undefined,
-      { list: vi.fn().mockResolvedValue({ items: [
-        opportunity("a"), opportunity("b"), opportunity("c"), opportunity("d"),
-        { ...opportunity("watched"), priority: 40, type: "watched_product_back_in_stock" },
-        { ...opportunity("expired"), expiresAt: "2001-01-01T00:00:00Z" },
-      ] }), dismiss: vi.fn() },
-      emptyCampaignPage(),
-    );
-    const service = read(["orders.manage", "estimates.view", "estimates.manage"]);
-    const result = await service.getDashboardPage("partner-1", "login-a", { row: "opportunities", offset: 0 });
-    expect(result.opportunities).toHaveLength(5);
-    expect(result.opportunities[0].product?.id).toBe("watched");
-    const home = await service.getWorkspaceHome("partner-1");
-    expect(home.continuationItems.map((item) => item.href)).toEqual(["/cabinet/estimates/draft", "/cabinet/cart"]);
-    const viewer = await read(["estimates.view"]).getWorkspaceHome("partner-1");
-    expect(viewer.continuationItems).toEqual([]);
-    expect(result.opportunities.map((item) => item.product?.id)).not.toContain("expired");
+    ).getWorkspaceHome("partner-1");
+    const result = await read(["orders.manage", "estimates.view", "estimates.manage"]);
+    expect(result.continuationItems.map((item) => item.href)).toEqual(["/cabinet/estimates/draft", "/cabinet/cart"]);
+    const viewer = await read(["estimates.view"]);
+    expect(viewer.continuationItems[0]?.title).toBe("Site");
+    expect(viewer.continuationItems.map((item) => item.href)).toEqual(["/cabinet/estimates/draft"]);
   });
 
-  it("keeps only product-backed opportunities in the bounded Dashboard lane", async () => {
-    const opportunityRepository = {
-      list: vi.fn().mockResolvedValue({
-        totalCount: 6,
-        items: [
-          { ...opportunity("product-1"), priority: 10 },
-          { ...opportunity("template-1"), priority: 20, product: null, template: { id: "template-1" } },
-          { ...opportunity("product-2"), priority: 30 },
-          { ...opportunity("product-3"), priority: 40 },
-          { ...opportunity("product-4"), priority: 50 },
-          { ...opportunity("product-5"), priority: 60 },
-        ],
-      }),
-      dismiss: vi.fn(),
-    };
+  it("resolves the same user again across A → B without reusing the former work or an opportunity read", async () => {
+    const context = fakeContextService({ companyId: "A" });
+    const first = await context.getWorkspaceContext("partner");
+    vi.spyOn(context, "getWorkspaceContext").mockResolvedValueOnce(first).mockResolvedValue({ ...first, companyId: "B" });
+    const repo = fakeDashboardRepository();
+    const empty = await repo.getDashboard("B");
+    repo.getDashboard.mockClear().mockResolvedValueOnce({
+      ...empty, continuationItems: [{ id: "A-only", kind: "estimate", name: "Site A", positionCount: 1, totalUnits: 0, updatedAt: "2026-12-13" }],
+    });
+    const service = new DefaultWorkspaceHomeService(context, fakeFreshness(), repo, fakePricingInventoryService());
+    const list = vi.spyOn(SupabaseCommercialOpportunityRepository.prototype, "list").mockRejectedValue(new Error("offline"));
+    try {
+      const a = await service.getWorkspaceHome("partner");
+      const b = await service.getWorkspaceHome("partner");
+      expect(repo.getDashboard.mock.calls).toEqual([["A"], ["B"]]);
+      expect(a.viewer?.companyId).toBe("A");
+      expect(b.viewer?.companyId).toBe("B");
+      expect(b.continuationItems).toEqual([]);
+      expect(list).not.toHaveBeenCalled();
+    } finally {
+      list.mockRestore();
+    }
+  });
 
-    const workspace = await new DefaultWorkspaceHomeService(
-      fakeContextService(),
-      fakeFreshness(),
-      fakeDashboardRepository(),
-      fakePricingInventoryService(),
-      undefined,
-      opportunityRepository as never,
-      emptyCampaignPage(),
-    ).getDashboardPage("partner-1", "login-a", { row: "opportunities", offset: 0 });
+  it("never queries purchasing opportunities or enriches their exclusive SKUs across users, periods or stale cursors", async () => {
+    const list = vi.spyOn(SupabaseCommercialOpportunityRepository.prototype, "list")
+      .mockResolvedValue({ items: [opportunity("exclusive-2")], totalCount: 1 });
+    try {
+      for (const id of ["A", "B"]) {
+        const lookup = vi.fn().mockResolvedValue([productReference("product-1", "/products/camera.jpg")]);
+        const pricing = fakePricingInventoryService();
+        const context = fakeContextService({ companyId: id });
+        const resolveContext = vi.spyOn(context, "getWorkspaceContext");
+        const service = new DefaultWorkspaceHomeService(
+          context, fakeFreshness(),
+          fakeDashboardRepository({ reorderProducts: [dashboardProduct(1)] }),
+          pricing, undefined, undefined, undefined, { getProductReferencesByIds: lookup },
+        );
+        for (const repeat of [30, 60, 365] as const) {
+          const home = await service.getWorkspaceHome(id, "login", { repeat });
+          expect(home).not.toHaveProperty("opportunities");
+          expect(JSON.stringify(home)).not.toContain("exclusive-2");
+          expect(home.cursors).not.toHaveProperty("opportunities");
+          expect(home.sourceCounts).not.toHaveProperty("opportunities");
+          expect(lookup).toHaveBeenLastCalledWith(id, ["product-1"]);
+          expect(pricing.getProductCommercialViews).toHaveBeenLastCalledWith(id, ["product-1"]);
+        }
+        resolveContext.mockClear();
+        await expect(service.getDashboardPage(id, "login", { row: "opportunities", offset: 0 } as never))
+          .rejects.toThrow("Unknown dashboard row");
+        expect(resolveContext).not.toHaveBeenCalled();
+        expect(lookup).toHaveBeenCalledTimes(3);
+      }
+      expect(list).not.toHaveBeenCalled();
 
-    expect(workspace.opportunities).toHaveLength(5);
-    expect(workspace.opportunities.every((item) => Boolean(item.product))).toBe(true);
-    expect(workspace.opportunities.map((item) => item.priority)).toEqual([10, 30, 40, 50, 60]);
+      const dedicated = new CommercialOpportunityService(
+        new SupabaseCommercialOpportunityRepository(),
+        fakeContextService({ capabilities: resolveWorkspaceCapabilities(new Set(["opportunities.view"])) }),
+      );
+      const result = await dedicated.list("partner-1");
+      expect(list).toHaveBeenCalledOnce();
+      expect(result.items[0]?.product?.sku).toBe("exclusive-2");
+    } finally {
+      list.mockRestore();
+    }
   });
 
   it("continues a large active campaign within the same source page in bounded batches", async () => {
@@ -654,7 +643,7 @@ describe("DefaultWorkspaceHomeService", () => {
     }) };
     const pricing = fakePricingInventoryService();
     const service = new DefaultWorkspaceHomeService(
-      fakeContextService(), fakeFreshness(), fakeDashboardRepository(), pricing, undefined, undefined, campaigns as never,
+      fakeContextService(), fakeFreshness(), fakeDashboardRepository(), pricing, undefined, campaigns as never,
     );
     const first = await service.getWorkspaceHome("partner-1", "login-a");
     const cursor = first.cursors?.offers;
@@ -685,7 +674,6 @@ describe("DefaultWorkspaceHomeService", () => {
       fakeFreshness(),
       fakeDashboardRepository(),
       fakePricingInventoryService(),
-      undefined,
       undefined,
       campaignRepository as never,
     ).getWorkspaceHome("partner-1");
@@ -788,7 +776,7 @@ describe("DefaultWorkspaceHomeService", () => {
         lastSuccessfulAt: new Date().toISOString(), stale: false,
       } }),
       fakePricingInventoryService(),
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       { getOverviewData } as never,
     ).getWorkspaceHome("partner-1");
 
@@ -800,7 +788,7 @@ describe("DefaultWorkspaceHomeService", () => {
     const getOverviewData = vi.fn().mockRejectedValue(new Error("finance unavailable"));
     const workspace = await new DefaultWorkspaceHomeService(
       fakeContextService(), fakeFreshness(), fakeDashboardRepository(), fakePricingInventoryService(),
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       { getOverviewData } as never,
     ).getWorkspaceHome("partner-1");
 
@@ -833,7 +821,6 @@ describe("DefaultWorkspaceHomeService", () => {
       fakeFreshness(),
       fakeDashboardRepository(),
       fakePricingInventoryService(),
-      undefined,
       undefined,
       undefined,
       undefined,
@@ -880,7 +867,7 @@ describe("DefaultWorkspaceHomeService", () => {
         totals: [{ currency: "USD", receivable: 999, advance: 999 }], contractCount: 1,
         lastSuccessfulAt: "2026-01-01T00:00:00Z", stale: false,
       } }), fakePricingInventoryService(),
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       { getOverviewData } as never,
     ).getWorkspaceHome("partner-1");
     expect(getOverviewData).toHaveBeenCalledOnce();
@@ -911,46 +898,12 @@ describe("DefaultWorkspaceHomeService", () => {
     };
     const workspace = await new DefaultWorkspaceHomeService(
       fakeContextService(), fakeFreshness(), fakeDashboardRepository(), fakePricingInventoryService(),
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       financeRepository as never,
     ).getWorkspaceHome("partner-1");
 
     expect(workspace.financeGuidance?.paymentGraph).toEqual([]);
     expect(financeRepository.getOverviewData).toHaveBeenCalledOnce();
-  });
-
-  it("enriches all dashboard opportunities in the existing product-reference batch", async () => {
-    const opportunityRepository = {
-      list: vi.fn().mockResolvedValue({
-        totalCount: 2,
-        items: [opportunity("product-1"), opportunity("product-2")],
-      }),
-      dismiss: vi.fn(),
-    };
-    const productReferences = {
-      getProductReferencesByIds: vi.fn().mockResolvedValue([
-        productReference("product-1", "/products/camera.jpg"),
-        productReference("product-2", "/products/recorder.jpg"),
-      ]),
-    };
-    const workspace = await new DefaultWorkspaceHomeService(
-      fakeContextService(),
-      fakeFreshness(),
-      fakeDashboardRepository(),
-      fakePricingInventoryService(),
-      undefined,
-      opportunityRepository as never,
-      emptyCampaignPage(),
-      undefined,
-      productReferences,
-    ).getDashboardPage("partner-1", "login-1", { row: "opportunities", offset: 0 });
-
-    expect(productReferences.getProductReferencesByIds).toHaveBeenCalledOnce();
-    expect(productReferences.getProductReferencesByIds).toHaveBeenCalledWith("partner-1", ["product-1", "product-2"]);
-    expect(workspace.opportunities.map((item) => item.product?.reference?.thumbnail)).toEqual([
-      "/products/camera.jpg",
-      "/products/recorder.jpg",
-    ]);
   });
 
   it("does not block the concise dashboard on document reads", async () => {
@@ -969,7 +922,6 @@ describe("DefaultWorkspaceHomeService", () => {
       fakeFreshness(),
       fakeDashboardRepository(),
       fakePricingInventoryService(),
-      undefined,
       undefined,
       undefined,
       documents,
@@ -992,7 +944,6 @@ describe("DefaultWorkspaceHomeService", () => {
       fakePricingInventoryService(),
       undefined,
       undefined,
-      undefined,
       documents,
     ).getWorkspaceHome("partner-1");
 
@@ -1000,10 +951,6 @@ describe("DefaultWorkspaceHomeService", () => {
     expect(documents.listPartner).not.toHaveBeenCalled();
   });
 });
-
-function emptyCampaignPage() {
-  return { listPartner: vi.fn().mockResolvedValue({ items: [], totalCount: 0 }) } as never;
-}
 
 function opportunity(productId: string) {
   return {
