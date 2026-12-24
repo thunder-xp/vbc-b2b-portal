@@ -1,6 +1,4 @@
 import { Search } from "lucide-react";
-import Link from "next/link";
-import type { ReactNode } from "react";
 
 import { CatalogSearch } from "../../catalog/components/CatalogSearch";
 import { NotificationBell } from "@/src/modules/notifications/components/NotificationBell";
@@ -10,20 +8,18 @@ import { QuickActionsMenu } from "./QuickActionsMenu";
 import { PartnerCartLink } from "./PartnerCartLink";
 import { CartSelector } from "../../orders/components/CartWorkspaceControls";
 import { productNavigationAccess } from "./active-navigation";
-import { getOrdersCopy, getQuickProductCopy, partnerText, type PartnerTranslationKey } from "../../partner-locale";
+import { getOrdersCopy, partnerText, type PartnerTranslationKey } from "../../partner-locale";
 
-export function PartnerHeader({ context, mobileNavigation }: { context: PartnerWorkspaceShellContext; mobileNavigation?: ReactNode }) {
+export function PartnerHeader({ context }: { context: PartnerWorkspaceShellContext }) {
   const t = (key: PartnerTranslationKey) => partnerText(context.locale, key);
-  const quickProductCopy = getQuickProductCopy(context.locale);
-  const { cartAvailable, catalogAvailable, quickProductAvailable } = productNavigationAccess(context.navigation);
+  const { cartAvailable, catalogAvailable } = productNavigationAccess(context.navigation);
   return (
     <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 bg-white px-4 py-2 lg:px-6" data-partner-header>
-      <div className="flex min-w-0 items-center gap-3 lg:hidden">{mobileNavigation}</div>
-      {quickProductAvailable ? <div data-quick-product className="order-3 col-span-2 flex min-w-0 items-center gap-2 lg:hidden">
-        <Link className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-md border border-emerald-700 bg-emerald-50 px-3 text-sm font-semibold text-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600" href="/cabinet/quick-order" prefetch={false}><Search aria-hidden="true" className="size-4 shrink-0" /><span className="truncate">{quickProductCopy.entry}</span></Link>
-        <CartSelector />
-      </div> : null}
-      <div className={`${quickProductAvailable ? "hidden lg:flex" : "flex"} order-3 col-span-2 min-w-0 lg:order-none lg:col-span-1`} data-partner-header-search>
+      <div data-mobile-brand className="min-w-0 lg:hidden">
+        <strong>NOVOTECH</strong>
+        <span>{t("shell.partnerCabinet")}</span>
+      </div>
+      <div className="order-3 col-span-2 flex min-w-0 lg:order-none lg:col-span-1" data-partner-header-search>
         {catalogAvailable ? <CatalogSearch capabilities={context.productCard} workspace={{ label: t("shell.globalSearch"), placeholder: t("shell.globalSearchPlaceholder") }} /> : <form action="/cabinet/search" className="w-full" role="search">
         <label className="sr-only" htmlFor="partner-global-search">{t("shell.globalSearch")}</label>
         <div className="relative w-full">
@@ -40,7 +36,7 @@ export function PartnerHeader({ context, mobileNavigation }: { context: PartnerW
         />
         {cartAvailable ? (
           <>
-          <div className={quickProductAvailable ? "hidden lg:contents" : "contents"}><CartSelector /></div>
+          <div className="hidden lg:contents"><CartSelector /></div>
           <PartnerCartLink cartLabel={t("shell.cart")} initialCount={context.cartItemCount} positionsLabel={getOrdersCopy(context.locale).units} />
           </>
         ) : null}

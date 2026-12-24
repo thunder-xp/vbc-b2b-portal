@@ -68,19 +68,16 @@ export function PartnerLayout({
         navigation={context.navigation}
       />
       <div data-partner-main-shell>
-        <PartnerHeader
-          context={context}
-          mobileNavigation={(
-            <PartnerMobileNavigation
-              hasWorkspaceAccess={hasWorkspaceAccess}
-              companyName={context.companyName}
-              navigation={context.navigation}
-            />
-          )}
-        />
+        <PartnerHeader context={context} />
         <PartnerPageBreadcrumbs locale={context.locale} />
         <main className={`${styles.tableStandard} ${formStyles.formStandard} ${selectionStyles.selectionStandard} ${feedbackStyles.feedbackStandard} px-4 py-4 lg:px-6`} data-partner-content>{children}</main>
       </div>
+      <PartnerMobileNavigation
+        hasWorkspaceAccess={hasWorkspaceAccess}
+        companyName={context.companyName}
+        navigation={context.navigation}
+        cartItemCount={context.cartItemCount}
+      />
     </div>
     </LiveCommerceSelectionProvider>
     </CartWorkspaceProvider>

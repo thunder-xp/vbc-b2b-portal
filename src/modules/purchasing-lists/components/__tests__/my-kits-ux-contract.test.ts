@@ -32,7 +32,8 @@ describe("My Kits partner UX contract", () => {
   });
 
   it("uses the shared icon vocabulary and keeps mobile actions stacked", () => {
-    expect(sidebar).toContain("purchase_templates: Layers3");
+    expect(sidebar).toContain("partnerNavigationIcons[item.key]");
+    expect(read("src/modules/partner-cabinet/components/partner-navigation-icons.ts")).toContain('purchase_templates: { iconKey: "Layers3", Icon: Layers3 }');
     expect(section).toContain("<ArrowRight");
     expect(section).toContain("<Layers3");
     expect(section).toContain("<Save");

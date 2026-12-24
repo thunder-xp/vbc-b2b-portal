@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
 
 import { PurchasingListProductRow } from "./PurchasingListProductRow";
 import { PurchasingListActions } from "./PurchasingListActions";
@@ -31,12 +31,21 @@ import {
   updatePurchasingListMetadataAction,
 } from "../actions";
 
+const cardQuery = "(width < 64rem)";
+
+function subscribeToCardLayout(update: () => void) {
+  const media = window.matchMedia?.(cardQuery);
+  media?.addEventListener("change", update);
+  return () => media?.removeEventListener("change", update);
+}
+
 export function PurchasingListEditor({
   initial,
 }: {
   initial: PurchasingListDetailDto;
 }) {
   const router = useRouter();
+  const cards = useSyncExternalStore(subscribeToCardLayout, () => window.matchMedia?.(cardQuery).matches ?? false, () => false);
   const locale = usePartnerLocale();
   const copy = procurementCopy(locale);
   const editorCopy = purchasingListEditorCopy(locale);
@@ -180,10 +189,10 @@ export function PurchasingListEditor({
     {!lines.length ? <section className="rounded-md border border-dashed border-zinc-300 bg-white px-4 py-6 text-center">
       <h2 className="font-semibold">{initial.isSystemFavorites ? copy.favoritesEmpty : copy.emptyList}</h2>
       <Link className={`${listPrimaryButton} mt-3`} href="/cabinet/catalog">{copy.addProducts}</Link>
-    </section> : <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 bg-white">
+    </section> : <ul data-saved-cards={cards || undefined} className={cards ? "grid gap-x-2 grid-cols-1 min-[352px]:grid-cols-2 sm:grid-cols-3" : "divide-y divide-zinc-200 rounded-md border border-zinc-200 bg-white"}>
       {lines.map((line, index) => {
         const cartDisabledReason = line.cartAdmissionBlocker === "PRODUCT_UNAVAILABLE" ? line.stateLabel : null;
-        return <PurchasingListProductRow favorite={initial.isSystemFavorites} cartAvailable cartDisabled={pending || Boolean(cartDisabledReason)} cartDisabledReason={cartDisabledReason} cartState={rowCartFeedback?.itemId === line.id ? rowCartFeedback.state : "idle"} editable={editable} first={index === 0} key={line.id} last={index === lines.length - 1} line={line} locale={locale}
+        return <PurchasingListProductRow card={cards} favorite={initial.isSystemFavorites} cartAvailable cartDisabled={pending || Boolean(cartDisabledReason)} cartDisabledReason={cartDisabledReason} cartState={rowCartFeedback?.itemId === line.id ? rowCartFeedback.state : "idle"} editable={editable} first={index === 0} key={line.id} last={index === lines.length - 1} line={line} locale={locale}
         onAddToCart={() => addLineToCart(line)}
         onMove={(direction) => move(index, direction)}
         onQuantity={(quantity) => { setRowCartFeedback((current) => current?.itemId === line.id ? null : current); setLines((current) => current.map((item) => item.id === line.id ? { ...item, quantity } : item)); }}

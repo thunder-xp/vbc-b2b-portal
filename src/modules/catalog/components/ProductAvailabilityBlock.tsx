@@ -2,9 +2,11 @@ import styles from "./ProductCard.module.css";
 import type { ProductCommercialViewDto } from "../../pricing-inventory";
 import { formatPartnerDate, getCatalogCopy, type PartnerLocale } from "../../partner-locale";
 
-type StockView = ProductCommercialViewDto["stock"];
+type StockView = Pick<NonNullable<ProductCommercialViewDto["stock"]>, "status" | "exactAvailableQuantity"> & {
+  expectedArrival?: { expectedDate: string | null } | null;
+};
 
-export function ProductAvailabilityBlock({ strip, compact, locale = "ru", stock }: { strip?: boolean; compact?: boolean; locale?: PartnerLocale; stock?: StockView | null }) {
+export function ProductAvailabilityBlock({ strip, compact, locale = "ru", stock }: { strip?: boolean; compact?: boolean; locale?: PartnerLocale; stock?: ProductCommercialViewDto["stock"] | StockView | null }) {
   const tone = availabilityToneForStatus(stock?.status);
   const label = availabilityLabel(stock, locale);
 

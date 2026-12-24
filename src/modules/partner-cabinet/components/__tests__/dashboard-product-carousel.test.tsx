@@ -47,6 +47,27 @@ describe("dashboard product pages", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("fits two mobile products and falls back when the available width is too small", () => {
+    let resize!: () => void;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { resize = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    const { container } = render(<DashboardProductCarousel action={null} heading="Produse" locale="ro" next={null}
+      items={["a", "b", "c"].map(id => ({ id, content: <a href={"/" + id}>{id}</a> }))} />);
+    const row = container.querySelector<HTMLElement>("[data-product-carousel]")!;
+    row.style.setProperty("--mobile-card-width", "142px");
+    row.style.columnGap = "8px";
+    for (const [width, count] of [[270, 1], [302, 2], [390, 2], [520, 2]]) {
+      Object.defineProperty(row, "clientWidth", { configurable: true, value: width });
+      act(resize);
+      expect(screen.getAllByRole("link")).toHaveLength(count);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Pagina următoare de produse" }));
+    expect(screen.getByRole("link")).toHaveTextContent("c");
+  });
+
   it.each([1, 2, 3, 4, 5])("advances by %i whole cards and preserves the active item on resize", (count) => {
     let resize!: () => void;
     vi.stubGlobal("ResizeObserver", class {

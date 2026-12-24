@@ -1,6 +1,6 @@
 import { selectionScope } from "@/src/modules/partner-cabinet/services/selection-scope";
 import type { ReactNode } from "react";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -16,6 +16,7 @@ import { getNotificationSummaryAction } from "@/src/modules/notifications/action
 import { getCartWorkspaceAction } from "@/src/modules/orders/actions/cart.actions";
 import { getPartnerLocale } from "@/src/modules/partner-locale/server";
 
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 async function loadCartHeader(context: PartnerWorkspaceContext) {

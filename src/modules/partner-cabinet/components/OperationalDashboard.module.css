@@ -55,14 +55,6 @@
 
 .rail progress::-moz-progress-bar { background-color: currentColor; }
 
-@media (max-width: 1023px) {
-  /* Keep the existing Search 2.0 field alongside the mobile quick order controls. */
-  [data-partner-main-shell]:has(.dashboard) [data-partner-header-search] {
-    display: flex;
-    grid-row-start: 2;
-  }
-}
-
 
 .workspace > section {
   min-width: 0;
@@ -284,4 +276,89 @@
   .workspace [data-dashboard-section="discovery"] { order: -2; }
   .rail [data-dashboard-overview][data-has-attention="true"] { order: -1; }
   .workspace > section { padding: 12px; }
+}
+
+@media (width < 64rem) {
+  .dashboard { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .workspace, .rail { display: contents; }
+  .shortcuts { order: -5; }
+  .continueWork { order: -4; }
+  .workspace [data-dashboard-section="discovery"] { order: -3; }
+  .workspace [data-dashboard-section="repeat-purchase"] { order: -2; }
+  .rail [data-dashboard-overview][data-has-attention="true"] { order: -1; }
+  .workspace > section { padding: 8px; }
+  .workspace [data-carousel-controls] button { width: 44px; height: 44px; }
+  .workspace [data-dashboard-section-heading] { gap: 0 6px; }
+  .workspace [data-dashboard-section-heading] > :last-child { gap: 6px; }
+  .workspace [data-carousel-controls] { gap: 4px; }
+
+  .shortcuts { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shortcut { min-height: 100px; align-items: flex-start; border-radius: 9px; }
+  .shortcut > span { width: 100%; padding: 10px 8px; gap: 6px; }
+  .shortcut strong { font-size: 15px; letter-spacing: -.025em; }
+  .shortcut span span { max-width: 58%; font-size: 12px; line-height: 1.22; }
+  .shortcut img {
+    left: auto;
+    width: min(79%, 168px);
+    height: auto;
+    max-height: 100%;
+    object-position: right bottom;
+    mask-image: linear-gradient(90deg, transparent 37%, black 55%);
+  }
+
+  .hero {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+    padding: 14px 10px 10px;
+    gap: 5px 8px;
+    min-height: 186px;
+    border-radius: 10px;
+  }
+  .heroCopy { display: contents; }
+  .hero > img {
+    inset: 0 auto auto 20%;
+    width: 92%;
+    object-fit: cover;
+    height: calc(100% - 52px);
+    max-height: none;
+    object-position: 52% 56%;
+    mask-image: linear-gradient(90deg, transparent 21%, #0002 32%, black 48%);
+  }
+  .hero::before { display: none; }
+  .heroCopy > :is(h2,strong,p) { grid-column: 1 / -1; width: fit-content; max-width: 58%; }
+  .workspace .hero h2 { font-size: 14px; }
+  .hero strong, .hero strong[data-long] { font-size: clamp(18px, 5.3vw, 25px); }
+  .hero .heroCopy > p { align-self: start; max-width: 49%; font-size: 13px; gap: 6px; }
+  .hero p::before { width: 8px; height: 8px; }
+  .hero :is(.resume,.create) {
+    position: static;
+    grid-row: 4;
+    align-self: stretch;
+    padding: 5px 6px;
+    min-height: 46px;
+    width: 100%;
+    font-size: 14px;
+    line-height: 1.2;
+    margin-top: 6px;
+    gap: 4px;
+    border-radius: 6px;
+  }
+  .hero:not(:has(.resume,.create)) { grid-template-rows: auto auto 1fr; }
+  .hero:not(:has(.resume)) .create, .hero:not(:has(.create)) .resume { grid-column: 1 / -1; }
+  .task { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 6px; padding: 8px; min-height: 54px; }
+  .task > span:last-child { width: auto; font-size: 13px; max-width: 38vw; text-align: right; }
+}
+
+@media (width < 40rem) {
+  .productRow { column-gap: 8px; --mobile-card-width: 142px; }
+  .workspace > section { padding: 6px; }
+  .workspace h2 { font-size: 17px; }
+  .workspace [data-dashboard-section-heading] > :last-child { width: 100%; justify-content: space-between; }
+}
+
+@media (width < 22rem) {
+  .shortcut span span { font-size: 11px; }
+  .hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(44px, 1fr) auto auto; }
+  .hero :is(.resume,.create) { grid-row: auto; }
+  .hero > img { height: 124px; }
 }

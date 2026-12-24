@@ -30,7 +30,7 @@ export function ProductGrid({ productSlots, capabilities, catalogState, commerci
   const favorites = new Set(favoriteProductIds);
   const returnTarget = returnTargetOverride ?? buildCatalogHref(catalogState);
   return (
-    <CatalogProductGridFrame className={catalogState.search ? "grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))]!" : ""}>
+    <CatalogProductGridFrame className={catalogState.search ? "sm:grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))]!" : ""}>
       {products.map((product, index) => productSlots?.[product.id]?.replacement
         ? <Fragment key={product.id}>{productSlots[product.id].replacement}</Fragment>
         : (

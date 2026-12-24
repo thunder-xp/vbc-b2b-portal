@@ -40,9 +40,11 @@ export function DashboardProductCarousel<Cursor>({ items, next, heading, action,
     const element = row.current;
     if (!element || typeof ResizeObserver === "undefined") return;
     const measure = () => {
-      const gap = parseFloat(getComputedStyle(element).columnGap) || 0;
-      const cardWidth = 228;
-      setCapacity(Math.max(1, Math.min(5, Math.floor((element.clientWidth + gap) / (cardWidth + gap)))));
+      const style = getComputedStyle(element);
+      const gap = parseFloat(style.columnGap) || 0;
+      const mobileWidth = parseFloat(style.getPropertyValue("--mobile-card-width"));
+      const cardWidth = mobileWidth || 228;
+      setCapacity(Math.max(1, Math.min(mobileWidth ? 2 : 5, Math.floor((element.clientWidth + gap) / (cardWidth + gap)))));
     };
     measure();
     const observer = new ResizeObserver(measure);
