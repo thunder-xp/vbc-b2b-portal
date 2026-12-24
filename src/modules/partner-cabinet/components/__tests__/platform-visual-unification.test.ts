@@ -72,7 +72,8 @@ describe("partner platform visual unification contract", () => {
     expect(layout).toContain(".workspace, .rail { display: contents; }");
     expect(layout).not.toContain("data-opportunity-zone");
     expect(layout).toContain('@container partner-page (min-width: 60rem)');
-    expect(layout).toContain("grid-column: 1 / -1;");
+    expect(dashboard).toContain('<h1 className="sr-only">');
+    expect(dashboard).not.toContain("<header");
     expect(layout).not.toContain("opportunities");
     expect(dashboard).not.toContain("purchase-opportunities");
     expect(dashboard).not.toContain("dismissDashboardAttentionAction");

@@ -29,14 +29,15 @@ describe("compact catalog layout", () => {
     expect(merchandising).not.toContain("grid-cols-4");
   });
 
-  it("keeps compact identity, pricing, stock, quantity, and optimized imagery", () => {
+  it("keeps compact identity, pricing, stock, one-click action, and optimized imagery", () => {
     expect(card).toContain("line-clamp-2");
     expect(card).toContain("ProductPricingBlock");
-    expect(card).toContain("CatalogQuantityCartAction");
+    expect(card).toContain("selectedQuantity={1}");
+    expect(card).not.toContain("CatalogQuantityCartAction");
     expect(card).toContain("20vw");
     expect(card).toContain("CatalogCardImage");
-    expect(card).toContain('className="truncate');
-    expect(card).toContain("line-clamp-2 h-10");
+    expect(card).toContain("data-product-number>{product.sku}");
+    expect(card).toContain("[overflow-wrap:anywhere]");
     expect(cardFrame).toContain('compact ? "h-12" : "h-[5.75rem]"');
     expect(cardFrame).toContain('compact ? "h-8" : "h-9"');
     expect(card).toContain("MerchandisingBadgeOverlay");

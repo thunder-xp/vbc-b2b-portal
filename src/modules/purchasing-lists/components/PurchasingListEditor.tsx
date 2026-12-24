@@ -183,7 +183,7 @@ export function PurchasingListEditor({
     </section> : <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 bg-white">
       {lines.map((line, index) => {
         const cartDisabledReason = line.cartAdmissionBlocker === "PRODUCT_UNAVAILABLE" ? line.stateLabel : null;
-        return <PurchasingListProductRow cartAvailable cartDisabled={pending || Boolean(cartDisabledReason)} cartDisabledReason={cartDisabledReason} cartState={rowCartFeedback?.itemId === line.id ? rowCartFeedback.state : "idle"} editable={editable} first={index === 0} key={line.id} last={index === lines.length - 1} line={line} locale={locale}
+        return <PurchasingListProductRow favorite={initial.isSystemFavorites} cartAvailable cartDisabled={pending || Boolean(cartDisabledReason)} cartDisabledReason={cartDisabledReason} cartState={rowCartFeedback?.itemId === line.id ? rowCartFeedback.state : "idle"} editable={editable} first={index === 0} key={line.id} last={index === lines.length - 1} line={line} locale={locale}
         onAddToCart={() => addLineToCart(line)}
         onMove={(direction) => move(index, direction)}
         onQuantity={(quantity) => { setRowCartFeedback((current) => current?.itemId === line.id ? null : current); setLines((current) => current.map((item) => item.id === line.id ? { ...item, quantity } : item)); }}

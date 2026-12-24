@@ -7,7 +7,8 @@ import { FavoriteProductButton } from "../../purchasing-lists/components/Favorit
 import type { CatalogProductCardDto } from "../services";
 import { CatalogSearchDetails } from "./CatalogSearchDetails";
 import { CatalogCardImage } from "./CatalogCardImage";
-import { CatalogQuantityCartAction } from "./CatalogQuantityCartAction";
+import { AddToCartButton } from "../../orders/components/AddToCartButton";
+import styles from "./ProductCard.module.css";
 import { ProductPricingBlock } from "./ProductPricingBlock";
 import { ProductAvailabilityBlock } from "./ProductAvailabilityBlock";
 import { ProductComparisonAction } from "./ProductComparisonAction";
@@ -47,15 +48,28 @@ export function ProductCard({ slot, analyticsEventName, analyticsSurface, cartSu
     </div>
   );
 
+  const quickCart = !slot && capabilities.canAddToOrder && Boolean(commercialView?.partnerPrice);
   return <CatalogProductCardFrame
-    actions={slot ? slot.actions : capabilities.canAddToOrder && commercialView?.partnerPrice ? <CatalogQuantityCartAction productId={product.id} sourceSurface={analyticsSurface ?? (searchResult ? "catalog_search" : "product_card")} cartRoute={analyticsSurface?.startsWith("dashboard") ? "/cabinet" : undefined} successEventName={cartSuccessEventName} /> : <Link className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-emerald-700 text-sm font-semibold text-emerald-700" href={productHref} prefetch={false}>{copy.details}</Link>}
+    className={variant === "cobuy" ? `${styles.card} ${styles.compact}` : styles.card}
+    actionsClassName={quickCart ? styles.buy : undefined}
+    actions={slot ? slot.actions : quickCart ? (
+      <AddToCartButton
+        productId={product.id}
+        selectedQuantity={1}
+        origin={{
+          route: analyticsSurface?.startsWith("dashboard") ? "/cabinet" : "/cabinet/catalog",
+          sourceSurface: analyticsSurface ?? (searchResult ? "catalog_search" : "product_card"),
+          successEventName: cartSuccessEventName,
+        }}
+      />
+    ) : <Link className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-emerald-700 text-sm font-semibold text-emerald-700" href={productHref} prefetch={false}>{copy.details}</Link>}
     availability={capabilities.showStock ? <ProductAvailabilityBlock locale={locale} stock={commercialView?.stock} /> : null}
     commercial={capabilities.showPrice ? slot?.commercial ?? <ProductPricingBlock commercialView={commercialView} locale={locale} showPartnerPrice={capabilities.showPartnerPrice} showRetailPrice={variant === "cobuy" ? false : capabilities.showRetailPrice} /> : null}
     context={slot ? slot.context : searchResult ? <CatalogSearchDetails locale={locale} product={product} /> : contextLine ? <p className="line-clamp-2 min-h-8 text-xs text-zinc-500">{contextLine}</p> : null}
     media={media}
     searchResult={searchResult}
-    metadata={<p className="truncate text-[11px] font-medium uppercase text-zinc-500" title={`SKU ${product.sku}`}>SKU {product.sku}{searchResult && product.brand?.name ? ` · ${product.brand.name}` : ""}</p>}
-    title={<Link data-search-product={searchResult ? product.id : undefined} className="line-clamp-2 h-10 rounded-sm text-sm font-semibold leading-5 text-zinc-950 outline-none hover:text-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500" href={productHref} prefetch={false} title={product.name}>{product.name}</Link>}
+    metadata={<p className={styles.sku} data-product-number>{product.sku}</p>}
+    title={<Link data-search-product={searchResult ? product.id : undefined} className="block rounded-sm text-base font-bold leading-5 [overflow-wrap:anywhere] text-zinc-950 outline-none hover:text-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500" href={productHref} prefetch={false} title={product.name}>{product.name}</Link>}
     density={variant === "cobuy" ? "compact" : "comfortable"}
   />;
 }

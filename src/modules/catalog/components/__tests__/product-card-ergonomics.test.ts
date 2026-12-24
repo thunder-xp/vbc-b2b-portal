@@ -14,7 +14,8 @@ const availability = source("src/modules/catalog/components/ProductAvailabilityB
 describe("product card ergonomics contracts", () => {
   it("keeps deterministic identity, commercial, availability, and action zones", () => {
     expect(card).toContain("aspect-[4/3]");
-    expect(card).toContain("line-clamp-2 h-10");
+    expect(card).toContain("[overflow-wrap:anywhere]");
+    expect(cardFrame).toContain("actionsClassName");
     expect(cardFrame).toContain('compact ? "h-12" : "h-[5.75rem]"');
     expect(cardFrame).toContain('compact ? "h-8" : "h-9"');
     expect(cardFrame).toContain('compact ? "pt-2" : "pt-3"');

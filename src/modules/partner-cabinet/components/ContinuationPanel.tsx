@@ -9,11 +9,13 @@ import styles from "./OperationalDashboard.module.css";
 
 type Task = { title: string; status: string; action: string; href: string };
 
-export function ContinuationPanel({ locale, proposal, draft, canUseCart, children }: {
+export function ContinuationPanel({ locale, proposal, draft, canUseCart, catalogHref, createEstimate, children }: {
   locale: PartnerLocale;
   proposal: (Task & { type: string; resumeCartId?: string }) | null;
   draft: Task | null;
   canUseCart: boolean;
+  catalogHref?: string | null;
+  createEstimate: ReactNode;
   children: ReactNode;
 }) {
   const { active, name, busy } = useCartWorkspace();
@@ -28,21 +30,39 @@ export function ContinuationPanel({ locale, proposal, draft, canUseCart, childre
   const resume = proposal?.type === "resume_checkout";
   const offer = resume && (!cart || active?.id !== proposal.resumeCartId) ? null : proposal;
   const primary = offer ?? cart ?? draft;
-  if (!primary) return null;
-  const rows = [cart, draft].filter((item): item is Task => !!item && item.href !== primary.href);
+  if (!primary && !catalogHref && !createEstimate) return null;
+  const rows = [cart, draft].filter((item): item is Task => !!item && item.href !== primary?.href);
   return (
     <div className={styles.continueWork} data-dashboard-section="priority-work">
       <section className={styles.hero} aria-labelledby="continue-work">
         {children}
-        <h2 id="continue-work">{ro ? "Continuă lucrul" : "Продолжить работу"}</h2>
-        <strong>{primary.title}</strong>
-        <p>{primary.status}</p>
-        <DashboardTrackedLink className={styles.resume} href={primary.href}
-          eventName="dashboard_continue_work_clicked"
-          sourceSurface={primary === cart || (offer && resume) ? "dashboard_cart" : "dashboard_estimate"}
-          metadataSafe={offer ? { opportunityType: offer.type } : undefined}>
-          {primary.action}
-        </DashboardTrackedLink>
+        <div className={styles.heroCopy}>
+          {primary ? (
+            <>
+              <h2 id="continue-work">{ro ? "Continuă lucrul" : "Продолжить работу"}</h2>
+              <strong data-long={primary.title.length > 18 || undefined}>{primary.title}</strong>
+              <p>{primary.status}</p>
+              <DashboardTrackedLink className={styles.resume} href={primary.href}
+                eventName="dashboard_continue_work_clicked"
+                sourceSurface={primary === cart || (offer && resume) ? "dashboard_cart" : "dashboard_estimate"}
+                metadataSafe={offer ? { opportunityType: offer.type } : undefined}>
+                {primary.action}
+              </DashboardTrackedLink>
+            </>
+          ) : (
+            <>
+              <h2 id="continue-work">{ro ? "Începe lucrul" : "Начать работу"}</h2>
+              <strong>{catalogHref ? (ro ? "Alege echipamente" : "Подберите оборудование") : (ro ? "Devize și oferte" : "Сметы и КП")}</strong>
+              {catalogHref && (
+                <DashboardTrackedLink className={styles.resume} href={catalogHref}
+                  eventName="dashboard_quick_action_clicked" sourceSurface="dashboard_shortcuts">
+                  {ro ? "Deschide catalogul" : "Открыть каталог"}
+                </DashboardTrackedLink>
+              )}
+            </>
+          )}
+        </div>
+        {createEstimate}
       </section>
       {rows.map((task) => {
         const Icon = task === cart ? ShoppingCart : FileText;

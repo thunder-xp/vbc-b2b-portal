@@ -1,11 +1,14 @@
 import type { WorkspaceHomeDto } from "../services";
-import { partnerText, type PartnerLocale } from "../../partner-locale";
+import Image from "next/image";
+import { Plus } from "lucide-react";
+import { getEstimatesCopy, partnerText, type PartnerLocale } from "../../partner-locale";
 import { ContinuationPanel } from "./ContinuationPanel";
-import { CameraDrawing } from "./CameraDrawing";
+import { DashboardTrackedLink } from "./DashboardTrackedLink";
+import styles from "./OperationalDashboard.module.css";
 
 export function DashboardContinuation({ locale, workspace }: { locale: PartnerLocale; workspace: WorkspaceHomeDto }) {
   const { capabilities, continuationItems, estimateSalesOpportunities } = workspace;
-  const available = new Set(capabilities.navigation.filter((item) => item.availability === "available" && item.href).map((item) => item.key));
+  const available = new Map(capabilities.navigation.filter((item) => item.availability === "available" && item.href).map((item) => [item.key, item.href]));
   const estimates = capabilities.canViewEstimates && available.has("proposals");
   const offer = estimates ? estimateSalesOpportunities?.[0] : undefined;
   const draft = estimates && continuationItems?.find((item) => item.kind === "estimate" && item.id !== offer?.estimateId);
@@ -14,6 +17,13 @@ export function DashboardContinuation({ locale, workspace }: { locale: PartnerLo
   return (
     <ContinuationPanel
       locale={locale}
+      catalogHref={available.get("catalog")}
+      createEstimate={estimates && canEdit ? (
+        <DashboardTrackedLink className={styles.create} href="/cabinet/estimates/new"
+          eventName="dashboard_quick_action_clicked" sourceSurface="dashboard_shortcuts">
+          <Plus aria-hidden size={19} strokeWidth={3} />{getEstimatesCopy(locale).newEstimate}
+        </DashboardTrackedLink>
+      ) : null}
       canUseCart={available.has("cart") && capabilities.productCard.canAddToOrder}
       proposal={offer ? {
         title: offer.estimateNumber?.trim() || offer.proposalName?.trim() || (locale === "ro" ? "Ofertă" : "Предложение"),
@@ -30,7 +40,7 @@ export function DashboardContinuation({ locale, workspace }: { locale: PartnerLo
         href: draft.href,
       } : null}
     >
-      <CameraDrawing />
+      <Image src="/images/partner/workspace-v2/campus.webp" alt="" width={1849} height={851} loading="eager" fetchPriority="high" unoptimized />
     </ContinuationPanel>
   );
 }
