@@ -1,0 +1,24 @@
+{
+  "name": "novotech-video-factory",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "video:doctor": "node factory.mjs doctor",
+    "video:capture": "node factory.mjs capture",
+    "video:preview": "node factory.mjs preview",
+    "video:render": "node factory.mjs render",
+    "video:scene": "node factory.mjs scene",
+    "video:verify": "node factory.mjs verify"
+  },
+  "devDependencies": {
+    "@ffmpeg-installer/ffmpeg": "1.1.0",
+    "@ffprobe-installer/ffprobe": "2.1.2",
+    "@napi-rs/canvas": "0.1.100",
+    "esbuild": "0.28.1",
+    "lightningcss": "1.32.0",
+    "postcss": "8.5.23",
+    "@tailwindcss/postcss": "4.3.2",
+    "playwright-core": "1.62.1"
+  }
+}

@@ -1,0 +1,83 @@
+[
+  [
+    "intro",
+    7.5,
+    7.3,
+    "Больше времени для вашего бизнеса",
+    "Mai mult timp pentru afacerea dumneavoastră",
+    "Сколько времени вы ежедневно тратите|на поиск оборудования, уточнение цен|и подготовку коммерческих предложений?",
+    "Cât timp dedicați zilnic|căutării echipamentelor, verificării prețurilor|și pregătirii ofertelor comerciale?"
+  ],
+  [
+    "dashboard",
+    8,
+    9,
+    "Всё в одном кабинете",
+    "Totul într-un singur cont",
+    "NOVOTECH B2B объединяет всё необходимое|для работы с оборудованием и закупками|в одном личном кабинете.",
+    "NOVOTECH B2B reunește într-un singur cont|toate instrumentele de care aveți nevoie|pentru selectarea și achiziția echipamentelor."
+  ],
+  [
+    "search",
+    9.5,
+    10,
+    "Поиск • Цены • Наличие",
+    "Căutare • Prețuri • Stoc",
+    "Найдите нужное оборудование|по модели или характеристикам.|Проверьте свою цену, наличие на складе|и ожидаемые поступления.",
+    "Găsiți echipamentele necesare|după model sau caracteristici.|Verificați prețul dumneavoastră,|disponibilitatea în stoc și livrările așteptate."
+  ],
+  [
+    "cart",
+    10,
+    10.7,
+    "Закупки из любой точки",
+    "Comandați de oriunde",
+    "Добавляйте товары в корзину|и оформляйте закупку прямо в кабинете —|в офисе или на объекте|со своего смартфона.",
+    "Adăugați produsele în coș|și plasați comanda direct din cont,|fie că sunteți la birou sau pe teren,|de pe telefonul mobil."
+  ],
+  [
+    "repeat",
+    9,
+    9.1,
+    "Повторная закупка",
+    "Repetați rapid comenzile",
+    "Регулярно приобретаете одинаковое оборудование?|Используйте историю закупок|и повторяйте предыдущие заказы|за несколько действий.",
+    "Achiziționați frecvent aceleași echipamente?|Consultați istoricul achizițiilor|și repetați comenzile anterioare|în doar câțiva pași."
+  ],
+  [
+    "estimate",
+    16.5,
+    16.3,
+    "От подбора оборудования до готового КП",
+    "De la selectarea echipamentelor la oferta comercială",
+    "Подготовьте смету для своего клиента.|Добавьте оборудование,|стоимость монтажных работ и собственную наценку.|Сформируйте готовое коммерческое предложение|и отправьте его заказчику.",
+    "Pregătiți un deviz pentru clientul dumneavoastră.|Adăugați echipamentele,|costul lucrărilor de instalare și adaosul comercial.|Generați oferta comercială|și transmiteți-o clientului."
+  ],
+  [
+    "multi",
+    9,
+    9.5,
+    "Каждый проект под контролем",
+    "Fiecare proiect sub control",
+    "Ведёте несколько объектов одновременно?|Создавайте отдельные корзины для каждого проекта|и продолжайте работу в удобное время.",
+    "Lucrați la mai multe proiecte simultan?|Creați coșuri separate pentru fiecare proiect|și continuați lucrul atunci când vă este convenabil."
+  ],
+  [
+    "finance",
+    9.5,
+    9,
+    "Заказы • Документы • Финансы",
+    "Comenzi • Documente • Finanțe",
+    "Контролируйте свои заказы, документы,|взаиморасчёты и доступный кредитный лимит|в одном кабинете.",
+    "Urmăriți comenzile, documentele,|situația financiară și limita de credit disponibilă,|direct din contul dumneavoastră."
+  ],
+  [
+    "final",
+    10,
+    10.3,
+    "Больше времени для вашего бизнеса",
+    "Mai mult timp pentru afacerea dumneavoastră",
+    "NOVOTECH B2B.|Больше времени для ваших клиентов|и развития вашего бизнеса.|Начните работу на сайте nsd.md.",
+    "NOVOTECH B2B.|Mai mult timp pentru clienți|și pentru dezvoltarea afacerii dumneavoastră.|Începeți acum pe nsd.md."
+  ]
+]
