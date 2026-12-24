@@ -20,11 +20,11 @@ export function ProductPricingBlock({ commercialView, locale = "ru", showPartner
     {showRetailPrice ? <ListPrice emphasized={!showPartnerPrice} label={copy.retailPrice} missingValue={copy.pricePending} value={prices.retailPriceMdl?.formattedAmount} /> : null}
     {showRetailPrice && prices.msrpPriceUsd ? <ListPrice label={copy.msrp} missingValue={copy.pricePending} value={prices.msrpPriceUsd.formattedAmount} /> : null}
   </div>;
-  if (variant === "card") return <div className={styles.prices}>
-    {showPartnerPrice ? <CardPrice row="partner" emphasized hideLabel label={copy.partnerPrice} mdlEquivalentLabel={copy.mdlEquivalent} missingValue={copy.pricePending} secondaryValue={partnerMdlEquivalent(commercialView, copy.mdlUnavailable)} value={prices.partnerPrice?.formattedAmount} /> : null}
-    {showRetailPrice ? <CardPrice row="retail" emphasized={!showPartnerPrice} label={copy.retailPrice} missingValue={copy.pricePending} secondary={showPartnerPrice} value={prices.retailPriceMdl?.formattedAmount} /> : null}
-    {showRetailPrice && prices.msrpPriceUsd ? <CardPrice row="msrp" label={copy.msrp} missingValue={copy.pricePending} secondary value={prices.msrpPriceUsd.formattedAmount} /> : null}
-  </div>;
+  if (variant === "card") return <PartnerCardPrices
+    locale={locale} showPartnerPrice={showPartnerPrice} showRetailPrice={showRetailPrice}
+    partner={prices.partnerPrice?.formattedAmount} equivalent={partnerMdlEquivalent(commercialView, copy.mdlUnavailable)}
+    retail={prices.retailPriceMdl?.formattedAmount} msrp={prices.msrpPriceUsd?.formattedAmount}
+  />;
 
   return <div className="overflow-hidden border border-zinc-200 bg-white">
     <div className={`grid ${showPartnerPrice ? "sm:grid-cols-2 xl:grid-cols-5" : "sm:grid-cols-2"}`}>
@@ -34,6 +34,23 @@ export function ProductPricingBlock({ commercialView, locale = "ru", showPartner
       {showPartnerPrice ? <DetailMetric label={copy.grossProfit} missingValue={copy.pricePending} value={commercialView?.commercialOpportunity?.formattedGrossProfitMdl} /> : null}
       {showPartnerPrice ? <DetailMetric label={copy.markup} missingValue={copy.pricePending} value={commercialView?.commercialOpportunity?.formattedMarkup} /> : null}
     </div>
+  </div>;
+}
+
+export function PartnerCardPrices({ locale, showPartnerPrice, showRetailPrice, partner, equivalent, retail, msrp }: {
+  locale: PartnerLocale;
+  showPartnerPrice: boolean;
+  showRetailPrice: boolean;
+  partner?: string | null;
+  equivalent?: string | null;
+  retail?: string | null;
+  msrp?: string | null;
+}) {
+  const copy = getCatalogCopy(locale);
+  return <div className={styles.prices}>
+    {showPartnerPrice ? <CardPrice row="partner" emphasized hideLabel label={copy.partnerPrice} mdlEquivalentLabel={copy.mdlEquivalent} missingValue={copy.pricePending} secondaryValue={equivalent} value={partner} /> : null}
+    {showRetailPrice ? <CardPrice row="retail" emphasized={!showPartnerPrice} label={copy.retailPrice} missingValue={copy.pricePending} secondary={showPartnerPrice} value={retail} /> : null}
+    {showRetailPrice && msrp ? <CardPrice row="msrp" label={copy.msrp} missingValue={copy.pricePending} secondary value={msrp} /> : null}
   </div>;
 }
 

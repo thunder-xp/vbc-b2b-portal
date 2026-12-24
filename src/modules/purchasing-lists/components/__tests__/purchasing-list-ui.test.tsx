@@ -43,6 +43,25 @@ describe("purchasing list UI", () => {
     expect(rowCartAction(container)).toBeEnabled();
   });
 
+  it("uses the partner card on mobile with existing prices, stock and one kit action", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      const initial = detail();
+      Object.assign(initial.lines[0], { currentPartnerPriceMdl: "200 MDL", currentMsrpPriceUsd: "$50", stockStatus: "in_stock" });
+      const { container } = render(<PurchasingListEditor initial={initial} />);
+      const card = within(screen.getByRole("article"));
+      for (const price of ["$10.00", "200 MDL", "1 000 MDL", "$50"]) expect(card.getByText(price)).toBeVisible();
+      expect(card.getByText(/5 шт/)).toBeVisible();
+      expect(card.getByRole("spinbutton")).not.toBeVisible();
+      await userEvent.click(container.querySelector<HTMLButtonElement>("[data-product-card-primary-action]")!);
+      await waitFor(() => expect(actions.addPurchasingListToCartAction).toHaveBeenCalledExactlyOnceWith({
+        listId: initial.id, requestKey: expect.any(String), selections: [{ itemId: initial.lines[0].id, quantity: 2 }],
+      }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("adds one kit row with its current quantity through the existing list-to-cart action", async () => {
     const initial = detail();
     initial.lines[0].availableStock = 10;

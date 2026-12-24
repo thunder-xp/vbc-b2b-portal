@@ -121,7 +121,7 @@ async function renderEstimatesPage({
           />
           <span className="sr-only">{copy.search}</span>
           <input
-            className="h-10 w-full rounded-md border border-zinc-300 pl-9 pr-3 text-sm"
+            className="h-10 w-full rounded-md border border-zinc-300 pl-9 pr-3 text-sm max-lg:[--partner-control-padding-start:36px]"
             defaultValue={query.search}
             name="search"
             placeholder={copy.searchPlaceholder}

@@ -1,3 +1,4 @@
+import type { ProductCommercialViewDto } from "../pricing-inventory";
 import type { CommercialProductState } from "../pricing-inventory/services";
 import type { LiveCommerceSelectionAddDetail, LiveCommerceSelectionProduct } from "../catalog/services/live-commerce-selection";
 
@@ -11,6 +12,9 @@ export type PurchasingListLineDto = Omit<
   "sourceUnitPrice" | "sourceCurrencyCode"
 > & {
   currentPartnerPrice?: string | null;
+  currentPartnerPriceMdl?: string | null;
+  currentMsrpPriceUsd?: string | null;
+  stockStatus?: NonNullable<ProductCommercialViewDto["stock"]>["status"];
   currentPartnerPriceAmount?: number | null;
   currentPartnerCurrencyCode?: string | null;
   currentRetailPrice: string | null;

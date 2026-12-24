@@ -324,11 +324,43 @@ describe("Partner workspace shell", () => {
     expect(screen.getByTestId("partner-header-actions")).toHaveClass("gap-2");
   });
 
-  it("exposes the governed mobile product shortcut without adding a navigation item", () => {
-    render(<PartnerHeader context={context} />);
-
-    expect(screen.getByRole("link", { name: "Найти товар" })).toHaveAttribute("href", "/cabinet/quick-order");
+  it("uses the existing global search and keeps quick order under the governed actions", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<PartnerHeader context={{ ...context, quickActions: [
+      { key: "quick_product_selection", label: "Быстрый подбор товаров", href: "/cabinet/quick-order" },
+    ] }} />);
+    expect(container.querySelector("[data-mobile-brand]")).toHaveTextContent("NOVOTECH");
+    expect(container.querySelectorAll("#partner-global-search")).toHaveLength(1);
+    expect(container.querySelector("[data-quick-product]")).toBeNull();
+    await user.click(container.querySelector<HTMLElement>('[data-header-control="quick-action"]')!);
+    expect(screen.getByRole("menuitem", { name: "Быстрый подбор товаров" })).toHaveAttribute("href", "/cabinet/quick-order");
     expect(navigation.some((item) => item.href === "/cabinet/quick-order")).toBe(false);
+  });
+
+  it.each([
+    ["/cabinet", "Главная"],
+    ["/cabinet/catalog/camera", "Каталог"],
+    ["/cabinet/cart", "Корзина: 7 ед."],
+    ["/cabinet/estimates/new", "Сметы"],
+  ])("highlights one mobile destination at %s", (path, label) => {
+    pathname = path;
+    const { container } = render(<PartnerMobileNavigation cartItemCount={7} hasWorkspaceAccess navigation={navigation} />);
+    const bar = container.querySelector("[data-partner-bottom]")!;
+    expect(bar.children).toHaveLength(5);
+    expect(bar.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(screen.getByRole("link", { name: label })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Каталог" })).toHaveAttribute("href", "/cabinet/catalog?view=all");
+    expect(bar.querySelector("[data-mobile-cart-count]")).toHaveTextContent("7");
+  });
+
+  it("omits unavailable, missing and inaccessible mobile destinations", () => {
+    const items = navigation.filter(item => item.key !== "cart").map(item =>
+      item.key === "catalog" ? { ...item, href: null } : item);
+    const { container, rerender } = render(<PartnerMobileNavigation hasWorkspaceAccess navigation={items} />);
+    expect(container.querySelectorAll("[data-partner-bottom] a")).toHaveLength(2);
+    rerender(<PartnerMobileNavigation hasWorkspaceAccess={false} navigation={navigation} />);
+    expect(container.querySelectorAll("[data-partner-bottom] a")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Открыть навигацию" })).toBeVisible();
   });
 
   it.each(["catalog", "cart"])("requires a usable %s href before linking quick order", (key) => {

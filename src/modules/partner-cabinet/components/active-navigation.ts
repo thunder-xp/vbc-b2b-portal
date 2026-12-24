@@ -1,5 +1,7 @@
 import type { WorkspaceNavigationItem } from "../services/workspace-capability.service";
 
+export const fullCatalogHref = "/cabinet/catalog?view=all";
+
 export function productNavigationAccess(navigation: readonly WorkspaceNavigationItem[]) {
   const available = (key: "catalog" | "cart") =>
     navigation.some((item) => item.key === key && item.availability === "available" && item.href);

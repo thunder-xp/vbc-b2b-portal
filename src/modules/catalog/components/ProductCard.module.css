@@ -212,11 +212,6 @@ article.card {
 .stock[data-stock="expected"] { background: #e8f2ff; color: #1456a0; }
 .stock[data-stock="out_of_stock"] { background: #fdebec; color: #b42332; }
 
-@media (max-width: 639px) {
-  article.card { --card-inset: 11px; }
-  .primary, .card [data-special-price] { font-size: 22px; }
-}
-
 /* Touch has a full-size, in-flow button before hydration. */
 .buy {
   background: var(--surface, white);
@@ -298,4 +293,45 @@ article.card {
     transition: none;
     transform: none !important;
   }
+}
+
+[data-saved-cards]:has(.card) { row-gap: 0; }
+[data-saved-cards] > li:has(> .card) {
+  display: grid;
+  min-width: 0;
+  grid-row: span 8;
+  grid-template-rows: subgrid;
+  margin-bottom: 10px;
+}
+[data-saved-cards] > li > .card { grid-row: span 8; grid-template-rows: subgrid; }
+
+@media (width < 40rem) {
+  :global(.grid):has(> .card) { gap: 0 8px; }
+  article.card { --card-inset: 9px; padding-bottom: 8px; }
+  .card .media { aspect-ratio: 1.16; }
+  .card .media [data-product-thumbnail] { padding: 9% 5% 13%; }
+  .card .number { bottom: 5px; font-size: 11px; }
+  .card .media [data-merchandising-badge] {
+    min-height: 20px;
+    padding-inline: 5px;
+    line-height: 1.15;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+  .card .media > :global(.pointer-events-none) { left: 5px; top: 5px; max-width: calc(100% - 44px); }
+  .card .media [data-product-card-image-actions] { right: 0; top: 0; }
+  .card .media [data-product-card-image-actions] button svg { width: 18px; height: 18px; }
+  .card [data-card-title] { font-size: 14px; line-height: 1.25; margin: 8px 0 6px; }
+  .card .primary, .card [data-special-price] { font-size: 20px; line-height: 1.35; }
+  .card .equivalent { font-size: 13px; }
+  .card [data-price-row="partner"] .amounts { height: 100%; align-content: space-between; }
+  .card .amount { font-size: 13px; }
+  .card :is(.amounts,.secondary) { gap: 2px 4px; }
+  .card .secondary { margin-top: 5px; }
+  .card .stock { margin: 8px -4px 0; padding: 4px; min-height: 28px; }
+  .card .buy { margin: var(--panel-margin, 8px calc(-1 * var(--card-inset) - 1px) -9px); }
+  .card .buy [data-product-card-primary-action] { font-size: 15px; height: 46px; }
+}
+@media (22rem <= width < 40rem) {
+  :global(.grid):has(> .card) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

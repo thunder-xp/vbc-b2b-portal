@@ -222,6 +222,20 @@ describe("PurchasingListService", () => {
   it("loads favorite membership through one bounded repository call", async () => { const result = await service.listFavoriteProductIds(USER, [PRODUCT, PRODUCT]); expect(result).toEqual([PRODUCT]); expect(repository.listFavoriteProductIds).toHaveBeenCalledWith(COMPANY, [PRODUCT]); });
   it("toggles a favorite only after validating current catalog visibility", async () => { await service.setFavorite(USER, PRODUCT, true); expect(catalog.getProductsByIds).toHaveBeenCalledWith(USER, [PRODUCT]); expect(repository.setFavorite).toHaveBeenCalledWith(COMPANY, PRODUCT, true); });
 
+  it("reuses the batch projection for mobile prices and omits unavailable commercial data", async () => {
+    const view = commercial();
+    const mdl = { ...view.partnerPrice, currencyCode: "MDL", formattedAmount: "200 MDL", amount: 200 };
+    const withPrices = { ...view, partnerPriceMdl: mdl, retailPrice: mdl, msrpPriceUsd: view.partnerPrice };
+    vi.mocked(pricing.getProductCommercialViews).mockResolvedValueOnce([withPrices]);
+    const detail = await service.getDetail(USER, LIST);
+    expect(detail.lines[0]).toMatchObject({ currentPartnerPriceMdl: "200 MDL", currentMsrpPriceUsd: "$10.00", stockStatus: "in_stock" });
+    expect(pricing.getProductCommercialViews).toHaveBeenCalledOnce();
+    vi.mocked(pricing.getProductCommercialViews).mockResolvedValueOnce([{ ...withPrices, partnerPrice: null, retailPrice: null }]);
+    const limited = await service.getDetail(USER, LIST);
+    expect(limited.lines[0].currentPartnerPriceMdl).toBeUndefined();
+    expect(limited.lines[0].currentMsrpPriceUsd).toBeUndefined();
+  });
+
   it("classifies an inactive product", async () => { vi.mocked(catalog.getProductsByIds).mockResolvedValue([]); const result = await service.getDetail(USER, LIST); expect(result.lines[0].state).toBe("inactive"); });
   it("classifies missing partner price", async () => { vi.mocked(pricing.getProductCommercialViews).mockResolvedValue([{ ...commercial(), partnerPrice: null }]); const result = await service.getDetail(USER, LIST); expect(result.lines[0].state).toBe("missing_price"); });
   it("admits price and FX review changes while preserving the current governed price", async () => { vi.mocked(repository.findById).mockResolvedValue(record({ items: [{ ...record().items[0], sourceUnitPrice: 9, sourceCurrencyCode: "MDL" }] })); const detail = await service.getDetail(USER, LIST); expect(detail.lines[0]).toMatchObject({ state: "price_changed", canConvert: true, canAddToCart: true, currentPartnerPriceAmount: 10, currentPartnerCurrencyCode: "USD" }); const result = await service.addToCart(USER, { listId: LIST, requestKey: REQUEST }); expect(result.added).toBe(1); expect(repository.mergeIntoCart).toHaveBeenCalledOnce(); });

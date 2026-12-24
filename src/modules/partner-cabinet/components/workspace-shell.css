@@ -40,3 +40,128 @@
   [data-workspace-drawer][open], [data-workspace-drawer][open]::backdrop, [data-navigation-panel="open"],
   [data-operational-dashboard] [data-cart-confirmed="true"] { animation: none; }
 }
+
+/* Mobile workspace. Selection lives beside the portal, so share offsets on body. */
+@media (width < 64rem) {
+  body:has([data-partner-bottom]) {
+    --partner-bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    --selection-space: 0px;
+    --document-space: 0px;
+  }
+
+  body:has([data-partner-bottom]):has([data-testid="live-selection-bar"]) { --selection-space: 84px; }
+  body:has([data-partner-bottom]):has([data-testid="estimate-mobile-action-bar"], [data-smart-dock]) { --document-space: 84px; }
+  [data-partner-main-shell] {
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+    padding-bottom: calc(var(--partner-bottom) + var(--selection-space) + 10px);
+  }
+  html:has([data-partner-bottom]) { scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  [data-partner-content] :is(button, input, textarea, select, a) {
+    scroll-margin-bottom: calc(var(--selection-space) + var(--document-space));
+  }
+  [data-partner-header] {
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 14px 12px;
+    gap: 7px;
+  }
+  [data-mobile-brand] { display: grid; line-height: 1.15; gap: 2px; }
+  [data-mobile-brand] strong { letter-spacing: -.035em; font-size: 21px; color: light-dark(#074fe5, #82baff); }
+  [data-mobile-brand] span { font-size: 12px; color: var(--color-zinc-600); }
+  [data-partner-header] [data-testid="partner-header-actions"] { gap: 3px; }
+  [data-partner-header] [data-header-control="cart"],
+  [data-partner-header] [aria-controls="partner-user-menu"] > svg { display: none; }
+  [data-partner-header] [aria-controls="partner-user-menu"] { padding: 5px; min-width: 44px; }
+  [data-partner-header] #partner-global-search {
+    height: 46px;
+    border-radius: 9px;
+    background: var(--color-zinc-50);
+    font-size: 16px;
+  }
+  [data-partner-header] :is([role="menu"], [role="dialog"]) {
+    top: calc(116px + env(safe-area-inset-top, 0px));
+    max-height: calc(100dvh - 124px - env(safe-area-inset-top, 0px) - var(--partner-bottom));
+    overflow-y: auto;
+  }
+  [data-workspace-drawer] > aside {
+    padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+  [data-drawer-cart] select { margin: 10px 12px 4px; width: calc(100% - 24px); min-height: 44px; }
+
+  [data-partner-bottom] {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 39;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    height: var(--partner-bottom);
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    color: light-dark(#414c60, #cad4e4);
+    background: var(--surface, #fff);
+    border-top: 1px solid var(--partner-line);
+    box-shadow: 0 -3px 14px #071a4510;
+  }
+  [data-partner-bottom] > :is(a,button) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    gap: 3px;
+    font-size: 12px;
+    line-height: 1.2;
+    font-weight: 550;
+  }
+  [data-partner-bottom] > :is(a,button) > span {
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: 44px;
+    height: 30px;
+    border-radius: 14px;
+  }
+  [data-partner-bottom] :is([aria-current="page"],[data-active]) {
+    color: light-dark(#074fe5, #90bdff);
+    font-weight: 650;
+  }
+  [data-partner-bottom] :is([aria-current="page"],[data-active]) > span {
+    background: light-dark(#e8f1ff, #233d65);
+  }
+  [data-partner-bottom] > :focus-visible { outline-offset: -3px; }
+  [data-mobile-cart-count] {
+    position: absolute;
+    top: -4px;
+    left: 62%;
+    min-width: 18px;
+    padding-inline: 4px;
+    border-radius: 10px;
+    background: #d11b34;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+  }
+
+  [data-partner-portal] main :is([data-testid="estimate-mobile-action-bar"],[data-smart-dock]) {
+    bottom: var(--partner-bottom);
+    padding-bottom: 8px !important;
+  }
+  body:has([data-partner-bottom]) [data-testid="live-selection-bar"] {
+    bottom: calc(var(--partner-bottom) + var(--document-space) + 6px);
+  }
+  [data-partner-portal] .fixed.bottom-4 {
+    bottom: calc(var(--partner-bottom) + var(--document-space) + var(--selection-space) + 8px);
+  }
+  body:has(dialog[open], [role="dialog"][aria-modal="true"]) :is([data-partner-bottom], [data-testid="live-selection-bar"]) {
+    visibility: hidden;
+  }
+}
+
+/* Also covers iOS where the keyboard resizes only the visual viewport. */
+@media (width < 64rem) and (any-pointer: coarse) {
+  body:has([data-partner-bottom]):has(:is(input:not([type="checkbox"], [type="radio"], [type="button"]), textarea, [contenteditable="true"]):focus)
+    :is([data-partner-bottom], [data-smart-dock], [data-testid="estimate-mobile-action-bar"], [data-testid="live-selection-bar"]) {
+    visibility: hidden;
+  }
+}

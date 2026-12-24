@@ -1,5 +1,6 @@
 "use client";
 
+import { CartSelector } from "../../orders/components/CartWorkspaceControls";
 import {
   ChevronDown,
   ChevronRight,
@@ -14,7 +15,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { WorkspaceCapabilityKey, WorkspaceNavigationItem } from "../services";
 import { isCatalogDiscoveryLocation } from "../../catalog/services/catalog-route-state";
-import { activeNavigationKey, productNavigationAccess } from "./active-navigation";
+import { activeNavigationKey, fullCatalogHref, productNavigationAccess } from "./active-navigation";
 import { NavigationPendingIndicator } from "./NavigationPendingIndicator";
 import { partnerNavigationIcons, type PartnerNavigationIconKey } from "./partner-navigation-icons";
 import { purchaseHistoryCopy } from "../../partner-locale/purchase-history-copy";
@@ -286,7 +287,7 @@ export function PartnerSidebar({
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { catalogAvailable, quickProductAvailable } = productNavigationAccess(navigation);
+  const { cartAvailable, catalogAvailable, quickProductAvailable } = productNavigationAccess(navigation);
   const canSelectProducts = hasWorkspaceAccess && quickProductAvailable;
   const repeatRoute = pathname === "/cabinet/repeat-purchase" && hasWorkspaceAccess;
   const activeKey = catalogAvailable && pathname === "/cabinet/catalog" && isCatalogDiscoveryLocation(searchParams)
@@ -294,7 +295,7 @@ export function PartnerSidebar({
     : activeNavigationKey(pathname, searchParams, [
     ...(repeatRoute ? [{ key: "repeat_purchase", href: pathname }] : []),
     ...navigation.filter((item) => item.availability === "available"),
-    ...(catalogAvailable ? [{ key: "catalog_full", href: "/cabinet/catalog?view=all" }] : []),
+    ...(catalogAvailable ? [{ key: "catalog_full", href: fullCatalogHref }] : []),
     ...(canSelectProducts ? [{ key: "product_selection", href: "/cabinet/quick-order" }] : []),
   ]);
   const locale = usePartnerLocale();
@@ -308,7 +309,7 @@ export function PartnerSidebar({
     const item = navigationByKey.get(key);
     return item && item.href ? [
       { ...item, key: "catalog", label: t("nav.sidebar.showcase"), href: "/cabinet/catalog" },
-      { ...item, key: "catalog_full", label: partnerNavigationLabel(locale, "catalog"), href: "/cabinet/catalog?view=all" },
+      { ...item, key: "catalog_full", label: partnerNavigationLabel(locale, "catalog"), href: fullCatalogHref },
     ] : [];
   });
   const businessNavigation: SidebarNavigationItem[] = businessNavigationOrder.flatMap((key) => {
@@ -422,6 +423,11 @@ export function PartnerSidebar({
         </div>
       </div>
 
+      {onDismiss && hasWorkspaceAccess && cartAvailable && (
+        <div data-drawer-cart>
+          <CartSelector />
+        </div>
+      )}
       <nav aria-label={t("shell.workspaceNavigation")} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain py-2 max-lg:[&_a]:min-h-11 max-lg:[&_button]:min-h-11 ${collapsed ? "px-1.5" : "px-2"}`}>
         <div className="space-y-2">
           {hasBusinessSection && <SidebarSection collapsed={collapsed} id="business" title={t("nav.section.business")}>

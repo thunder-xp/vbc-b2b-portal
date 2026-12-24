@@ -260,11 +260,14 @@ export class PurchasingListService {
           ...(view?.partnerPrice
             ? {
                 currentPartnerPrice: view.partnerPrice.formattedAmount,
+                currentPartnerPriceMdl: view.partnerPriceMdl?.formattedAmount,
                 currentPartnerPriceAmount: view.partnerPrice.amount,
                 currentPartnerCurrencyCode: view.partnerPrice.currencyCode,
               }
             : {}),
           currentRetailPrice: view?.retailPrice?.formattedAmount ?? null,
+          currentMsrpPriceUsd: view?.retailPrice ? view.msrpPriceUsd?.formattedAmount : undefined,
+          stockStatus: view?.stock?.status,
           currentRetailPriceAmount: view?.retailPrice?.amount ?? null,
           currentRetailCurrencyCode: view?.retailPrice?.currencyCode ?? null,
           availableStock,
