@@ -9,6 +9,18 @@ import { GlobalOrderHistoryRepositoryError } from "../global-order-history.repos
 
 type Row = Record<string, unknown>;
 
+// PostgreSQL aborts the entire RPC on 40P01, including the checkpoint.
+// Never replay an ambiguous transport failure or a stale lock token.
+export async function persistHistoryPage<T extends { error: { code?: string } | null }>(
+  write: () => PromiseLike<T>,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const result = await write();
+    if (result.error?.code !== "40P01" || attempt >= 2) return result;
+    await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1) + Math.random() * 100));
+  }
+}
+
 export class SupabaseGlobalOrderHistoryRepository implements GlobalOrderHistoryRepository {
   async acquire(restart = false): Promise<GlobalOrderHistoryCheckpoint> {
     const { data, error } = await createAdminClient().rpc(
@@ -34,7 +46,8 @@ export class SupabaseGlobalOrderHistoryRepository implements GlobalOrderHistoryR
   }
 
   async persistHeaderPage(input: Parameters<GlobalOrderHistoryRepository["persistHeaderPage"]>[0]) {
-    const { data, error } = await createAdminClient().rpc(
+    const client = createAdminClient();
+    const { data, error } = await persistHistoryPage(() => client.rpc(
       "persist_partner_order_history_global_header_page",
       {
         p_lock_token: input.lockToken,
@@ -63,7 +76,7 @@ export class SupabaseGlobalOrderHistoryRepository implements GlobalOrderHistoryR
         })),
         p_counterparty_metrics: input.counterpartyMetrics,
       },
-    );
+    ));
     if (error || !isRecord(data)) throw new GlobalOrderHistoryRepositoryError();
     const nextPhase = text(data.nextPhase);
     if (nextPhase !== "headers" && nextPhase !== "items") throw new GlobalOrderHistoryRepositoryError();
@@ -74,7 +87,8 @@ export class SupabaseGlobalOrderHistoryRepository implements GlobalOrderHistoryR
   }
 
   async persistItemPage(input: Parameters<GlobalOrderHistoryRepository["persistItemPage"]>[0]) {
-    const { data, error } = await createAdminClient().rpc(
+    const client = createAdminClient();
+    const { data, error } = await persistHistoryPage(() => client.rpc(
       "persist_partner_order_history_global_item_page",
       {
         p_lock_token: input.lockToken,
@@ -91,7 +105,7 @@ export class SupabaseGlobalOrderHistoryRepository implements GlobalOrderHistoryR
           line_total: item.lineTotal,
         })),
       },
-    );
+    ));
     if (error || !isRecord(data)) throw new GlobalOrderHistoryRepositoryError();
     return { upserted: number(data.upserted), eligible: number(data.eligible), completed: data.completed === true };
   }
