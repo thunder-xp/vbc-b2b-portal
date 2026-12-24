@@ -11,6 +11,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { findAdminNavigationItem } from "../navigation";
+import { salesPath } from "../sales-access";
 import type { AdminActionCenter, AdminWorkspaceContext } from "../types";
 import { AdminNotificationCenter } from "./AdminNotificationCenter";
 import { AdminUserMenu } from "./AdminUserMenu";
@@ -183,7 +184,7 @@ export function AdminShell({
             {ENVIRONMENT_LABELS[context.environment]}
           </span>
         </header>
-        <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
+        <main className={pathname === salesPath ? "w-full min-w-0" : "mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8"}>
           {children}
         </main>
       </div>

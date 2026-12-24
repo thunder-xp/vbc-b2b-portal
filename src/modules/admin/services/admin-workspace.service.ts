@@ -32,7 +32,7 @@ export function toAdminWorkspaceContext(
     roleCodes: projection.internalRoleCodes,
     permissions: projection.effectivePermissionCodes,
     isPlatformAdmin: projection.isPlatformAdmin,
-    navigation: buildAdminNavigation(projection.effectivePermissionCodes),
+    navigation: buildAdminNavigation(projection.effectivePermissionCodes, projection.isPlatformAdmin),
     environment: resolveEnvironment(),
     commitSha: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
     deploymentId: process.env.VERCEL_DEPLOYMENT_ID ?? null,

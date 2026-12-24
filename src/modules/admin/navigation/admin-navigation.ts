@@ -1,4 +1,5 @@
 import type { AdminNavigationGroup, AdminNavigationItem } from "../types";
+import { salesAccess, salesPath } from "../sales-access";
 
 export const ADMIN_NAVIGATION: readonly AdminNavigationGroup[] = [
   {
@@ -125,11 +126,16 @@ export const ADMIN_NAVIGATION: readonly AdminNavigationGroup[] = [
 
 export function buildAdminNavigation(
   permissions: readonly string[],
+  isPlatformAdmin = false,
 ): readonly AdminNavigationGroup[] {
   const allowed = new Set(permissions);
   return ADMIN_NAVIGATION.map((group) => ({
     ...group,
-    items: group.items.filter((item) => allowed.has(item.permission)),
+    items: group.items.flatMap((item) =>
+      !allowed.has(item.permission) ? [] :
+      item.href === "/admin/commercial/analytics" && salesAccess(isPlatformAdmin,permissions)
+        ? [{ label:"Продажи B2B",href:salesPath,permission:"admin.analytics.view" },item]
+        : [item]),
   })).filter((group) => group.items.length > 0);
 }
 
