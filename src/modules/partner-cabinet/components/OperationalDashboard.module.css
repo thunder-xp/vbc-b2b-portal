@@ -43,34 +43,6 @@
   height: 8rem;
 }
 
-/* The opportunity card sits beside the company rail even on large screens. */
-.opportunities [data-opportunity-layout="horizontal-v2"] {
-  grid-template-columns: 3.5rem minmax(0, 1fr);
-  grid-template-rows: 1fr auto;
-}
-
-.opportunities [data-opportunity-zone="image"] {
-  width: 3.5rem;
-  height: 3.5rem;
-}
-
-.opportunities [data-opportunity-zone="image"] img[src*="product-placeholder"] {
-  padding: 8px;
-}
-
-.opportunities [data-opportunity-zone="commercial"] {
-  grid-column: 1 / -1;
-  padding-left: 0;
-  border-left: 0;
-  border-top-width: 1px;
-  padding: 8px 0 0;
-}
-
-.opportunities [data-opportunity-zone="commercial"] > :first-child {
-  flex-direction: row;
-  align-items: center;
-}
-
 .rail progress {
   appearance: none;
   border-radius: 0.5rem;
@@ -97,8 +69,8 @@
   .dashboard { container-type: inline-size; gap: 1rem; }
   .shortcuts { order: -4; }
   .dashboard [data-dashboard-section="priority-work"] { order: -3; }
-  .dashboard [data-dashboard-overview][data-has-attention="true"] { order: -2; }
-  .dashboard [data-dashboard-section="purchase-opportunities"] { order: -1; }
+  .dashboard [data-dashboard-section="discovery"] { order: -2; }
+  .dashboard [data-dashboard-overview][data-has-attention="true"] { order: -1; }
 }
 
 @media (max-width: 1023px) {
@@ -106,10 +78,6 @@
   [data-partner-main-shell]:has(.dashboard) [data-partner-header-search] {
     display: flex;
     grid-row-start: 2;
-  }
-  [data-partner-main-shell]:has(.dashboard) [data-partner-breadcrumb-header] {
-    grid-row-start: auto;
-    order: 4;
   }
 }
 
@@ -122,24 +90,8 @@
   border-radius: var(--partner-card);
 }
 
-.opportunities [data-opportunity-layout] {
-  position: relative;
-  gap: 8px;
-  padding: 12px;
-}
-.opportunities [data-opportunity-status] {
-  padding-right: 32px;
-  text-transform: none;
-  color: var(--color-emerald-800);
-}
-.opportunities [data-opportunity-primary-action] { margin-top: 8px; }
-.opportunities [data-opportunity-price] { align-self: center; }
-.opportunities [data-opportunity-identity] { overflow-wrap: anywhere; }
-.opportunities [data-opportunity-zone] { min-width: 0; overflow-wrap: anywhere; }
-.opportunities [data-opportunity-zone="commercial"] > p { margin-top: 4px; }
 .rail [data-sales-metrics] { grid-template-columns: minmax(0, 1fr); }
 .rail [data-sales-period-label] { padding-inline: 2px; }
-.workspace h2 { font-size: clamp(18px, 1.3vw, 20px); }
 .workspace [data-dashboard-section="priority-work"]:not(:has(a)) { display: none; }
 .workspace .shortcuts > a {
   border-radius: var(--partner-card);
@@ -147,11 +99,7 @@
   align-content: start;
   grid-template-rows: 28px auto 1fr;
 }
-.shortcuts > a:first-child {
-  background: linear-gradient(110deg, light-dark(#f1faf5,#183b32), light-dark(#eaf8f1,#13352e));
-  border-color: light-dark(#d6ece1,#245540);
-}
-.shortcuts > a:hover { border-color: #75b895; }
+.shortcuts > a:hover { border-color: var(--color-blue-700); }
 .rail > :is(section, div) {
   border-radius: var(--partner-card);
   border-color: var(--partner-line);

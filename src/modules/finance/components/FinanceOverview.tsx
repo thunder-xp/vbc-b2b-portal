@@ -74,7 +74,7 @@ export function FinanceOverview({
       <section>
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-zinc-200 pb-3">
           <div>
-            <p className="text-xs font-semibold uppercase text-emerald-700">
+            <p className="text-xs font-semibold uppercase text-blue-700">
               {copy.title}
             </p>
             <h2 className="mt-1 text-xl font-semibold text-zinc-950">

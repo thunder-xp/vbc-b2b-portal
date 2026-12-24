@@ -37,7 +37,7 @@ describe("Partner feedback visual standard", () => {
     expect(styles).toContain("gap: 8px");
     expect(styles).toContain("padding: 12px");
     expect(styles).toContain("font-size: 12px");
-    expect(styles).toContain("font-size: 11px");
+    expect(styles).toContain("border-radius: var(--partner-card)");
     expect(styles).toContain('[data-partner-feedback="info"]');
     expect(styles).toContain('[data-partner-feedback="success"]');
     expect(styles).toContain('[data-partner-feedback="warning"]');

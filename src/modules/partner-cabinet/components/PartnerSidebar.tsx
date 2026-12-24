@@ -158,7 +158,7 @@ function NavigationItem({
       aria-label={sidebarCollapsed ? item.label : undefined}
       className={`flex items-center rounded-lg ${fontWeight} outline-none transition-colors focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white ${spacing} ${connectorColor} ${
         active
-          ? "bg-emerald-50 text-emerald-800 shadow-[inset_3px_0_0_#138451]"
+          ? "bg-emerald-50 text-emerald-800 shadow-[inset_3px_0_0_var(--color-blue-700)]"
           : "text-slate-800 hover:bg-zinc-100 hover:text-emerald-800"
       }`}
       href={item.href!}
@@ -384,10 +384,10 @@ export function PartnerSidebar({
     <aside
       className="flex h-full min-h-0 flex-col overflow-hidden border-r border-zinc-200 bg-white text-slate-900"
     >
-      <div className={`shrink-0 border-b border-zinc-100 ${collapsed ? "px-2 py-3 text-center" : "px-5 py-2"}`}>
-        <div className={`flex ${collapsed ? "flex-col items-center gap-2" : "items-start justify-between gap-3"}`}>
+      <div data-partner-brand className={`grid shrink-0 items-center ${collapsed ? "px-2 text-center" : "px-5"}`}>
+        <div className={`flex ${collapsed ? "flex-col items-center gap-1" : "items-center justify-between gap-3"}`}>
           <div className="min-w-0">
-            <p className={`${collapsed ? "text-[10px] tracking-[0.08em]" : "text-[22px] tracking-tight"} font-bold uppercase text-emerald-700`}>NOVOTECH</p>
+            <p className={`${collapsed ? "text-[10px] tracking-[0.08em]" : "text-[22px] tracking-tight"} font-bold uppercase text-blue-700`}>NOVOTECH</p>
             {collapsed ? null : <>
               <p className="mt-0.5 text-xs font-medium text-zinc-600">{t("shell.partnerCabinet")}</p>
             </>}

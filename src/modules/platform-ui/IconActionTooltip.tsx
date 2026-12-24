@@ -1,5 +1,6 @@
 "use client";
 
+import { Info } from "lucide-react";
 import { cloneElement, useId, type ReactElement } from "react";
 
 export function IconActionTooltip({
@@ -33,5 +34,22 @@ export function IconActionTooltip({
         {label}
       </span>
     </span>
+  );
+}
+
+// Keep the trigger on the client side of the RSC boundary so cloneElement
+// receives an element even when the caller is a streamed server component.
+export function InfoActionTooltip({ label }: { label: string }) {
+  return (
+    <IconActionTooltip align="end" label={label} wrap>
+      <span
+        aria-label={label}
+        className="inline-flex min-h-11 min-w-11 items-center justify-center text-zinc-500 outline-none hover:text-zinc-800 focus-visible:ring-2 focus-visible:ring-blue-600"
+        tabIndex={0}
+        title={label}
+      >
+        <Info aria-hidden="true" className="size-4" />
+      </span>
+    </IconActionTooltip>
   );
 }

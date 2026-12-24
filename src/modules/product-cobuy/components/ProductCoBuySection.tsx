@@ -1,11 +1,10 @@
-import { Info } from "lucide-react";
 import type { ComponentProps } from "react";
 
 import { ProductCard } from "../../catalog/components/ProductCard";
 import type { CatalogProductCardDto } from "../../catalog/services";
 import type { ProductCardCapabilityModel } from "../../partner-cabinet/services";
 import { getCatalogCopy, type PartnerLocale } from "../../partner-locale";
-import { IconActionTooltip } from "../../platform-ui/IconActionTooltip";
+import { InfoActionTooltip } from "../../platform-ui/IconActionTooltip";
 import type { getProductCoBuyRecommendationsAction } from "../actions/product-cobuy.action";
 import type { ProductCoBuyCard } from "../types";
 
@@ -41,20 +40,7 @@ export function ProductCoBuySection({
         >
           {copy.partnerCoBuyTitle}
         </h2>
-        <IconActionTooltip
-          align="end"
-          label={copy.partnerCoBuyPrivacyTooltip}
-          wrap
-        >
-          <span
-            aria-label={copy.partnerCoBuyPrivacyTooltip}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-zinc-500 outline-none hover:text-zinc-800 focus-visible:ring-2 focus-visible:ring-emerald-600"
-            tabIndex={0}
-            title={copy.partnerCoBuyPrivacyTooltip}
-          >
-            <Info aria-hidden="true" className="h-4 w-4" />
-          </span>
-        </IconActionTooltip>
+        <InfoActionTooltip label={copy.partnerCoBuyPrivacyTooltip} />
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {visibleCards.map((card) => (
