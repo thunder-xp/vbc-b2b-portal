@@ -6,6 +6,7 @@ import type { PartnerWorkspaceAccessState, ProductCardCapabilityModel, Workspace
 import type { WorkspaceQuickActionDto } from "../services";
 import type { NotificationSummary } from "../../notifications";
 import { PresentationBoundary } from "../../customer-presentation/PresentationBoundary";
+import { PartnerPageBreadcrumbs } from "./PartnerPageBreadcrumbs";
 import { PartnerHeader } from "./PartnerHeader";
 import { PartnerMobileNavigation } from "./PartnerMobileNavigation";
 import { PartnerLocaleProvider, type PartnerLocale } from "../../partner-locale";
@@ -73,6 +74,7 @@ export function PartnerLayout({
             />
           )}
         />
+        <PartnerPageBreadcrumbs locale={context.locale} />
         <main className={`${styles.tableStandard} ${formStyles.formStandard} ${selectionStyles.selectionStandard} ${feedbackStyles.feedbackStandard} px-4 py-4 lg:px-6`} data-partner-content>{children}</main>
       </div>
     </div>

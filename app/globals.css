@@ -38,89 +38,88 @@ body {
   line-height: 1.35;
 }
 
-@font-face {
-  font-family: Inter;
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("/fonts/inter/inter-latin-wght-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: Inter;
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("/fonts/inter/inter-latin-ext-wght-normal.woff2") format("woff2");
-  unicode-range: U+0100-024F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0;
-}
-
-@font-face {
-  font-family: Inter;
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("/fonts/inter/inter-cyrillic-wght-normal.woff2") format("woff2");
-  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
-
 [data-partner-portal] {
-  --font-app-sans: Inter, system-ui, sans-serif;
-  --partner-card: 12px;
+  --partner-header-height: 4rem;
+  --partner-card: 0;
+  --partner-control: 0;
   --partner-rail-width: clamp(19rem, 24vw, 24rem);
   --partner-workspace-columns: minmax(0, 1fr) var(--partner-rail-width);
   --partner-workspace-gap: 1rem;
-  --partner-control: 8px;
-  --partner-green: #087443;
-  --partner-line: #e4e8e7;
-  --partner-muted: #52605c;
-  --partner-field-edge: #76818a;
-  --color-emerald-700: var(--partner-green);
-  --color-emerald-800: #075c35;
-  --color-emerald-50: #ecf8f2;
-  --color-zinc-200: var(--partner-line);
-  --color-zinc-600: var(--partner-muted);
-  font-family: var(--font-app-sans);
-  font-size: 14px;
-  line-height: 1.45;
-  font-variant-numeric: tabular-nums;
-  background-color: #fafbfc;
-  color: #101725;
+  --partner-line: var(--color-zinc-200);
+  --partner-muted: var(--color-zinc-600);
+  --partner-field-edge: var(--color-zinc-300);
 }
 
-[data-partner-page-header] h1,
-[data-partner-portal] :where(main h1) {
-  font-size: clamp(24px, 1.7vw, 26px);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+[data-partner-portal] [data-partner-page-header] h1 {
+  @apply text-2xl font-semibold;
 }
 
-[data-partner-portal] :where(main h2),
-[data-partner-portal] :where(main h1[data-compact-page-title]) {
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  line-height: 1.3;
+[data-partner-portal] :where(main h2, main h1[data-compact-page-title]) {
+  @apply text-xl font-semibold;
 }
 
-[data-partner-portal] :where(main article, main section, [data-dashboard-rail] > div, main div.rounded-lg.bg-white.border, [data-product-card]):where([class*="rounded"], .border) {
-  border-radius: var(--partner-card);
+/* Include controls rendered through React portals. Keep success and stock
+   colours on the original emerald scale outside interactive elements. */
+body:has([data-partner-portal]) {
+  accent-color: var(--color-blue-700);
+
+  & :where(a, button, summary, select, input, textarea, [role="button"], [role="option"],
+           [role="tab"], [role="switch"], [role="progressbar"], progress, [aria-busy="true"],
+           [aria-current="page"], [data-customer-price], [data-partner-tab], [data-special-price],
+           [data-testid="live-selection-bar"], .animate-spin, .uppercase.text-emerald-700,
+           h2 svg, h3 svg, .lucide-file-text, .lucide-folder, .lucide-life-buoy) {
+    --color-emerald-50: var(--color-blue-50);
+    --color-emerald-100: var(--color-blue-100);
+    --color-emerald-200: var(--color-blue-200);
+    --color-emerald-300: var(--color-blue-300);
+    --color-emerald-400: var(--color-blue-400);
+    --color-emerald-500: var(--color-blue-500);
+    --color-emerald-600: var(--color-blue-600);
+    --color-emerald-700: var(--color-blue-700);
+    --color-emerald-800: var(--color-blue-800);
+    --color-emerald-900: var(--color-blue-900);
+    --color-emerald-950: var(--color-blue-950);
+  }
+
+  & [data-product-card-primary-action][data-cart-confirmed="true"] {
+    background-color: var(--color-green-700);
+  }
+
+  & :where([class*="rounded"], dialog):not(.rounded-full, [data-partner-radius="semantic"], [type="radio"], [role="switch"]) {
+    border-radius: 0;
+  }
+
+  & :where(a, button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--retail-focus);
+    outline-offset: 2px;
+  }
 }
 
-[data-partner-portal] :where(button, select, input:not([type="radio"],[type="checkbox"]), a[class*="rounded"]):not(.rounded-full, [data-partner-radius="semantic"], [data-quantity-stepper-control], .rounded-none, .rounded-l-lg, .rounded-r-lg) {
-  border-radius: var(--partner-control);
+[data-partner-portal] article [data-product-availability] {
+  padding-block: 0;
 }
 
-[data-partner-portal] :where(main [class~="text-[10px]"], main [class~="text-[11px]"]) {
-  font-size: 12px;
-  line-height: 1.35;
+[data-partner-portal] article [data-product-availability] > [title] {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-[data-partner-portal] main article {
-  border-radius: var(--partner-card);
-  box-shadow: none;
+[data-partner-portal] article:focus-within {
+  --tw-ring-color: var(--color-blue-500);
+}
+
+[data-partner-brand], [data-partner-header] {
+  border-bottom: 1px solid var(--partner-line);
+}
+
+[data-partner-brand] {
+  height: var(--partner-header-height);
+}
+
+@media (min-width: 64rem) {
+  [data-partner-header] {
+    height: var(--partner-header-height);
+  }
 }
 
 [data-partner-header] :where(button[aria-haspopup], [data-testid="partner-header-actions"] > a) {
@@ -160,7 +159,7 @@ body {
 [data-sales-period-option="90"]:checked ~ [data-sales-period-selector] [data-sales-period-label="90"],
 [data-sales-period-option="180"]:checked ~ [data-sales-period-selector] [data-sales-period-label="180"] {
   background: white;
-  color: #047857;
+  color: var(--color-blue-700);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
 }
 
@@ -168,7 +167,7 @@ body {
 [data-sales-period-option="60"]:focus-visible ~ [data-sales-period-selector] [data-sales-period-label="60"],
 [data-sales-period-option="90"]:focus-visible ~ [data-sales-period-selector] [data-sales-period-label="90"],
 [data-sales-period-option="180"]:focus-visible ~ [data-sales-period-selector] [data-sales-period-label="180"] {
-  outline: 2px solid #047857;
+  outline: 2px solid var(--color-blue-700);
   outline-offset: 2px;
 }
 
@@ -179,7 +178,8 @@ body {
   display: block;
 }
 
-.public-retail {
+.public-retail,
+body:has([data-partner-portal]) {
   --retail-primary: #1769c2;
   --retail-primary-hover: #10549d;
   --retail-primary-soft: #edf6ff;

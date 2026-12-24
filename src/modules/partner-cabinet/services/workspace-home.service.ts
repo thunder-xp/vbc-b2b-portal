@@ -330,7 +330,7 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
   private async hydrateProducts(
     userId: string,
     { repeat: reorderCandidates, discovery: discoveryCandidates, offers: specialOfferCandidates }: ProductPools,
-    opportunityCandidates: CommercialOpportunity[],
+    opportunityCandidates: CommercialOpportunity[] = [],
   ) {
     const candidates = uniqueCandidates([
       ...reorderCandidates,
@@ -359,7 +359,7 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       enrichOpportunityProductReferences(opportunityCandidates, references),
       pricing,
     );
-    console.info({
+    if (opportunityCandidates.length) console.info({
       event: "dashboard_opportunity_image_enrichment_completed",
       productReferences: opportunityProductIds.length,
       mappedImages: opportunities.filter((item) => item.product?.reference?.thumbnail).length,
@@ -483,9 +483,7 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       }) ?? Promise.resolve(null)),
       timedDashboardRead("special_offers", () => this.campaignRepository?.listPartner({ companyId, filter: "active", limit: batchSize, offset: 0 })
         ?? Promise.resolve({ items: [], totalCount: 0 })),
-      timedDashboardRead("opportunities", () => this.opportunityRepository?.list({ companyId, filter: "all", limit: batchSize, offset: 0 })
-        ?? Promise.resolve({ items: [], totalCount: 0 })),
-    ]).then(async ([selections, campaignPage, opportunityPage]) => {
+    ]).then(async ([selections, campaignPage]) => {
       const reorderCandidates = sessionOrder(
         selections?.previousProducts ?? (await dashboardRead).reorderProducts,
         loginGeneration,
@@ -505,7 +503,6 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
         new: newCandidates,
         popular: popularCandidates,
       });
-      const opportunityCandidates = rankOpportunities(opportunityPage.items, campaignPage.items, loginGeneration);
       const discoveryPools: [DashboardDiscoverySignal, number, number][] = [
         ["HOT", selections?.hotCandidateCount ?? 0, hotCandidates.length],
         ["NEW", selections?.newCandidateCount ?? 0, newCandidates.length],
@@ -515,10 +512,10 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       const remainingSignals = discoveryPools.flatMap(([signal, count, shown]) => count > shown ? [signal] : []);
       const activePools = discoveryPools.filter(([, count]) => count > 0);
       const { reorderProducts, discoveryProducts, specialOfferProducts, opportunities } = await this.hydrateProducts(
-        userId, { repeat: reorderCandidates, discovery: discoveryCandidates, offers: specialOfferCandidates }, opportunityCandidates,
+        userId, { repeat: reorderCandidates, discovery: discoveryCandidates, offers: specialOfferCandidates },
       );
       return {
-        selections, offers, opportunityPage, remainingSignals, activePools, reorderCandidates,
+        selections, offers, remainingSignals, activePools, reorderCandidates,
         reorderProducts, discoveryProducts, specialOfferProducts, opportunities,
       };
     });
@@ -544,7 +541,7 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
     const finance = canViewFinance ? buildWorkspaceFinance(financeData, now) : null;
     const financeControl = finance?.control ?? null;
     const {
-      selections, offers, opportunityPage, remainingSignals, activePools, reorderCandidates,
+      selections, offers, remainingSignals, activePools, reorderCandidates,
       reorderProducts, discoveryProducts, specialOfferProducts, opportunities,
     } = products;
     const featuredEstimate = estimateSalesOpportunities[0];
@@ -564,7 +561,6 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
     );
     const attentionItems = dashboard.attentionItems.map(toAttentionItem);
     logDashboardShortage("previous_purchases", reorderProducts.length, 5);
-    logDashboardShortage("opportunities", opportunities.length, 5);
     logDashboardShortage("discovery", discoveryProducts.length, 6);
     logDashboardShortage("special_offers", specialOfferProducts.length, 5);
 
@@ -619,7 +615,6 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
       sourceCounts: {
         repeat: selections?.previousCandidateCount,
         offers: offers.total,
-        opportunities: opportunityPage.totalCount - opportunityPage.items.length + opportunities.length,
         discovery: activePools.length === 1 ? activePools[0][1] : undefined,
       },
       cursors: {
@@ -629,7 +624,6 @@ export class DefaultWorkspaceHomeService implements WorkspaceHomeService {
           ? { row: "repeat", period: periods.repeat, offset: 0 } : null,
         discovery: remainingSignals.length ? { row: "discovery", signals: remainingSignals, offset: 0 } : null,
         offers: offers.next,
-        opportunities: nextOpportunities(opportunityPage, 0),
       },
       reorderProductTotalCount: selections?.previousCandidateCount ?? reorderProducts.length,
       discoveryProducts,

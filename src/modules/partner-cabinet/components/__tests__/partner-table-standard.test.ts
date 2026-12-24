@@ -12,8 +12,8 @@ describe("Partner table visual standard", () => {
 
     expect(layout).toContain("PartnerTableStandard.module.css");
     expect(layout).toContain("styles.tableStandard");
-    expect(styles).toContain("font-size: 10px; font-weight: 600");
-    expect(styles).toContain("height: 36px; padding: 6px 10px; font-size: 11px");
+    expect(styles).toContain("font-size: 12px; font-weight: 600");
+    expect(styles).toContain("height: 36px; padding: 6px 10px; font-size: 13px");
     expect(styles).toContain("font-variant-numeric: tabular-nums");
     expect(styles).toContain("min-width: 36px; min-height: 36px");
   });

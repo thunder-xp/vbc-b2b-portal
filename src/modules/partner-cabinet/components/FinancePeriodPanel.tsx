@@ -69,7 +69,7 @@ function FinancePeriodContent({
           <div><dt className="text-xs font-medium text-zinc-600">{partnerText(locale, "dashboard.amountDue")} · {total.currency}</dt><dd className="mt-1 break-words text-sm font-semibold tabular-nums text-zinc-950">{total.outstanding === null ? "—" : formatPartnerMoney(total.outstanding, total.currency, locale)}</dd></div>
         </dl>)}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm"><CircleDollarSign aria-hidden="true" className="size-4 shrink-0 text-emerald-700" /><span className="text-zinc-600">{partnerText(locale, "dashboard.financeNext")}:</span><strong className="tabular-nums text-zinc-950">{guidance.nextDueDate ? formatDate(guidance.nextDueDate, locale) : partnerText(locale, "dashboard.deadlineMissing")}</strong></div>
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm"><CircleDollarSign aria-hidden="true" className="size-4 shrink-0 text-blue-700" /><span className="text-zinc-600">{partnerText(locale, "dashboard.financeNext")}:</span><strong className="tabular-nums text-zinc-950">{guidance.nextDueDate ? formatDate(guidance.nextDueDate, locale) : partnerText(locale, "dashboard.deadlineMissing")}</strong></div>
     </div>
     <PaymentGraph guidance={guidance} locale={locale} />
   </>;
@@ -89,7 +89,7 @@ function PaymentGraph({ guidance, locale }: { guidance: FinanceGuidancePeriodDto
         <div className="flex flex-wrap gap-x-2 gap-y-1 text-[10px] font-medium leading-4 text-zinc-600" aria-label={partnerText(locale, "dashboard.paymentLegend")}>
           <GraphLegend className="bg-rose-500" label={partnerText(locale, "dashboard.paymentOverdue")} />
           <GraphLegend className="bg-amber-500" label={partnerText(locale, "dashboard.paymentToday")} />
-          <GraphLegend className="bg-emerald-600" label={partnerText(locale, "dashboard.paymentUpcoming")} />
+          <GraphLegend className="bg-blue-600" label={partnerText(locale, "dashboard.paymentUpcoming")} />
           <GraphLegend className="bg-zinc-400" label={partnerText(locale, "dashboard.paymentPaid")} />
         </div>
       </div>
@@ -131,7 +131,7 @@ function PaymentCurrencyGraph({ currency, guidance, locale }: { currency: string
             const stackOffset = (payment.stackIndex - (payment.stackCount - 1) / 2) * 8;
             return <button aria-label={label} className="absolute bottom-0 z-10 flex h-[3.75rem] w-10 items-end justify-center outline-none focus-visible:ring-2 focus-visible:ring-zinc-700" data-payment-bar data-payment-height={payment.relativeHeight} data-payment-state={payment.timing} key={payment.id} style={{ left: `${payment.positionPercent}%`, transform: `translateX(calc(-50% + ${stackOffset}px))` }} title={label} type="button">
               <span className="sr-only">{label}</span>
-              <span aria-hidden="true" className={`min-h-5 w-3 rounded-t-[3px] shadow-sm sm:w-4 ${payment.timing === "overdue" ? "bg-rose-600" : payment.timing === "today" ? "bg-amber-600" : payment.timing === "paid" ? "bg-zinc-400" : "bg-emerald-700"}`} style={{ height: `${payment.relativeHeight}%` }} />
+              <span aria-hidden="true" className={`min-h-5 w-3 rounded-t-[3px] shadow-sm sm:w-4 ${payment.timing === "overdue" ? "bg-rose-600" : payment.timing === "today" ? "bg-amber-600" : payment.timing === "paid" ? "bg-zinc-400" : "bg-blue-700"}`} style={{ height: `${payment.relativeHeight}%` }} />
             </button>;
           }) : <p className="absolute inset-x-3 bottom-3 z-10 text-sm text-zinc-600">{partnerText(locale, guidance.fresh ? "dashboard.paymentGraphEmpty" : "dashboard.overviewStale")}</p>}
         </div>

@@ -44,15 +44,15 @@ export function OperationalDashboard({
           <nav aria-label={locale === "ro" ? "Acces rapid" : "Быстрый доступ"} className={styles.shortcuts}>
             {quickLinks.map(({ href, icon: Icon, label, hint }) => href ? (
               <DashboardTrackedLink
-                className="group grid min-w-0 content-start items-start gap-1 rounded-xl border border-zinc-200 bg-white text-[15px] font-semibold leading-tight text-zinc-900 transition-colors hover:border-emerald-500 hover:text-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-700"
+                className="group grid min-w-0 content-start items-start gap-1 border border-zinc-200 bg-white text-sm font-semibold text-zinc-900 transition-colors hover:border-blue-500 hover:text-blue-800 focus-visible:ring-2 focus-visible:ring-blue-700"
                 eventName="dashboard_quick_action_clicked"
                 href={href}
                 key={href}
                 sourceSurface="dashboard_shortcuts"
               >
-                <Icon aria-hidden="true" className="size-6 text-emerald-700 sm:size-7" />
+                <Icon aria-hidden="true" className="size-6 text-blue-700 sm:size-7" />
                 <span>{label}</span>
-                <span className="flex items-center justify-between gap-1 text-[13px] font-normal leading-snug text-zinc-600">
+                <span className="flex items-center justify-between gap-1 text-xs font-normal text-zinc-600">
                   {hint}<ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 sm:block" />
                 </span>
               </DashboardTrackedLink>
@@ -60,14 +60,12 @@ export function OperationalDashboard({
           </nav>
         ) : null}
         <ContinueWork locale={locale} workspace={workspace} />
-        <DashboardRow row="opportunities" section="purchase-opportunities" workspace={workspace} locale={locale}
-          title={partnerText(locale, "dashboard.opportunities")} actionHref="/cabinet/opportunities" actionLabel={partnerText(locale, "dashboard.allOpportunities")} />
+        <DashboardRow row="discovery" section="discovery" workspace={workspace} locale={locale}
+          title={partnerText(locale, "dashboard.forYou")} actionHref="/cabinet/catalog" actionLabel={partnerText(locale, "dashboard.openShowcase")} />
         <DashboardRow row="repeat" section="repeat-purchase" workspace={workspace} locale={locale} period={periods.repeat}
           title={partnerText(locale, "dashboard.previouslyPurchased")} actionHref={selectionFullHref(periods.repeat)}
           actionLabel={partnerText(locale, "dashboard.openAll")}
           accessory={<RollingPeriodSelector activePeriod={periods.repeat} hrefForPeriod={dashboardPeriodHref} locale={locale} />} />
-        <DashboardRow row="discovery" section="discovery" workspace={workspace} locale={locale}
-          title={partnerText(locale, "dashboard.forYou")} actionHref="/cabinet/catalog" actionLabel={partnerText(locale, "dashboard.openShowcase")} />
         <DashboardRow row="offers" section="special-offers" workspace={workspace} locale={locale}
           title={partnerText(locale, "dashboard.specialOffers")} actionHref="/cabinet/offers" actionLabel={partnerText(locale, "dashboard.allSpecialOffers")} />
       </div>
@@ -98,9 +96,9 @@ function DashboardRow({ row, section, title, actionHref, actionLabel, locale, wo
   const items = dashboardRowCards(row, workspace, locale);
   const next = workspace.cursors?.[row] ?? null;
   if (!items.length && !next) return null;
-  const id = row === "repeat" ? "dashboard-dashboard_reorder" : row === "opportunities" ? "dashboard-opportunities" : `dashboard-${section}`;
+  const id = row === "repeat" ? "dashboard-dashboard_reorder" : `dashboard-${section}`;
   return (
-    <section aria-labelledby={id} className={row === "opportunities" ? styles.opportunities : undefined} data-dashboard-section={section}>
+    <section aria-labelledby={id} data-dashboard-section={section}>
       <DashboardProductCarousel
         key={`${workspace.viewer?.companyId}:${period}:${items.map((item) => item.id).join(",")}`}
         locale={locale}
@@ -123,7 +121,7 @@ function DashboardRow({ row, section, title, actionHref, actionLabel, locale, wo
 function ContinueWork({ locale, workspace }: { locale: PartnerLocale; workspace: WorkspaceHomeDto }) {
   const continuations = workspace.continuationItems?.filter((item) => item.kind !== "purchasing_list") ?? [];
   if (!continuations.length) return null;
-  const linkClass = "flex min-h-16 min-w-0 items-center gap-3 rounded-lg border border-zinc-100 bg-white px-3 py-2 text-sm font-semibold text-zinc-900 hover:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-700";
+  const linkClass = "flex min-h-16 min-w-0 items-center gap-3 rounded-lg border border-zinc-100 bg-white px-3 py-2 text-sm font-semibold text-zinc-900 hover:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-700";
   return (
     <section aria-labelledby="continue-work" data-dashboard-section="priority-work">
       <h2 className="mb-2 text-lg font-semibold text-zinc-950" id="continue-work">{locale === "ro" ? "Continuă lucrul" : "Продолжить работу"}</h2>
@@ -131,7 +129,7 @@ function ContinueWork({ locale, workspace }: { locale: PartnerLocale; workspace:
         {continuations.map((item) => item.kind === "cart"
           ? <DashboardCartContinuation className={linkClass} key={item.id} locale={locale} />
           : <DashboardTrackedLink className={linkClass} key={item.id} href={item.href} eventName="dashboard_continue_work_clicked" sourceSurface="dashboard_estimate">
-            <FileText aria-hidden className="size-10 shrink-0 rounded-lg bg-emerald-50 p-2 text-emerald-700" />
+            <FileText aria-hidden className="size-10 shrink-0 rounded-lg bg-blue-50 p-2 text-blue-700" />
             <span className="min-w-0 flex-1">
               <span className="block truncate">{item.title || partnerText(locale, "dashboard.draft")}</span>
               <span className="text-[13px] font-normal text-zinc-600">{partnerText(locale, "dashboard.prepareProposal")}</span>
@@ -174,7 +172,7 @@ function SalesSection({
               <SalesTrendSummary locale={locale} series={analytics.series} />
             </div>
             <details className="mt-3 border-t border-zinc-200 pt-2">
-              <summary className="cursor-pointer text-sm font-semibold text-emerald-800">{partnerText(locale, "dashboard.salesDynamics")}</summary>
+              <summary className="cursor-pointer text-sm font-semibold text-blue-800">{partnerText(locale, "dashboard.salesDynamics")}</summary>
               <SalesLineCharts analytics={analytics} locale={locale} />
             </details>
           </>
@@ -217,7 +215,7 @@ function SalesLineCharts({
                 <polyline
                   fill="none"
                   points={series.points.map((point) => `${point.xPercent},${point.yPercent}`).join(" ")}
-                  stroke="rgb(4 120 87)"
+                  stroke="var(--color-blue-700)"
                   strokeLinejoin="round"
                   strokeWidth="2"
                   vectorEffect="non-scaling-stroke"
@@ -226,7 +224,7 @@ function SalesLineCharts({
               {series.points.map((point) => (
                 <span
                   aria-hidden="true"
-                  className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-emerald-700 bg-white"
+                  className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-blue-700 bg-white"
                   data-sales-point={point.month}
                   key={point.month}
                   style={{ left: `${point.xPercent}%`, top: `${point.yPercent}%` }}
@@ -286,7 +284,7 @@ function SectionHeading({
           href={actionHref}
           sourceSurface={id}
         >
-          {count && count > 0 ? <span aria-label={`${count}`} className="inline-flex size-5 min-w-5 items-center justify-center rounded bg-emerald-700 px-1 text-[11px] font-bold tabular-nums text-white" data-dashboard-hidden-count>{count}</span> : null}
+          {count && count > 0 ? <span aria-label={`${count}`} className="inline-flex size-5 min-w-5 items-center justify-center rounded bg-blue-700 px-1 text-[11px] font-bold tabular-nums text-white" data-dashboard-hidden-count>{count}</span> : null}
           {actionLabel}
           <ArrowRight aria-hidden="true" className="size-4" />
         </DashboardTrackedLink>

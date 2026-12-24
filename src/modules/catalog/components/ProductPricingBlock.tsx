@@ -37,7 +37,7 @@ export function ProductPricingBlock({ commercialView, locale = "ru", showPartner
 }
 
 function DetailMetric({ emphasized = false, label, missingValue, price, secondaryValue, value, warning }: { emphasized?: boolean; label: string; missingValue: string; price?: ProductPriceViewDto | null; secondaryValue?: string | null; value?: string | null; warning?: string }) {
-  return <div className={`min-w-0 border-b border-r border-zinc-200 px-3 py-2.5 ${emphasized ? "bg-emerald-50" : "bg-white"}`}><p className="text-xs font-semibold text-zinc-500">{label}</p><p className={`mt-0.5 break-words font-semibold text-zinc-950 ${emphasized ? "text-lg" : "text-base"}`}>{price?.formattedAmount ?? value ?? missingValue}</p>{secondaryValue ? <p className="mt-0.5 text-xs font-medium text-zinc-600">{secondaryValue}</p> : null}{warning ? <p className="mt-1 text-xs text-amber-700">{warning}</p> : null}</div>;
+  return <div className={`min-w-0 border-b border-r border-zinc-200 px-3 py-2.5 ${emphasized ? "bg-blue-50" : "bg-white"}`}><p className="text-xs font-semibold text-zinc-500">{label}</p><p className={`mt-0.5 break-words font-semibold text-zinc-950 ${emphasized ? "text-lg" : "text-base"}`}>{price?.formattedAmount ?? value ?? missingValue}</p>{secondaryValue ? <p className="mt-0.5 text-xs font-medium text-zinc-600">{secondaryValue}</p> : null}{warning ? <p className="mt-1 text-xs text-amber-700">{warning}</p> : null}</div>;
 }
 function formatSecondaryUsd(price?: ProductPriceViewDto | null): string | null { return price?.currencyCode === "USD" && price.formattedAmount ? `${price.formattedAmount} USD` : null; }
 function CardPrice({ emphasized = false, hideLabel = false, label, mdlEquivalentLabel = "MDL", missingValue, secondary = false, secondaryValue, value }: { emphasized?: boolean; hideLabel?: boolean; label: string; mdlEquivalentLabel?: string; missingValue: string; secondary?: boolean; secondaryValue?: string | null; value?: string | null }) {
@@ -45,7 +45,7 @@ function CardPrice({ emphasized = false, hideLabel = false, label, mdlEquivalent
   return <div className={`min-w-0 ${secondary ? "mt-1 flex items-baseline justify-between gap-1 border-t border-zinc-200/80 pt-1" : ""}`}>
     {hideLabel ? null : <p title={label} className={`min-w-0 truncate font-semibold text-zinc-500 ${secondary ? "text-[10px]" : "text-[11px]"}`}>{label}</p>}
     <div className={`min-w-0 ${secondary ? "shrink-0 max-w-full" : ""} ${secondaryValue ? "mt-0.5 flex items-baseline justify-between gap-1" : ""}`}>
-      <p aria-label={`${label}: ${displayValue}`} className={`truncate ${!value ? "text-xs font-medium text-zinc-600" : emphasized ? hideLabel ? `font-bold text-emerald-700 ${secondaryValue ? "text-xl leading-6" : "mt-0.5 text-xl leading-6"}` : secondaryValue ? "text-lg font-semibold leading-5 text-zinc-950" : "mt-0.5 text-lg font-semibold leading-5 text-zinc-950" : "text-xs font-semibold text-zinc-950"}`} title={displayValue}>{displayValue}</p>
+      <p aria-label={`${label}: ${displayValue}`} className={`truncate ${!value ? "text-xs font-medium text-zinc-600" : emphasized ? hideLabel ? "text-lg font-semibold text-blue-700" : secondaryValue ? "text-lg font-semibold leading-5 text-zinc-950" : "mt-0.5 text-lg font-semibold leading-5 text-zinc-950" : "text-xs font-semibold text-zinc-950"}`} title={displayValue}>{displayValue}</p>
       {secondaryValue ? <p aria-label={`${mdlEquivalentLabel}: ${secondaryValue}`} className="max-w-[52%] shrink-0 truncate text-right text-xs font-medium text-zinc-500" title={secondaryValue}>{secondaryValue}</p> : null}
     </div>
   </div>;
@@ -56,7 +56,7 @@ function ListPrice({ emphasized = false, hideLabel = false, label, missingValue,
   return <div className="min-w-0 leading-tight">
     <div className="flex min-w-0 items-baseline justify-between gap-1.5">
       {hideLabel ? null : <p className="min-w-0 truncate text-[9px] font-semibold text-zinc-500" title={label}>{label}</p>}
-      <p aria-label={`${label}: ${displayValue}`} className={`shrink-0 whitespace-nowrap ${emphasized ? hideLabel ? "text-sm font-bold text-emerald-700" : "text-xs font-semibold text-zinc-950" : "text-[10px] font-semibold text-zinc-950"}`} title={displayValue}>{displayValue}</p>
+      <p aria-label={`${label}: ${displayValue}`} className={`shrink-0 whitespace-nowrap ${emphasized ? hideLabel ? "text-sm font-bold text-blue-700" : "text-xs font-semibold text-zinc-950" : "text-[10px] font-semibold text-zinc-950"}`} title={displayValue}>{displayValue}</p>
     </div>
     {secondaryValue ? <p className="truncate text-right text-[9px] font-medium text-zinc-500" title={secondaryValue}>{secondaryValue}</p> : null}
   </div>;
