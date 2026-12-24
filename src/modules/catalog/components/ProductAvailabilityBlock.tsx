@@ -1,11 +1,14 @@
+import styles from "./ProductCard.module.css";
 import type { ProductCommercialViewDto } from "../../pricing-inventory";
 import { formatPartnerDate, getCatalogCopy, type PartnerLocale } from "../../partner-locale";
 
 type StockView = ProductCommercialViewDto["stock"];
 
-export function ProductAvailabilityBlock({ compact, locale = "ru", stock }: { compact?: boolean; locale?: PartnerLocale; stock?: StockView | null }) {
+export function ProductAvailabilityBlock({ strip, compact, locale = "ru", stock }: { strip?: boolean; compact?: boolean; locale?: PartnerLocale; stock?: StockView | null }) {
   const tone = availabilityToneForStatus(stock?.status);
   const label = availabilityLabel(stock, locale);
+
+  if (strip) return <div data-product-availability data-stock={stock?.status ?? "pending"} className={styles.stock}><span>{label}</span></div>;
 
   return (
     <div data-product-availability className={`flex min-w-0 items-center py-1.5 ${compact ? "max-w-[46%] shrink-0 gap-1 px-1.5" : "h-full gap-2 px-2"} ${tone.container}`}>

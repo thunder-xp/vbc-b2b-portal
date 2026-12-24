@@ -1,3 +1,4 @@
+import { PartnerCardInput } from "../../catalog/components/PartnerCardInput";
 import "./appearance.css";
 import "./workspace-shell.css";
 import type { Appearance } from "./appearance";
@@ -59,6 +60,7 @@ export function PartnerLayout({
     <CartWorkspaceProvider key={context.selectionScope} initial={context.cartWorkspace ?? null}>
     <LiveCommerceSelectionProvider scope={context.selectionScope} canAddToCart={Boolean(context.canAddSelectionToCart)} canCreateEstimate={Boolean(context.canCreateEstimateFromSelection)} canSaveAsKit={Boolean(context.canManagePurchasingLists)}>
     <div className="group/partner-shell min-h-screen overflow-x-clip bg-zinc-50 text-zinc-950" data-partner-portal data-appearance={context.appearance?.choice ?? "LIGHT"} data-sidebar-collapsed={context.sidebarCollapsed ? "true" : "false"} lang={context.locale}>
+      <PartnerCardInput />
       <PartnerDesktopSidebar
         companyName={context.companyName}
         hasWorkspaceAccess={hasWorkspaceAccess}

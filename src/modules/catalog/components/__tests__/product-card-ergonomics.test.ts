@@ -13,7 +13,7 @@ const availability = source("src/modules/catalog/components/ProductAvailabilityB
 
 describe("product card ergonomics contracts", () => {
   it("keeps deterministic identity, commercial, availability, and action zones", () => {
-    expect(card).toContain("aspect-[4/3]");
+    expect(source("src/modules/catalog/components/ProductCard.module.css")).toContain("aspect-ratio: 1.25");
     expect(card).toContain("[overflow-wrap:anywhere]");
     expect(cardFrame).toContain("actionsClassName");
     expect(cardFrame).toContain('compact ? "h-12" : "h-[5.75rem]"');

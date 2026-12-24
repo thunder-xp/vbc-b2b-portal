@@ -43,11 +43,6 @@
 
 .productRow > div > * { height: 100%; }
 
-.productRow [data-product-card-media] {
-  width: 100%;
-  height: 8rem;
-}
-
 .rail progress {
   appearance: none;
   border-radius: 0.5rem;

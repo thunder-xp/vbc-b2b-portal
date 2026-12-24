@@ -18,6 +18,7 @@ export function CampaignCartControl({
   promoThresholdQuantity,
   promoPrice,
   compact = false,
+  oneClick = false,
 }: {
   itemId: string;
   publicationVersion: number;
@@ -27,6 +28,7 @@ export function CampaignCartControl({
   promoThresholdQuantity: number | null;
   promoPrice: CampaignMoney | null;
   compact?: boolean;
+  oneClick?: boolean;
 }) {
   const router = useRouter();
   const locale = usePartnerLocale();
@@ -48,7 +50,7 @@ export function CampaignCartControl({
     : "";
   return (
     <div className={`${compact ? "mt-0" : "mt-4"} flex flex-wrap items-end gap-2`}>
-      <label className="grid gap-1 text-xs font-medium text-zinc-600">
+      {!oneClick && <label className="grid gap-1 text-xs font-medium text-zinc-600">
         {copy.quantity}
         <input
           aria-label={`${copy.quantity} ${locale === "ro" ? "produs" : "товара"}`}
@@ -59,8 +61,9 @@ export function CampaignCartControl({
           type="number"
           value={quantity}
         />
-      </label>
+      </label>}
       <button
+        data-product-card-primary-action={oneClick || undefined}
         className={`inline-flex min-h-11 items-center gap-2 rounded-md bg-emerald-700 ${compact ? "px-3 text-xs" : "px-4 text-sm"} font-semibold text-white disabled:bg-zinc-300`}
         disabled={
           pending || cart.busy ||
