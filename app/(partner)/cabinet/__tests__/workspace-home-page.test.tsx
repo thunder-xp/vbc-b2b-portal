@@ -57,17 +57,18 @@ describe("Partner Workspace operational home", () => {
     expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Требует внимания");
   });
 
-  it("prioritizes active work and shortcuts before recommendations, with a single ordered information rail", () => {
+  it("places recommendations immediately after active work, with a single ordered information rail", () => {
     const source = readFileSync(join(process.cwd(), "src/modules/partner-cabinet/components/OperationalDashboard.tsx"), "utf8");
     const dashboard = source.slice(
       source.indexOf("export function OperationalDashboard"),
       source.indexOf("function DashboardRow"),
     );
     const markers = [
-      "data-dashboard-workspace", "<DashboardContinuation", "<nav ", 'row="repeat"', 'row="discovery"', 'row="offers"',
+      "data-dashboard-workspace", "<nav ", "<DashboardContinuation", 'row="discovery"', 'row="repeat"', 'row="offers"',
       "data-dashboard-rail", "<DashboardOverviewCards", "<FinanceControlCenter", "<SalesSection",
       "<DashboardFulfilment", "<SupportDashboardBlock",
     ];
+    expect(dashboard).not.toContain("purchase-opportunities");
     const positions = markers.map((marker) => dashboard.indexOf(marker));
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((left, right) => left - right));
@@ -183,7 +184,7 @@ describe("Partner Workspace operational home", () => {
     expect(container.querySelector('[data-finance-currency="MDL"] dd')).toHaveClass("text-rose-800");
     expect(container.querySelector('[data-payment-state="overdue"] span[aria-hidden="true"]')).toHaveClass("bg-rose-600");
     expect(container.querySelector('[data-payment-state="today"] span[aria-hidden="true"]')).toHaveClass("bg-amber-600");
-    expect(container.querySelector('[data-payment-state="upcoming"] span[aria-hidden="true"]')).toHaveClass("bg-emerald-700");
+    expect(container.querySelector('[data-payment-state="upcoming"] span[aria-hidden="true"]')).toHaveClass("bg-blue-700");
     expect(container.querySelector('[data-payment-state="paid"] span[aria-hidden="true"]')).toHaveClass("bg-zinc-400");
     expect(container.querySelector('[data-sales-trend-state="DECREASE"] [data-sales-change]')).toHaveClass("text-rose-700");
     expect(container.querySelector('[data-sales-trend-state="INCREASE"] [data-sales-change]')).toHaveClass("text-emerald-700");
@@ -433,6 +434,10 @@ describe("Partner Workspace operational home", () => {
         ...data.capabilities,
         navigation: data.capabilities.navigation.filter((item) => item.key !== "cart" && item.key !== "orders"),
       },
+      discoveryProducts: [{ product: {
+        id: "new", sku: "NEW", name: "Камера", slug: "camera", keyCharacteristics: [],
+      } }],
+      cursors: { opportunities: { row: "opportunities", offset: 12 } },
       continuationItems: [
         { kind: "estimate", id: "draft", title: "Проект", href: "/cabinet/estimates/draft" },
         { kind: "purchasing_list", id: "list", title: "Список", href: "/cabinet/purchasing-lists/list" },
@@ -447,6 +452,9 @@ describe("Partner Workspace operational home", () => {
     expect(within(workspace).getByRole("link", { name: "Открыть смету" })).toHaveAttribute("href", "/cabinet/estimates/draft");
     expect(within(workspace).getByRole("link", { name: "Все черновики" })).toHaveAttribute("href", "/cabinet/estimates?lifecycleStatus=draft");
     expect(workspace.querySelector('[data-dashboard-section="purchase-opportunities"]')).toBeNull();
+    expect(nav.nextElementSibling).toHaveAttribute("data-dashboard-section", "priority-work");
+    expect(nav.nextElementSibling?.nextElementSibling).toHaveAttribute("data-dashboard-section", "discovery");
+    expect(within(workspace).getByRole("heading", { name: "Актуально для вас" })).toBeVisible();
     expect(workspace).not.toHaveTextContent("Список");
     expect(container.querySelector('[data-dashboard-section="fulfilment"]')).toBeNull();
   });

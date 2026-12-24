@@ -16,6 +16,7 @@ import {
 } from "../providers/one-c";
 import type { CatalogProjectionOutcome, CatalogSynchronizationOrchestrator, CatalogSynchronizationTrigger } from "./catalog-synchronization-orchestrator";
 import { projectPartnerProductTransitions } from "./product-notification-projection";
+import { stockScanDue } from "./stock-scan-due";
 
 export const STOCK_SYNC_MAX_SOURCE_RETRIES = 3;
 export const STOCK_SYNC_RETRY_DELAY_BUDGET_MS = 15_000;
@@ -157,6 +158,14 @@ export class ChunkedStockSyncService {
   }
 
   async start(trigger: StockSyncTrigger = "scheduled") {
+    // A price continuation, the daily trigger and an idle tick can converge.
+    // Re-read after projection work. The DB start RPC still owns the lease.
+    if (trigger === "scheduled") {
+      const state = await this.store.getState();
+      if (state.status === "succeeded" && stockScanDue(state, this.now()) === false) {
+        return { started: false, state };
+      }
+    }
     const result = await this.store.start(trigger);
     if (result.started && result.state.activeSyncId) {
       try {

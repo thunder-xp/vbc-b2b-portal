@@ -31,14 +31,15 @@ describe("dashboard commerce and history UX", () => {
     expect(dashboard).not.toContain('analyticsSurface="dashboard_popular"');
     expect(dashboard).not.toContain('analyticsSurface="dashboard_new"');
     expect(dashboard).not.toContain('analyticsSurface="dashboard_hot"');
-    expect(dashboard).toContain("bg-emerald-700");
+    expect(dashboard).toContain("bg-blue-700");
     expect(dashboard).toContain("text-white");
     expect(dashboard).not.toContain("CampaignCard");
   });
 
-  it("keeps all three product rows reachable through shared paging", () => {
+  it("keeps recommendations, repeat purchases and special offers on shared paging", () => {
     const dashboard = readFileSync(resolve(process.cwd(), "src/modules/partner-cabinet/components/OperationalDashboard.tsx"), "utf8");
-    expect(dashboard.match(/<DashboardRow row=/g)).toHaveLength(3);
+    expect([...dashboard.matchAll(/<DashboardRow row="([^"]+)"/g)].map((match) => match[1]))
+      .toEqual(["discovery", "repeat", "offers"]);
     expect(dashboard.match(/<DashboardProductCarousel/g)).toHaveLength(1);
     expect(dashboard).not.toContain("VisibilityClass");
     expect(dashboard).toMatch(/<FinanceControlCenter[^]*?<SalesSection[^]*?<DashboardFulfilment/);

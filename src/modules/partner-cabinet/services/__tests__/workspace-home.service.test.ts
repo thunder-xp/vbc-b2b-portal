@@ -541,10 +541,14 @@ describe("DefaultWorkspaceHomeService", () => {
     expect(ids(next)).not.toEqual(ids(first));
     expect(specialOfferIds(next)).not.toEqual(specialOfferIds(first));
     expect(first.reorderProducts).toHaveLength(10);
+    expect(first).not.toHaveProperty("opportunities");
+    expect(first.cursors).not.toHaveProperty("opportunities");
+    expect(first.sourceCounts).not.toHaveProperty("opportunities");
     expect(first.discoveryProducts).toHaveLength(10);
     expect(first.specialOfferProducts).toHaveLength(10);
     expect(first.specialOfferProducts.every((item) => item.product.merchandisingLabels?.includes("SPECIAL_OFFER"))).toBe(true);
     expect(new Set(first.discoveryProducts.map((item) => item.product.id)).size).toBe(10);
+    expect(campaignRepository.listPartner).toHaveBeenCalledTimes(3);
   });
 
   it("keeps authorized work including read-only estimates without reviving the purchasing feed", async () => {

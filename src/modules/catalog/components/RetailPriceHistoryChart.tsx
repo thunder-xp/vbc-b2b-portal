@@ -44,8 +44,8 @@ export function RetailPriceHistoryChart({
           >
             <defs>
               <linearGradient id={`price-history-fill-${productId}`} x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="#059669" stopOpacity="0.14" />
-                <stop offset="100%" stopColor="#059669" stopOpacity="0.02" />
+                <stop offset="0%" stopColor="var(--color-blue-600)" stopOpacity="0.14" />
+                <stop offset="100%" stopColor="var(--color-blue-600)" stopOpacity="0.02" />
               </linearGradient>
             </defs>
             {GRID_LINES.map((position) => {
@@ -83,7 +83,7 @@ export function RetailPriceHistoryChart({
               fill={`url(#price-history-fill-${productId})`}
             />
             <polyline
-              className="fill-none stroke-emerald-600 motion-reduce:transition-none"
+              className="fill-none stroke-blue-600 motion-reduce:transition-none"
               data-line-shape="step-after"
               points={stepGeometry
                 .map((point) => `${point.x},${point.y}`)
@@ -95,7 +95,7 @@ export function RetailPriceHistoryChart({
             {geometry.map((point, index) => (
               <circle
                 aria-label={point.label}
-                className="cursor-pointer fill-white stroke-emerald-700 outline-none focus:fill-emerald-100"
+                className="cursor-pointer fill-white stroke-blue-700 outline-none focus:fill-blue-100"
                 cx={point.x}
                 cy={point.y}
                 key={`${point.effectiveAt}:${point.amount}`}
@@ -135,7 +135,7 @@ export function RetailPriceHistoryChart({
           }
         }}
       >
-        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-emerald-800">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-blue-800">
           {copy.showData}
         </summary>
         <div className="overflow-x-auto border-t border-zinc-200">

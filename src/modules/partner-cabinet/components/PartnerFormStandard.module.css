@@ -1,20 +1,20 @@
 .formStandard :global(form label:not(.sr-only)),
 .formStandard :global(fieldset label:not(.sr-only)) {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.35;
 }
 
 .formStandard :global(input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"])),
 .formStandard :global(select) {
-  height: var(--partner-control-height, 36px);
-  min-height: var(--partner-control-height, 36px);
+  height: var(--partner-control-height, 44px);
+  min-height: var(--partner-control-height, 44px);
   border-color: var(--partner-field-edge);
-  border-radius: 6px;
+  border-radius: var(--partner-control);
   background-color: rgb(255 255 255);
-  padding-inline: var(--partner-control-padding-start, 10px) var(--partner-control-padding-end, 10px);
+  padding-inline: var(--partner-control-padding-start, 12px) var(--partner-control-padding-end, 12px);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.35;
   color: rgb(39 39 42);
@@ -34,11 +34,11 @@
 .formStandard :global(textarea) {
   min-height: 80px;
   border-color: var(--partner-field-edge);
-  border-radius: 6px;
+  border-radius: var(--partner-control);
   background-color: rgb(255 255 255);
   padding: 8px 10px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.4;
   color: rgb(39 39 42);
@@ -55,10 +55,10 @@
 .formStandard :global(input:not([type="hidden"]):focus-visible),
 .formStandard :global(select:focus-visible),
 .formStandard :global(textarea:focus-visible) {
-  border-color: var(--partner-green);
-  outline: 2px solid var(--partner-green);
+  border-color: var(--retail-focus);
+  outline: 2px solid var(--retail-focus);
   outline-offset: 1px;
-  box-shadow: 0 0 0 2px rgb(209 250 229);
+  box-shadow: 0 0 0 2px var(--color-blue-100);
 }
 
 .formStandard :global(input[aria-invalid="true"]),
@@ -95,7 +95,7 @@
   min-width: 16px;
   flex: 0 0 16px;
   margin: 0;
-  accent-color: rgb(4 120 87);
+  accent-color: var(--color-blue-700);
   vertical-align: middle;
 }
 
@@ -109,7 +109,7 @@
 .formStandard :global(form [role="alert"]),
 .formStandard :global(form [data-form-error]) {
   margin-top: 4px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.35;
   color: var(--color-red-700);
@@ -119,33 +119,16 @@
 .formStandard :global(form [aria-live="polite"]),
 .formStandard :global(form [data-form-helper]) {
   margin-top: 4px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.35;
 }
 
 @media (max-width: 768px) {
-  .formStandard :global(input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"])),
-  .formStandard :global(select) {
-    height: var(--partner-control-height, 40px);
-    min-height: var(--partner-control-height, 40px);
-  }
-
   .formStandard :global(label:has(input[type="checkbox"])),
   .formStandard :global(label:has(input[type="radio"])) {
     min-height: 40px;
   }
-}
-
-/* Cart steppers share the 44px action height, including touch viewports. */
-.formStandard :global(input[data-cart-quantity-control]),
-.formStandard :global(input[data-quantity-stepper-control]) {
-  --partner-control-height: 44px;
-}
-
-/* Catalog toolbar controls share the adjacent category/mode button height. */
-.formStandard :global([data-catalog-toolbar-control]) {
-  --partner-control-height: 44px;
 }
 
 .formStandard :global(input[data-catalog-search-input]) {

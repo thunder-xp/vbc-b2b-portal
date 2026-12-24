@@ -48,7 +48,6 @@ export function OperationalDashboard({
         )}
       </header>
       <div className={styles.workspace} data-dashboard-workspace>
-        <DashboardContinuation locale={locale} workspace={workspace} />
         {quickLinks.some((item) => item.href) ? (
           <nav aria-label={locale === "ro" ? "Acces rapid" : "Быстрый доступ"} className={styles.shortcuts}>
             {quickLinks.map(({ href, icon: Icon, label }) => href ? (
@@ -65,12 +64,13 @@ export function OperationalDashboard({
             ) : null)}
           </nav>
         ) : null}
+        <DashboardContinuation locale={locale} workspace={workspace} />
+        <DashboardRow row="discovery" section="discovery" workspace={workspace} locale={locale}
+          title={partnerText(locale, "dashboard.forYou")} actionHref="/cabinet/catalog" actionLabel={partnerText(locale, "dashboard.openShowcase")} />
         <DashboardRow row="repeat" section="repeat-purchase" workspace={workspace} locale={locale} period={periods.repeat}
           title={partnerText(locale, "dashboard.previouslyPurchased")} actionHref={selectionFullHref(periods.repeat)}
           actionLabel={partnerText(locale, "dashboard.openAll")}
           accessory={<RollingPeriodSelector activePeriod={periods.repeat} hrefForPeriod={dashboardPeriodHref} locale={locale} />} />
-        <DashboardRow row="discovery" section="discovery" workspace={workspace} locale={locale}
-          title={partnerText(locale, "dashboard.forYou")} actionHref="/cabinet/catalog" actionLabel={partnerText(locale, "dashboard.openShowcase")} />
         <DashboardRow row="offers" section="special-offers" workspace={workspace} locale={locale}
           title={partnerText(locale, "dashboard.specialOffers")} actionHref="/cabinet/offers" actionLabel={partnerText(locale, "dashboard.allSpecialOffers")} />
       </div>
@@ -154,7 +154,7 @@ function SalesSection({
               <SalesTrendSummary locale={locale} series={analytics.series} />
             </div>
             <details className="mt-3 border-t border-zinc-200 pt-2">
-              <summary className="cursor-pointer text-sm font-semibold text-emerald-800">{partnerText(locale, "dashboard.salesDynamics")}</summary>
+              <summary className="cursor-pointer text-sm font-semibold text-blue-800">{partnerText(locale, "dashboard.salesDynamics")}</summary>
               <SalesLineCharts analytics={analytics} locale={locale} />
             </details>
           </>
@@ -197,7 +197,7 @@ function SalesLineCharts({
                 <polyline
                   fill="none"
                   points={series.points.map((point) => `${point.xPercent},${point.yPercent}`).join(" ")}
-                  stroke="rgb(4 120 87)"
+                  stroke="var(--color-blue-700)"
                   strokeLinejoin="round"
                   strokeWidth="2"
                   vectorEffect="non-scaling-stroke"
@@ -206,7 +206,7 @@ function SalesLineCharts({
               {series.points.map((point) => (
                 <span
                   aria-hidden="true"
-                  className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-emerald-700 bg-white"
+                  className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-blue-700 bg-white"
                   data-sales-point={point.month}
                   key={point.month}
                   style={{ left: `${point.xPercent}%`, top: `${point.yPercent}%` }}
@@ -266,7 +266,7 @@ function SectionHeading({
           href={actionHref}
           sourceSurface={id}
         >
-          {count && count > 0 ? <span aria-label={`${count}`} className="inline-flex size-5 min-w-5 items-center justify-center rounded bg-emerald-700 px-1 text-[11px] font-bold tabular-nums text-white" data-dashboard-hidden-count>{count}</span> : null}
+          {count && count > 0 ? <span aria-label={`${count}`} className="inline-flex size-5 min-w-5 items-center justify-center rounded bg-blue-700 px-1 text-[11px] font-bold tabular-nums text-white" data-dashboard-hidden-count>{count}</span> : null}
           {actionLabel}
           <ArrowRight aria-hidden="true" className="size-4" />
         </DashboardTrackedLink>

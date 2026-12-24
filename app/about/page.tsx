@@ -68,12 +68,11 @@ export default async function AboutPage({ searchParams }: { searchParams: Params
   return <PublicRetailShell languagePath="/about" locale={locale}>
     <PublicStructuredData data={schemas} />
     <main>
-      <section className="relative flex min-h-[520px] items-end overflow-hidden border-b border-zinc-200 bg-zinc-950 text-white">
+      <section className="relative flex items-end overflow-hidden bg-zinc-950 text-white">
         <Image alt={ru ? "Подготовка профессиональной системы безопасности" : "Pregătirea unui sistem profesional de securitate"} className="object-cover" fill preload sizes="100vw" src="/retail/security-installation-hero.webp" />
         <div aria-hidden="true" className="absolute inset-0 bg-black/65" />
-        <div className="relative mx-auto w-full max-w-[1200px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
-          <p className="text-sm font-semibold text-blue-300">Novotech Moldova</p>
-          <h1 className="mt-3 max-w-4xl text-3xl font-semibold leading-tight sm:text-4xl lg:text-5xl">{copy.title}</h1>
+        <div className="relative mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+          <h1 className="max-w-4xl text-3xl font-semibold leading-tight sm:text-4xl lg:text-5xl">{copy.title}</h1>
           <p className="mt-5 max-w-3xl text-base leading-7 text-zinc-200">{copy.intro}</p>
         </div>
       </section>

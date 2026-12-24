@@ -37,10 +37,9 @@ export default async function ContactsPage({ searchParams }: { searchParams: Par
 
   return <PublicRetailShell languagePath="/contacts" locale={locale}>
     <PublicStructuredData data={schema} />
-    <main className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-      <header className="max-w-3xl border-b border-zinc-200 pb-7">
-        <p className="text-xs font-semibold uppercase text-blue-700">Novotech Systems</p>
-        <h1 className="mt-2 text-3xl font-semibold sm:text-4xl">{ru ? "Контакты и магазины" : "Contacte și magazine"}</h1>
+    <main className="mx-auto max-w-[1440px] px-4 pt-4 pb-10 sm:px-6 lg:px-8 lg:pb-14">
+      <header className="max-w-3xl">
+        <h1 className="text-3xl font-semibold sm:text-4xl">{ru ? "Контакты и магазины" : "Contacte și magazine"}</h1>
         <p className="mt-3 text-sm leading-6 text-zinc-600">{publicCompanyContent.slogan[locale]}</p>
       </header>
 

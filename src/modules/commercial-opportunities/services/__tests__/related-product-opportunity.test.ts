@@ -147,7 +147,7 @@ describe("high-confidence related-product opportunities", () => {
     );
   });
 
-  it("stays in the existing async projection without Dashboard reads", () => {
+  it("keeps related products in the async projection and off the dashboard request path", () => {
     expect(migration).toContain(
       "private.refresh_partner_related_product_opportunities",
     );
@@ -158,13 +158,18 @@ describe("high-confidence related-product opportunities", () => {
     expect(dashboardService).not.toMatch(/opportunityRepository|rankOpportunities/);
     expect(dashboardService).not.toContain(".slice(0, opportunityLimit)");
     expect(dashboardView).not.toContain("<OpportunityCard");
+    const home = dashboardService.slice(dashboardService.indexOf("async getWorkspaceHome("));
+    expect(home).not.toContain("opportunityRepository");
+    expect(dashboardView).not.toContain('row="opportunities"');
     expect(dashboardService).not.toContain("product_relations");
     expect(dashboardService).not.toContain("partner_order_history");
   });
 
-  it("reuses the canonical cart action with quantity one and factual RU/RO copy", () => {
+  it("reuses the canonical cart action with a quantity fallback of one and factual RU/RO copy", () => {
     expect(card).toContain("CatalogQuantityCartAction");
-    expect(card).toContain('opportunity.type === "related_product"');
+    expect(card).toContain("initialQuantity={suggestedQuantity(opportunity)}");
+    expect(card).toContain("opportunity.reasonMetadata.typicalQuantity ?? 1");
+    expect(card).toContain('opportunity.type !== "related_product"');
     expect(card).toContain('successEventName="opportunity_added_to_cart"');
     expect(card).toContain('related_product: "Дополняющий товар"');
     expect(card).toContain('related_product: "Produs complementar"');

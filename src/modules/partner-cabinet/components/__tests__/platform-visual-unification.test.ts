@@ -12,8 +12,17 @@ describe("partner platform visual unification contract", () => {
 
   it("uses partner-scoped card and control tokens with explicit semantic exceptions", () => {
     const css = read("app/globals.css");
-    expect(css).toContain("--partner-card: 12px");
-    expect(css).toContain("--partner-control: 8px");
+    for (const file of ["src/modules/orders/components/RepeatSelection.module.css",
+      "src/modules/partner-cabinet/components/OperationalDashboard.module.css",
+      "src/modules/partner-cabinet/components/workspace-shell.css"]) {
+      const styles = read(file);
+      expect(styles).toContain("var(--color-blue-700)");
+      expect(styles).not.toMatch(/--green|--partner-green|--color-emerald|#00703a|#006037|#45b685/);
+    }
+    expect(css).toContain("--partner-card: 0");
+    expect(css).toContain("--partner-control: 0");
+    expect(css).not.toContain("font-family: Inter");
+    expect(css.match(/height: var\(--partner-header-height\)/g)).toHaveLength(2);
     expect(css).toContain('[data-partner-radius="semantic"]');
     expect(read("src/modules/partner-cabinet/components/PartnerLayout.tsx")).toContain("data-partner-portal");
   });
@@ -41,15 +50,15 @@ describe("partner platform visual unification contract", () => {
     }
     expect(header).not.toContain("lg:justify-end");
     expect(header).not.toContain("lg:grid-cols-[minmax(18rem,36rem)_auto]");
-    expect(breadcrumbs).toContain("col-span-2");
-    expect(breadcrumbs).not.toMatch(/(?:^|\s)(?:ml-|pl-|px-)\d/);
+    expect(layout).toMatch(/<PartnerHeader[\s\S]*<PartnerPageBreadcrumbs[\s\S]*<main /);
+    expect(breadcrumbs).toContain("px-4 py-2 text-xs lg:px-6");
   });
 
   it("keeps Orders controls in one compact desktop row without explanatory header copy", () => {
     const orders = read("app/(partner)/cabinet/orders/page.tsx");
     expect(orders).not.toContain("copy.eyebrow");
     expect(orders).not.toContain("copy.description");
-    expect(orders).toContain("lg:flex-row lg:items-center");
+    expect(orders).toContain("sm:flex-row sm:items-center");
   });
 
   it("keeps the dashboard workspace and its information rail responsive", () => {
@@ -64,6 +73,8 @@ describe("partner platform visual unification contract", () => {
     expect(layout).not.toContain("data-opportunity-zone");
     expect(layout).toContain('@container partner-page (min-width: 60rem)');
     expect(layout).toContain("grid-column: 1 / -1;");
+    expect(layout).not.toContain("opportunities");
+    expect(dashboard).not.toContain("purchase-opportunities");
     expect(dashboard).not.toContain("dismissDashboardAttentionAction");
   });
 
@@ -77,7 +88,7 @@ describe("partner platform visual unification contract", () => {
     const list = read("src/modules/catalog/components/ProductList.tsx");
     expect(list).toContain("min-[1440px]:flex-nowrap");
     expect(list).toContain('variant="list"');
-    expect(list).toContain("flex-nowrap gap-1 overflow-hidden");
+    expect(list).toContain("flex-wrap gap-1 overflow-hidden");
   });
 
   it("persists only a governed self-profile locale with no anonymous grant", () => {

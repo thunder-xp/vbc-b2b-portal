@@ -22,7 +22,7 @@ import { partnerNavigationLabel, usePartnerLocale, usePartnerText } from "../../
 
 const dashboardNavigationOrder: readonly WorkspaceCapabilityKey[] = ["dashboard"];
 const catalogNavigationOrder: readonly WorkspaceCapabilityKey[] = ["catalog"];
-const businessNavigationOrder: readonly WorkspaceCapabilityKey[] = ["offers"];
+const businessNavigationOrder: readonly WorkspaceCapabilityKey[] = ["opportunities", "offers"];
 const supportNavigationOrder: readonly WorkspaceCapabilityKey[] = ["warranty", "support", "knowledge_base"];
 
 const selectionNavigationOrder: readonly WorkspaceCapabilityKey[] = [
@@ -148,7 +148,7 @@ function NavigationItem({
         data-sidebar-top-level={submenu ? undefined : "true"}
       >
         <SidebarIconSlot icon={Icon} />
-        <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 whitespace-nowrap"}>{item.label}</span>
+        <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 [overflow-wrap:anywhere]"}>{item.label}</span>
         {sidebarCollapsed ? null : <span className="shrink-0 text-[10px] font-semibold uppercase">{t("common.comingSoon")}</span>}
       </span>
     );
@@ -160,7 +160,7 @@ function NavigationItem({
       aria-label={sidebarCollapsed ? item.label : undefined}
       className={`flex items-center rounded-lg ${fontWeight} outline-none transition-colors focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white ${spacing} ${connectorColor} ${
         active
-          ? "bg-emerald-50 text-emerald-800 shadow-[inset_3px_0_0_#138451]"
+          ? "bg-emerald-50 text-emerald-800 shadow-[inset_3px_0_0_var(--color-blue-700)]"
           : "text-slate-800 hover:bg-zinc-100 hover:text-emerald-800"
       }`}
       href={item.href!}
@@ -175,7 +175,7 @@ function NavigationItem({
       title={sidebarCollapsed ? item.label : undefined}
     >
       <SidebarIconSlot active={active} icon={Icon} />
-      <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 whitespace-nowrap"}>{item.label}</span>
+      <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 [overflow-wrap:anywhere]"}>{item.label}</span>
       {sidebarCollapsed ? null : <NavigationPendingIndicator />}
     </Link>
   );
@@ -233,7 +233,7 @@ function ExpandableNavigationGroup({
         title={sidebarCollapsed ? accessibleLabel : undefined}
       >
         <SidebarIconSlot active={routeActive} icon={Icon} />
-        <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 whitespace-nowrap"}>{label}</span>
+        <span className={sidebarCollapsed ? "sr-only" : "min-w-0 flex-1 [overflow-wrap:anywhere]"}>{label}</span>
         {sidebarCollapsed ? null : <Chevron aria-hidden="true" className="size-4 shrink-0" />}
       </button>
       <div
@@ -311,8 +311,6 @@ export function PartnerSidebar({
       { ...item, key: "catalog_full", label: partnerNavigationLabel(locale, "catalog"), href: "/cabinet/catalog?view=all" },
     ] : [];
   });
-  const opportunities = navigationByKey.get("opportunities");
-  const showOpportunities = hasWorkspaceAccess && opportunities?.availability === "available" && Boolean(opportunities.href);
   const businessNavigation: SidebarNavigationItem[] = businessNavigationOrder.flatMap((key) => {
     const item = navigationByKey.get(key);
     return item ? [item] : [];
@@ -387,7 +385,7 @@ export function PartnerSidebar({
     sidebarCollapsed: collapsed,
   });
   const hasBusinessSection = dashboardNavigation.length > 0 || commercialNavigation.length > 0;
-  const hasProductsSection = showOpportunities || productNavigation.length > 0 || canSelectProducts || businessNavigation.length > 0 || selectionNavigation.length > 0;
+  const hasProductsSection = productNavigation.length > 0 || canSelectProducts || businessNavigation.length > 0 || selectionNavigation.length > 0;
   const hasSalesSection = estimatesNavigation.length > 0 || installationNavigation.length > 0 || projectNavigation.length > 0;
   const hasSupportSection = expertiseNavigation.length > 0 || loyaltyNavigation.length > 0 || supportNavigation.length > 0;
 
@@ -395,10 +393,10 @@ export function PartnerSidebar({
     <aside
       className="flex h-full min-h-0 flex-col overflow-hidden border-r border-zinc-200 bg-white text-slate-900"
     >
-      <div className={`shrink-0 border-b border-zinc-100 ${collapsed ? "px-2 py-3 text-center" : "px-5 py-2"}`}>
-        <div className={`flex ${collapsed ? "flex-col items-center gap-2" : "items-start justify-between gap-3"}`}>
+      <div data-partner-brand className={`grid shrink-0 items-center ${collapsed ? "px-2 text-center" : "px-5"}`}>
+        <div className={`flex ${collapsed ? "flex-col items-center gap-1" : "items-center justify-between gap-3"}`}>
           <div className="min-w-0">
-            <p className={`${collapsed ? "text-[10px] tracking-[0.08em]" : "text-[22px] tracking-tight"} font-bold uppercase text-emerald-700`}>NOVOTECH</p>
+            <p className={`${collapsed ? "text-[10px] tracking-[0.08em]" : "text-[22px] tracking-tight"} font-bold uppercase text-blue-700`}>NOVOTECH</p>
             {collapsed ? null : <>
               <p className="mt-0.5 text-xs font-medium text-zinc-600">{t("shell.partnerCabinet")}</p>
             </>}
@@ -476,13 +474,6 @@ export function PartnerSidebar({
             onNavigate={onNavigate}
             activeKey={activeKey}
           />
-          {showOpportunities && <NavigationItem
-            item={opportunities}
-            hasWorkspaceAccess={hasWorkspaceAccess}
-            onNavigate={onNavigate}
-            activeKey={activeKey}
-            sidebarCollapsed={collapsed}
-          />}
           </SidebarSection>}
 
           {hasSalesSection && <SidebarSection collapsed={collapsed} id="sales" title={t("nav.section.sales")}>

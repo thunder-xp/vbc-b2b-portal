@@ -60,10 +60,6 @@
     display: flex;
     grid-row-start: 2;
   }
-  [data-partner-main-shell]:has(.dashboard) [data-partner-breadcrumb-header] {
-    grid-row-start: auto;
-    order: 4;
-  }
 }
 
 
@@ -103,12 +99,12 @@
 .create, .resume {
   min-height: 44px;
   justify-content: center;
-  border-radius: 9px;
+  border-radius: var(--partner-control);
   padding: 9px 16px;
   font-weight: 600;
   font-size: 15px;
 }
-.create { background: var(--partner-green); color: var(--surface, white); }
+.create { background: var(--retail-primary); color: white; }
 .continueWork { display: grid; gap: 10px; min-width: 0; }
 .hero {
   position: relative;
@@ -117,8 +113,8 @@
   display: grid;
   justify-items: start;
   gap: 6px;
-  border-radius: 14px;
-  background: linear-gradient(112deg, #006037, #004427 60%, #003e24);
+  border-radius: var(--partner-control);
+  background: linear-gradient(112deg, var(--retail-primary), var(--retail-primary-hover) 60%, var(--color-blue-950));
   padding: clamp(20px, 3.6cqw, 34px);
   color: #fff;
 }
@@ -127,17 +123,17 @@
   position: absolute;
   inset: 0 0 0 42%;
   z-index: -1;
-  background-image: linear-gradient(#7fe2b21a 1px, transparent 1px),linear-gradient(90deg,#7fe2b21a 1px, transparent 1px);
+  background-image: linear-gradient(#ffffff14 1px, transparent 1px),linear-gradient(90deg,#ffffff14 1px, transparent 1px);
   background-size: 26px 26px;
   mask-image: radial-gradient(ellipse, black, transparent 76%);
 }
-.camera { position: absolute; z-index: -1; right: 0; top: 0; height: 100%; width: 49%; color: #88edbc; opacity: .8; pointer-events: none; }
-.workspace .hero h2 { color: #b9ffda; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.camera { position: absolute; z-index: -1; right: 0; top: 0; height: 100%; width: 49%; color: var(--color-blue-300); opacity: .8; pointer-events: none; }
+.workspace .hero h2 { color: var(--retail-primary-soft); font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .hero strong { font-size: clamp(24px, 3.6cqw, 38px); line-height: 1.18; letter-spacing: -.025em; }
 .hero > :not(svg) { max-width: 54%; overflow-wrap: anywhere; }
 .hero p { display: flex; align-items: center; gap: 9px; font-size: 16px; }
-.hero p::before { content: ""; flex: none; background: #a4ffcd; border-radius: 50%; width: 10px; height: 10px; }
-.resume { background: #fff; color: #0c291c; margin-top: 12px; }
+.hero p::before { content: ""; flex: none; background: var(--retail-primary-soft); border-radius: 50%; width: 10px; height: 10px; }
+.resume { background: #fff; color: var(--color-blue-950); margin-top: 12px; }
 .task, .shortcut {
   border-radius: var(--partner-card);
   background: var(--surface, white);
@@ -152,13 +148,13 @@
 .task { gap: 12px; padding-inline: 16px; }
 .task > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .task small { display: block; font-size: 14px; font-weight: 400; color: var(--color-zinc-600); }
-.task > span:last-child, .allDrafts { color: var(--color-emerald-800); font-weight: 600; }
+.task > span:last-child, .allDrafts { color: var(--color-blue-800); font-weight: 600; }
 .allDrafts { justify-self: end; font-size: 13px; min-height: 32px; }
-.pill { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--color-emerald-50); color: var(--color-emerald-800); }
+.pill { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--partner-control); background: var(--color-blue-50); color: var(--color-blue-800); }
 @media (hover: hover) {
-  .create:hover { background: #005e37; color: white; }
-  .resume:hover { background: #e7f8ee; }
-  .shortcut:hover, .task:hover { border-color: #6ebd94; }
+  .create:hover { background: var(--retail-primary-hover); color: white; }
+  .resume:hover { background: var(--retail-primary-soft); }
+  .shortcut:hover, .task:hover { border-color: var(--color-blue-700); }
   .allDrafts:hover { text-decoration: underline; }
 }
 @container (min-width: 44rem) {
@@ -179,7 +175,10 @@
 @container partner-page (max-width: 59.999rem) {
   .workspace, .rail { display: contents; }
   .dashboard { container-type: inline-size; gap: 12px; }
-  .title { order: -2; }
+  .title { order: -5; }
+  .shortcuts { order: -4; }
+  .continueWork { order: -3; }
+  .workspace [data-dashboard-section="discovery"] { order: -2; }
   .rail [data-dashboard-overview][data-has-attention="true"] { order: -1; }
   .workspace > section { padding: 12px; }
 }

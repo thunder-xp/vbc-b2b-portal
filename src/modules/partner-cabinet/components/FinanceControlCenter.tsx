@@ -39,7 +39,7 @@ export function FinanceControlCenter({ control, guidance, locale }: {
       data-dashboard-overview-card="finance" data-dashboard-section="finance" data-finance-panel>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-base font-semibold text-zinc-950" id="dashboard-finance">
-          <Landmark aria-hidden="true" className="size-5 text-emerald-700" />{partnerText(locale, "dashboard.finance")}
+          <Landmark aria-hidden="true" className="size-5 text-blue-700" />{partnerText(locale, "dashboard.finance")}
         </h2>
         <DashboardTrackedLink className={compactActionClassName.textLink} dataActionLevel="text-link"
           eventName="dashboard_finance_opened" href="/cabinet/finance" sourceSurface="dashboard_finance">

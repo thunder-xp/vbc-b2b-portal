@@ -26,7 +26,7 @@ describe("partner sidebar label readability", () => {
     const capabilities = source("src/modules/partner-cabinet/services/workspace-capability.service.ts");
 
     expect(sidebar).not.toContain("flex-1 truncate");
-    expect(sidebar.match(/flex-1 whitespace-nowrap/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+    expect(sidebar.match(/flex-1 \[overflow-wrap:anywhere\]/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
     expect(capabilities).toContain("Возможности для закупки");
     expect(capabilities).toContain("Специальные предложения");
     expect(sidebar).toContain('label={t("nav.group.support")}');

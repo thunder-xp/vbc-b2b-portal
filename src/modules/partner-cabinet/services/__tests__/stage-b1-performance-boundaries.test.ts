@@ -103,7 +103,10 @@ describe("Stage B1 authenticated rendering boundaries", () => {
   it("keeps the catalog route on direct component imports and one results boundary", async () => {
     const page = await source("app/(partner)/cabinet/catalog/page.tsx");
     expect(page).not.toContain('from "@/src/modules/catalog/components"');
-    expect(page.match(/<Suspense/g)).toHaveLength(1);
+    expect(page.match(/<Suspense/g)).toHaveLength(2);
+    expect(page.match(/<Suspense fallback=\{<CatalogResultsFallback/g)).toHaveLength(1);
+    expect(page.match(/<CatalogSearchWithWorkspace\b/g)).toHaveLength(1);
+    expect(page.match(/listCatalogProductsAction\(/g)).toHaveLength(1);
     expect(page).toContain('routeState.mode === "curated"');
     expect(page).toContain("productsPromise={listCatalogProductsAction({");
     expect(page).not.toContain("const productsPromise");
@@ -139,8 +142,10 @@ describe("Stage B1 authenticated rendering boundaries", () => {
 
   it("counts PostgREST requests at the shared server transport", async () => {
     const serverClient = await source("src/lib/supabase/server.ts");
-    expect(serverClient).toContain("recordDatabaseQuery");
-    expect(serverClient).toContain('pathname.startsWith("/rest/v1/")');
+    const transport = await source("src/lib/supabase/diagnostic-fetch.ts");
+    expect(serverClient).toContain("fetch: diagnosticFetch");
+    expect(transport).toContain("if (isPostgrestRequest(input)) recordDatabaseQuery(");
+    expect(transport).toContain('pathname.startsWith("/rest/v1/")');
   });
 });
 

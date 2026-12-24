@@ -40,7 +40,7 @@ export function AddToCartButton({ productId, showQuantityLabel = true, compact, 
     </label>}
     <button aria-label={compact && active?.name ? label : copy.addToCart} title={label}
       data-product-card-primary-action data-action-level="primary" data-cart-confirmed={confirmed || undefined}
-      className={`mt-auto inline-flex h-11 min-h-11 min-w-0 max-w-full items-center justify-center gap-2 rounded-md bg-emerald-700 ${compact ? "w-11" : selectedQuantity !== undefined ? "w-full px-2" : "px-5"} text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-60`} disabled={pending || busy || active?.submitting || quantity === null} onClick={async () => {
+      className={`mt-auto inline-flex h-11 min-h-11 min-w-0 max-w-full items-center justify-center gap-2 public-primary-action ${compact ? "w-11" : selectedQuantity !== undefined ? "w-full px-2.5" : "px-4"} text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-60`} disabled={pending || busy || active?.submitting || quantity === null} onClick={async () => {
       if (quantity === null) return;
       setFeedback(null);
       setPending(true);

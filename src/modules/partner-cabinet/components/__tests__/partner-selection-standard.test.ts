@@ -12,7 +12,7 @@ describe("Partner tabs and segmented-control visual standard", () => {
     expect(styles).toContain("[data-partner-segment]");
     expect(styles).toContain("height: 32px");
     expect(styles).toContain("height: 36px");
-    expect(styles).toContain("font-size: 11px");
+    expect(styles).toContain("font-size: 12px");
     expect(styles).toContain("font-weight: 500");
     expect(styles).toContain("font-weight: 600");
   });
@@ -36,8 +36,8 @@ describe("Partner tabs and segmented-control visual standard", () => {
   it("uses theme tokens for tab text, active indicators and keyboard focus", () => {
     const css = read("src/modules/partner-cabinet/components/PartnerSelectionStandard.module.css");
     expect(css).toMatch(/\[data-partner-tab\]\)\s*\{[^}]*color: var\(--partner-muted\)/);
-    expect(css).toContain("border-bottom-color: var(--partner-green)");
-    expect(css).toContain("outline: 2px solid var(--partner-green)");
+    expect(css).toContain("border-bottom-color: var(--color-blue-700)");
+    expect(css).toContain("outline: 2px solid var(--color-blue-700)");
   });
 
   it("preserves URL-backed navigation and period values", () => {

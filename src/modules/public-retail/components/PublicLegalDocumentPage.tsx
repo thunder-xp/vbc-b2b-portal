@@ -11,10 +11,9 @@ export async function PublicLegalDocumentPage({ kind, searchParams }: { kind: Le
   const document = legalDocuments[kind][locale];
   const date = new Intl.DateTimeFormat(locale === "ru" ? "ru-MD" : "ro-MD", { dateStyle: "long", timeZone: "Europe/Chisinau" }).format(new Date(document.effectiveAt));
   return <PublicRetailShell languagePath={`/${kind}`} locale={locale}>
-    <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-      <header className="border-b border-zinc-200 pb-7">
-        <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">{document.eyebrow}</p>
-        <h1 className="mt-2 text-3xl font-semibold sm:text-4xl">{document.title}</h1>
+    <main className="mx-auto max-w-4xl px-4 pt-4 pb-10 sm:px-6 lg:px-8 lg:pb-14">
+      <header>
+        <h1 className="text-3xl font-semibold sm:text-4xl">{document.title}</h1>
         <p className="mt-4 max-w-3xl text-sm leading-7 text-zinc-600">{document.summary}</p>
         <p className="mt-4 text-xs text-zinc-500">{locale === "ru" ? "Версия" : "Versiune"}: {document.version} · {locale === "ru" ? "действует с" : "în vigoare din"} {date}</p>
       </header>

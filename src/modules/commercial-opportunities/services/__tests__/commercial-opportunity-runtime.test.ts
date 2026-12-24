@@ -6,9 +6,9 @@ import { secondaryCopy } from "@/src/modules/partner-locale";
 const read = (file: string) => fs.readFileSync(path.join(process.cwd(), file), "utf8");
 
 describe("commercial opportunity runtime boundaries", () => {
-  it("registers partner navigation outside the dashboard and a private canonical route", () => {
+  it("keeps partner navigation and a private canonical route outside the dashboard", () => {
     expect(read("src/modules/partner-cabinet/services/workspace-capability.service.ts")).toContain('/cabinet/opportunities');
-    expect(read("src/modules/partner-cabinet/components/OperationalDashboard.tsx")).not.toContain('/cabinet/opportunities');
+    expect(read("src/modules/partner-cabinet/components/OperationalDashboard.tsx")).not.toContain("/cabinet/opportunities");
     expect(read("app/(partner)/cabinet/opportunities/page.tsx")).toContain("getPartnerWorkspaceContextAction()");
     expect(secondaryCopy("ru").opportunitiesTitle).toBe("Возможности для закупки");
     expect(secondaryCopy("ro").opportunitiesTitle).toBe("Oportunități de achiziție");
@@ -29,6 +29,10 @@ describe("commercial opportunity runtime boundaries", () => {
     expect(read("src/modules/partner-cabinet/services/workspace-home.service.ts")).not.toMatch(/opportunityRepository|CommercialOpportunityRepository/);
     expect(read("src/modules/partner-cabinet/actions/service-factory.ts")).not.toContain("CommercialOpportunityRepository");
     expect(read("app/(partner)/cabinet/opportunities/page.tsx")).toContain("listCommercialOpportunitiesAction({ filter, page: 1, pageSize: 50 })");
+    const page = read("app/(partner)/cabinet/opportunities/page.tsx");
+    expect(page.match(/listCommercialOpportunitiesAction\(/g)).toHaveLength(1);
+    expect(page).toContain("pageSize: 50");
+    expect(page).toContain("<OpportunityCard");
   });
 
   it("protects the worker with canonical cron authorization", () => {

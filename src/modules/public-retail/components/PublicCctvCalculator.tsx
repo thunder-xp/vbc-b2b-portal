@@ -89,12 +89,9 @@ export function PublicCctvCalculator({
   const canContinue = step !== 2 || totalCameras > 0;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+    <div className="mx-auto max-w-6xl px-4 pt-4 pb-10 sm:px-6 lg:px-8 lg:pb-14">
       <header className="max-w-3xl">
-        <p className="public-brand-eyebrow text-xs font-semibold uppercase">
-          CCTV · {ru ? "Предварительный расчёт" : "Calcul preliminar"}
-        </p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
           {ru
             ? "Подберём систему видеонаблюдения"
             : "Alegem sistemul de supraveghere video"}

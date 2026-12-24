@@ -116,7 +116,7 @@ export function CatalogCategoryMenu<T extends CatalogCategoryMenuItem>({
       ref={triggerRef}
       type="button"
     >
-      <Menu aria-hidden="true" className="size-4" /> {labels.trigger}
+      <Menu aria-hidden="true" className="size-4" /> {tone === "retail" ? <span className="max-[440px]:sr-only">{labels.trigger}</span> : labels.trigger}
     </button>
     {open ? <div
       aria-label={labels.dialog}

@@ -92,6 +92,8 @@ describe("high-confidence repeat-purchase opportunities", () => {
     expect(dashboard).not.toMatch(/opportunityRepository|rankOpportunities/);
     expect(dashboard).toContain("listPreviouslyPurchasedProducts");
     expect(dashboardView).not.toContain("<OpportunityCard");
+    expect(dashboard).not.toContain('timedDashboardRead("opportunities"');
+    expect(dashboardView).toContain('row="repeat" section="repeat-purchase"');
     expect(dashboard).not.toContain("partner_order_history");
   });
 

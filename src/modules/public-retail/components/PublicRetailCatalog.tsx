@@ -7,13 +7,14 @@ import { CatalogFilterShell } from "../../catalog/components/CatalogFilterShell"
 import { CatalogTechnicalFacetGroups } from "../../catalog/components/CatalogTechnicalFacetGroups";
 import { catalogFacetQueryFields } from "../../catalog/services/catalog-facet-state";
 import { EmptyCatalog } from "../../catalog/components/EmptyCatalog";
-import { CatalogProductGridFrame, CatalogResultsHeader, CatalogToolbarFrame } from "../../catalog/components/CatalogPresentationPrimitives";
+import { CatalogProductGridFrame, CatalogToolbarFrame } from "../../catalog/components/CatalogPresentationPrimitives";
 import { NumberedPagination } from "../../platform-ui";
 import { publicRetailFilterHref, publicRetailMerchandisingHref, type PublicRetailCatalogState } from "../catalog-links";
 import { publicRetailMerchandisingBadge, publicRetailShowcaseHref, publicRetailVisibleCategories, retailCopy } from "../presentation";
 import type { PublicRetailAvailability, PublicRetailCategoryDto, PublicRetailFacetDto, PublicRetailLocale, PublicRetailProductPageDto } from "../types";
 import { PublicRetailProductCard } from "./PublicRetailProductCard";
 import { PublicRetailCategoryMenu } from "./PublicRetailCategoryMenu";
+import { PublicRetailSort } from "./PublicRetailSort";
 import { PublicRetailSearchForm } from "./PublicRetailSearchForm";
 import { PublicBreadcrumbs, type PublicBreadcrumbItem } from "./PublicBreadcrumbs";
 import type { PublicCategoryContent } from "../content";
@@ -28,31 +29,33 @@ export function PublicRetailCatalog({ facetsUnavailable, materials, breadcrumbs,
   const collectionBadge = state.mode ? publicRetailMerchandisingBadge(locale, state.mode) : undefined;
   const visibleCategories = publicRetailVisibleCategories(categories);
   const filterableFacetKeys = new Set(facets.map((facet) => facet.key));
-  return <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8">
+  return <div className="mx-auto max-w-[1440px] px-4 pt-4 pb-8 sm:px-6 lg:px-8">
     {categoryContent && breadcrumbs ? <PublicBreadcrumbs items={breadcrumbs} label={locale === "ro" ? "Navigare ierarhică" : "Хлебные крошки"} /> : null}
-    {categoryContent ? <div className="mt-4" data-content-source={categoryContent.source}>
-      <CatalogResultsHeader action={state.mode ? undefined : <SortForm locale={locale} state={state} />} eyebrow="NOVOTECH SYSTEMS · DISTRIBUTION" eyebrowTone="retail" title={pageTitle} />
+    {categoryContent ? <div className="my-4" data-content-source={categoryContent.source}>
+      <h1 className="text-lg font-semibold">{pageTitle}</h1>
       <p className="mt-3 max-w-3xl text-sm leading-6 text-zinc-600">{categoryContent.intro}</p>
       <CategoryTaxonomyLinks content={categoryContent} locale={locale} />
-    </div> : <CatalogResultsHeader action={state.mode === "popular" || state.mode === "new" || state.mode === "hot" ? <RollingPeriodSelector activePeriod={state.periodState ?? null} hrefForPeriod={(period) => `/catalog?lang=${locale}&view=${state.mode}&period=${period}`} locale={locale} tone="retail" /> : state.mode ? undefined : <SortForm locale={locale} state={state} />} eyebrow="NOVOTECH SYSTEMS · DISTRIBUTION" eyebrowTone="retail" title={pageTitle} />}
-    <div className="mt-5">
-      <CatalogToolbarFrame>
-        <PublicRetailCategoryMenu categories={visibleCategories.map(publicRetailMenuCategory)} locale={locale} />
-        <PublicRetailSearchForm defaultValue={state.q} id="catalog" locale={locale} mode={state.mode} periodState={state.periodState} />
-        <Link className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 border border-zinc-300 px-4 text-sm font-semibold hover:border-blue-700 hover:text-blue-800" href={publicRetailShowcaseHref(locale)}><Sparkles aria-hidden="true" className="size-4" />{copy.showcase}</Link>
-      </CatalogToolbarFrame>
-    </div>
-    <section aria-labelledby="retail-showcase-heading" className="border-b border-zinc-200 py-5">
-      <h2 className="text-sm font-semibold" id="retail-showcase-heading">{copy.showcase}</h2>
-      <nav aria-label={copy.showcase} className="mt-3 flex max-w-full gap-2 overflow-x-auto pb-1">
+    </div> : <h1 className="sr-only">{pageTitle}</h1>}
+    <CatalogToolbarFrame layout="public-retail">
+      <PublicRetailCategoryMenu categories={visibleCategories.map(publicRetailMenuCategory)} locale={locale} />
+      <PublicRetailSearchForm defaultValue={state.q} id="catalog" locale={locale} mode={state.mode} periodState={state.periodState} />
+      {!state.mode ? <PublicRetailSort locale={locale} sort={state.sort} /> : null}
+      <Link className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 border border-zinc-300 px-3 text-sm font-semibold hover:border-blue-700 hover:text-blue-800 sm:px-4" href={publicRetailShowcaseHref(locale)} title={copy.showcase}>
+        <Sparkles aria-hidden="true" className="size-4" /><span className={state.mode ? undefined : "max-sm:sr-only"}>{copy.showcase}</span>
+      </Link>
+    </CatalogToolbarFrame>
+    <section aria-labelledby="retail-showcase-heading" className="mt-4 flex flex-wrap items-center justify-between gap-2">
+      <h2 className="sr-only" id="retail-showcase-heading">{copy.showcase}</h2>
+      <nav aria-label={copy.showcase} className="flex max-w-full gap-2 overflow-x-auto">
         <ShowcaseLink active={state.mode === "popular"} href={publicRetailMerchandisingHref(locale, "popular", state)} label={copy.popular} />
         <ShowcaseLink active={state.mode === "new"} href={publicRetailMerchandisingHref(locale, "new", state)} label={copy.newProducts} />
         <ShowcaseLink active={state.mode === "hot"} href={publicRetailMerchandisingHref(locale, "hot", state)} label={copy.hotPrice} />
         <ShowcaseLink active={state.mode === "special"} href={publicRetailMerchandisingHref(locale, "special", state)} label={copy.specialOffers} />
         <ShowcaseLink active={state.mode === "replenishment"} href={publicRetailMerchandisingHref(locale, "replenishment", state)} label={copy.replenishment} />
       </nav>
+      {state.mode === "popular" || state.mode === "new" || state.mode === "hot" ? <RollingPeriodSelector activePeriod={state.periodState ?? null} hrefForPeriod={(period) => `/catalog?lang=${locale}&view=${state.mode}&period=${period}`} locale={locale} tone="retail" /> : null}
     </section>
-    <div className="mt-5 grid min-w-0 items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+    <div className="mt-4 grid min-w-0 items-start gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
       <PublicCatalogFilters facets={facets} locale={locale} state={state} />
       <section aria-label={copy.products} className="min-w-0">
         {facetsUnavailable ? <p data-public-state="partial" className="mb-4 text-sm leading-6" role="status">
@@ -91,10 +94,6 @@ function PublicCatalogFilters({ facets, locale, state }: { facets: PublicRetailF
       <CatalogTechnicalFacetGroups facets={facets} hrefForSelection={(selection) => publicRetailFilterHref(locale, { ...state, attributeFilters: selection }, {})} selection={state.attributeFilters} tone="retail" />
     </CatalogFilterPanel>
   </CatalogFilterShell>;
-}
-
-function SortForm({ locale, state }: { locale: PublicRetailLocale; state: CatalogState }) {
-  return <form action="/catalog" aria-label={locale === "ro" ? "Sortare catalog" : "Сортировка каталога"} className="flex w-full flex-wrap items-center gap-2 text-sm text-zinc-600 sm:w-auto sm:justify-end"><input name="lang" type="hidden" value={locale} /><input name="view" type="hidden" value="all" />{state.q ? <input name="q" type="hidden" value={state.q} /> : null}{state.category ? <input name="category" type="hidden" value={state.category} /> : null}{state.availability ? <input name="availability" type="hidden" value={state.availability} /> : null}{Object.entries(catalogFacetQueryFields(state.attributeFilters)).map(([name, value]) => <input key={name} name={name} type="hidden" value={value} />)}<label htmlFor="public-catalog-sort">{locale === "ro" ? "Sortare" : "Сортировка"}</label><select className="min-h-10 min-w-0 flex-1 border border-zinc-300 bg-white px-3 sm:flex-none" defaultValue={state.sort ?? ""} id="public-catalog-sort" name="sort"><option value="">{locale === "ro" ? "Implicit" : "По умолчанию"}</option><option value="price_asc">{locale === "ro" ? "Preț crescător" : "Цена по возрастанию"}</option><option value="price_desc">{locale === "ro" ? "Preț descrescător" : "Цена по убыванию"}</option></select><button className="min-h-10 border border-zinc-300 px-3 font-medium">{retailCopy[locale].apply}</button></form>;
 }
 
 function Pagination({ locale, products, state }: { locale: PublicRetailLocale; products: PublicRetailProductPageDto; state: CatalogState }) {

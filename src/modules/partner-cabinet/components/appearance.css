@@ -10,13 +10,12 @@ body:has([data-appearance="DARK"]) { color-scheme: dark; }
 body:has([data-appearance]:not([data-appearance="LIGHT"])),
 [data-partner-portal][data-appearance]:not([data-appearance="LIGHT"]) {
   --surface: light-dark(#fff, #18242d);
-  --canvas: light-dark(#fafbfc, #0e171e);
+  --canvas: light-dark(#fafafa, #0e171e);
   --raised: light-dark(#f4f4f5, #23313d);
-  --ink: light-dark(#101725, #f0f5f8);
-  --partner-muted: light-dark(#52605c, #b6c5d1);
-  --partner-field-edge: light-dark(#76818a, #8096a6);
-  --partner-line: light-dark(#e4e8e7, #32424e);
-  --partner-green: light-dark(#087443, #67e2ab);
+  --ink: light-dark(#09090b, #f0f5f8);
+  --partner-muted: light-dark(#52525b, #b6c5d1);
+  --partner-field-edge: light-dark(#d4d4d8, #8096a6);
+  --partner-line: light-dark(#e4e4e7, #32424e);
   --color-white: var(--surface);
   --color-zinc-50: light-dark(#fafafa,#131f28);
   --color-zinc-100: var(--raised);
@@ -44,7 +43,7 @@ body:has([data-appearance]:not([data-appearance="LIGHT"])),
   --color-emerald-100: light-dark(#d1fae5,#1c4639);
   --color-emerald-200: light-dark(#a7f3d0,#286b55);
   --color-emerald-600: light-dark(#059669,#43cb92);
-  --color-emerald-700: var(--partner-green);
+  --color-emerald-700: light-dark(#047857,#67e2ab);
   --color-emerald-800: light-dark(#075c35,#8aebbe);
   --color-emerald-900: light-dark(#064e3b,#b5f4d5);
   --color-emerald-950: light-dark(#022c22,#def9ea);
@@ -93,18 +92,19 @@ body:has([data-appearance]:not([data-appearance="LIGHT"])),
 body:has([data-appearance]:not([data-appearance="LIGHT"])) {
   /* Tabs use a transparent surface and their own foreground in every theme. */
   & :is(.text-white, .hover\:text-white:hover, .group-hover\:text-white:is(:where(.group):hover *)):where(:not([data-partner-tab])) { color: #fff; }
-  & :is(.bg-emerald-700,.bg-emerald-600,.bg-emerald-800):where(:not([data-partner-tab])) { background-color:#087443; }
-  & :is(.bg-emerald-700,.bg-emerald-600,.bg-emerald-800):where(:not([data-partner-tab])):hover { background-color:#056137; }
+  & :is(a,button,[role="button"]):is(.bg-emerald-700,.bg-emerald-600,.bg-emerald-800):where(:not([data-partner-tab])) { background-color:#1d4ed8; }
+  & :is(a,button,[role="button"]):is(.bg-emerald-700,.bg-emerald-600,.bg-emerald-800):where(:not([data-partner-tab])):hover { background-color:#1e40af; }
   & :is(.bg-zinc-900,.bg-zinc-950,.bg-slate-900,.bg-slate-950) { background-color:#243344; }
   & :is(.bg-rose-600,.bg-rose-700,.bg-red-600,.bg-red-700) { background-color:#b62849; }
-  & :is(.bg-blue-600,.bg-blue-700) { background-color:#1d4ed8; }
+  & :is(.bg-blue-600,.bg-blue-700,.public-primary-action,[aria-current="page"].bg-emerald-700) { background-color:#1d4ed8; }
+  & .public-primary-action:hover { background-color:#1e40af; }
   & :is(.bg-black\/30,.bg-black\/40,.bg-black\/50) { --color-black:#000; }
   & :is(.cp-panel,.cp-card,.cp-field,.cp-secondary,[data-dashboard-workspace]>section) {
     background-color:var(--surface);
     border-color:var(--partner-line);
   }
   & :is(.cp-nav a[aria-current],.cp-nav a:hover,.cp-action[aria-pressed=true],.cp-secondary[aria-pressed=true],.cp-secondary:hover) {
-    background:var(--color-emerald-50);color:var(--color-emerald-800);
+    background:var(--color-blue-50);color:var(--color-blue-800);
   }
   & :is(.cp-media,[data-product-card-media]) { background-color:#fff; }
   & [data-dashboard-overview][data-has-attention=true] {
@@ -114,7 +114,7 @@ body:has([data-appearance]:not([data-appearance="LIGHT"])) {
   & [data-partner-portal] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]),select,textarea) {
     background-color:var(--surface);color:var(--ink);border-color:var(--partner-field-edge);
   }
-  & [data-partner-portal] :is(input,select,textarea):focus-visible { outline:2px solid var(--partner-green);outline-offset:1px; }
+  & [data-partner-portal] :is(input,select,textarea):focus-visible { outline:2px solid var(--color-blue-700);outline-offset:1px; }
   & [data-partner-portal] :is(input,select,textarea):is([aria-invalid=true],:user-invalid) { outline:2px solid var(--color-red-600); }
   & [data-partner-portal] :is(input,select,textarea):disabled { opacity:.72; }
   & [data-partner-portal] :is(input,textarea)::placeholder { color:var(--partner-muted); }

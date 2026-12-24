@@ -6,19 +6,19 @@ import type { PublicRetailMerchandisingMode } from "../types";
 import type { PublicRetailCategoryDto, PublicRetailLocale, PublicRetailProductSummaryDto, PublicRetailShowcaseDto } from "../types";
 import { PublicRetailProductCard } from "./PublicRetailProductCard";
 import { PublicRetailCategoryMenu } from "./PublicRetailCategoryMenu";
-import { CatalogProductGridFrame, CatalogResultsHeader, CatalogToolbarFrame } from "../../catalog/components/CatalogPresentationPrimitives";
+import { CatalogProductGridFrame, CatalogToolbarFrame } from "../../catalog/components/CatalogPresentationPrimitives";
 import { PublicRetailSearchForm } from "./PublicRetailSearchForm";
 import { RollingPeriodSelector, type RollingPeriod, type RollingPeriodState } from "../../commerce-period";
 
 export function PublicRetailShowcase({ categories, locale, periods = { popular: null, new: null, hot: null }, showcase }: { categories: PublicRetailCategoryDto[]; locale: PublicRetailLocale; periods?: { popular: RollingPeriodState; new: RollingPeriodState; hot: RollingPeriodState }; showcase: PublicRetailShowcaseDto }) {
   const copy = retailCopy[locale];
-  return <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8">
-    <CatalogResultsHeader eyebrow="NOVOTECH SYSTEMS · DISTRIBUTION" eyebrowTone="retail" title={copy.showcase} />
-    <div className="mt-5"><CatalogToolbarFrame>
-        <PublicRetailCategoryMenu categories={publicRetailVisibleCategories(categories).map((category) => ({ id: category.id, name: category.name, parentId: category.parentId, slug: category.slug }))} locale={locale} />
-        <PublicRetailSearchForm id="showcase" locale={locale} />
-        <Link className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 border border-zinc-300 px-4 text-sm font-semibold hover:border-blue-700 hover:text-blue-800" href={publicRetailFullCatalogHref(locale)}><LayoutGrid aria-hidden="true" className="size-4" />{locale === "ro" ? "Echipamente" : "Оборудование"}</Link>
-    </CatalogToolbarFrame></div>
+  return <div className="mx-auto max-w-[1440px] px-4 pt-4 pb-8 sm:px-6 lg:px-8">
+    <h1 className="sr-only">{copy.showcase}</h1>
+    <CatalogToolbarFrame layout="public-retail">
+      <PublicRetailCategoryMenu categories={publicRetailVisibleCategories(categories).map((category) => ({ id: category.id, name: category.name, parentId: category.parentId, slug: category.slug }))} locale={locale} />
+      <PublicRetailSearchForm id="showcase" locale={locale} />
+      <Link className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 border border-zinc-300 px-4 text-sm font-semibold hover:border-blue-700 hover:text-blue-800" href={publicRetailFullCatalogHref(locale)}><LayoutGrid aria-hidden="true" className="size-4" />{locale === "ro" ? "Echipamente" : "Оборудование"}</Link>
+    </CatalogToolbarFrame>
     <div className="divide-y divide-zinc-200">
       <ShowcaseSection href={fullSelectionHref(locale, "popular", periods.popular)} locale={locale} mode="popular" period={periods.popular} periods={periods} products={showcase.popular} title={copy.popularProducts} totalCount={showcase.totalCounts.popular} />
       <ShowcaseSection href={fullSelectionHref(locale, "new", periods.new)} locale={locale} mode="new" period={periods.new} periods={periods} products={showcase.new} title={copy.newProducts} totalCount={showcase.totalCounts.new} />
@@ -33,8 +33,8 @@ function ShowcaseSection({ href, locale, mode, period, periods, products, title,
   const badge = publicRetailMerchandisingBadge(locale, mode);
   const visibleProducts = products.slice(0, 5);
   const hiddenCount = Math.max(totalCount - 5, 0);
-  return <section className="py-5" aria-labelledby={`showcase-${mode}`} data-hidden-count={hiddenCount}>
-    <div className="mb-3 flex items-center justify-between gap-4">
+  return <section className="py-4" aria-labelledby={`showcase-${mode}`} data-hidden-count={hiddenCount}>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3"><h2 className="text-xl font-semibold" id={`showcase-${mode}`}>{title}</h2>{(mode === "popular" || mode === "new" || mode === "hot") && periods ? <RollingPeriodSelector activePeriod={period ?? null} hrefForPeriod={(target) => showcasePeriodHref(locale, periods, mode, target)} locale={locale} tone="retail" /> : null}</div>
       <div className="inline-flex shrink-0 items-center gap-2">
         {hiddenCount > 0 ? <span aria-label={remainingProductsLabel(locale, hiddenCount)} className="inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-blue-700 px-1.5 text-[11px] font-bold tabular-nums text-white">{hiddenCount}</span> : null}

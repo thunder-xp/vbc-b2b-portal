@@ -8,7 +8,7 @@ export function ProductAvailabilityBlock({ compact, locale = "ru", stock }: { co
   const label = availabilityLabel(stock, locale);
 
   return (
-    <div className={`flex min-w-0 items-center py-1.5 ${compact ? "max-w-[46%] shrink-0 gap-1 px-1.5" : "h-full gap-2 px-2"} ${tone.container}`}>
+    <div data-product-availability className={`flex min-w-0 items-center py-1.5 ${compact ? "max-w-[46%] shrink-0 gap-1 px-1.5" : "h-full gap-2 px-2"} ${tone.container}`}>
       <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${tone.indicator}`} />
       <span className={`${compact ? "whitespace-normal text-pretty [overflow-wrap:anywhere]" : "truncate whitespace-nowrap"} text-xs font-semibold leading-4 ${tone.text}`} title={label}>
         {label}

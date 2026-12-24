@@ -99,7 +99,7 @@ export function normalizePublicList(input: PublicRetailListInput) {
 }
 
 function normalizeMode(value: string | undefined, searchActive: boolean): PublicRetailCatalogMode | undefined {
-  if (searchActive && value !== "hot") return undefined;
+  if (searchActive && value !== "hot" && value !== "price_asc" && value !== "price_desc") return undefined;
   return (["popular", "new", "hot", "special", "replenishment", "price_asc", "price_desc"] as const).find((candidate) => candidate === value);
 }
 
