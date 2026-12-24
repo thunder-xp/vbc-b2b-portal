@@ -1,4 +1,5 @@
-import { ArrowRight, Plus, FileText, RefreshCw } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import Image from "next/image";
 import type { ReactNode } from "react";
 
 import { getDashboardRowAction } from "../actions/dashboard-row.action";
@@ -9,12 +10,11 @@ import { DashboardTrackedLink } from "./DashboardTrackedLink";
 import { DashboardOverviewCards } from "./DashboardOverviewCards";
 import { DashboardContinuation } from "./DashboardContinuation";
 import { SupportDashboardBlock } from "../../partner-support";
-import { getEstimatesCopy, formatPartnerDate, formatPartnerMoney, partnerText, type PartnerLocale } from "../../partner-locale";
+import { formatPartnerDate, formatPartnerMoney, partnerText, type PartnerLocale } from "../../partner-locale";
 import { SalesTrendSummary } from "./SalesTrendSummary";
 import { DashboardProductCarousel } from "./DashboardProductCarousel";
 import { FinanceControlCenter } from "./FinanceControlCenter";
 import { DashboardFulfilment } from "./DashboardFulfilment";
-import { partnerNavigationIcons } from "./partner-navigation-icons";
 import { RollingPeriodSelector, type RollingPeriod, type RollingPeriodState } from "../../commerce-period";
 import styles from "./OperationalDashboard.module.css";
 import { compactActionClassName } from "../../platform-ui/action-styles";
@@ -30,27 +30,20 @@ export function OperationalDashboard({
 }) {
   const available = workspace.capabilities.navigation.filter((item) => item.availability === "available" && item.href);
   const href = (key: (typeof available)[number]["key"]) => available.find((item) => item.key === key)?.href;
+  const ro = locale === "ro";
   const quickLinks = [
-    { icon: partnerNavigationIcons.catalog_full, href: href("catalog"), label: locale === "ro" ? "Catalog" : "Каталог" },
-    { icon: partnerNavigationIcons.cart, href: href("cart"), label: locale === "ro" ? "Coșurile mele" : "Мои корзины" },
-    { icon: RefreshCw, href: href("orders") && href("catalog") && selectionFullHref(periods.repeat), label: locale === "ro" ? "Produsele mele" : "Мои товары" },
-    { icon: FileText, href: href("proposals"), label: locale === "ro" ? "Devize și oferte" : partnerText(locale, "nav.group.estimates") },
+    { image: "catalog", href: href("catalog"), label: ro ? "Catalog" : "Каталог", hint: ro ? "Găsește echipamente" : "Найти оборудование" },
+    { image: "carts", href: href("cart"), label: ro ? "Coșurile mele" : "Мои корзины", hint: ro ? "Continuă cumpărăturile" : "Продолжить закупку" },
+    { image: "my-products", href: href("orders") && href("catalog") && selectionFullHref(periods.repeat), label: ro ? "Produsele mele" : "Мои товары", hint: ro ? "Repetă achiziția" : "Повторить покупку" },
+    { image: "estimates", href: href("proposals"), label: ro ? "Devize și oferte" : partnerText(locale, "nav.group.estimates"), hint: ro ? "Pregătește o ofertă" : "Подготовить предложение" },
   ];
   return (
     <div className={styles.dashboard} data-operational-dashboard>
-      <header className={styles.title}>
-        <h1>{partnerText(locale, "nav.dashboard")}</h1>
-        {href("proposals") && workspace.capabilities.canViewEstimates && workspace.capabilities.canCreateCommercialProposal && (
-          <DashboardTrackedLink className={styles.create} href="/cabinet/estimates/new"
-            eventName="dashboard_quick_action_clicked" sourceSurface="dashboard_shortcuts">
-            <Plus aria-hidden size={18} />{getEstimatesCopy(locale).newEstimate}
-          </DashboardTrackedLink>
-        )}
-      </header>
+      <h1 className="sr-only">{partnerText(locale, "nav.dashboard")}</h1>
       <div className={styles.workspace} data-dashboard-workspace>
         {quickLinks.some((item) => item.href) ? (
           <nav aria-label={locale === "ro" ? "Acces rapid" : "Быстрый доступ"} className={styles.shortcuts}>
-            {quickLinks.map(({ href, icon: Icon, label }) => href ? (
+            {quickLinks.map(({ href, image, label, hint }) => href ? (
               <DashboardTrackedLink
                 className={styles.shortcut}
                 eventName="dashboard_quick_action_clicked"
@@ -58,8 +51,8 @@ export function OperationalDashboard({
                 key={href}
                 sourceSurface="dashboard_shortcuts"
               >
-                <span className={styles.pill}><Icon aria-hidden size={22} /></span>
-                {label}
+                <Image src={`/images/partner/workspace-v2/${image}.webp`} alt="" width={768} height={384} unoptimized loading="eager" />
+                <span><strong>{label}</strong><span>{hint}</span></span>
               </DashboardTrackedLink>
             ) : null)}
           </nav>

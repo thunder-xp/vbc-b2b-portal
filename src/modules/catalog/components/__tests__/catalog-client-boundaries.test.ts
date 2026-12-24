@@ -21,8 +21,8 @@ describe("catalog client boundaries", () => {
   });
 
   it("passes only primitive identity into the cart action island", () => {
-    expect(productCard).toContain("<CatalogQuantityCartAction productId={product.id}");
-    expect(cartAction).toContain("{ productId: string; showQuantityLabel?: boolean; compact?: boolean; fromSearch?: boolean }");
+    expect(productCard).toMatch(/<AddToCartButton\s+productId=\{product.id\}\s+selectedQuantity=\{1\}/);
+    expect(cartAction).toContain("productId: string;");
     expect(cartAction).not.toContain("CatalogProduct");
     expect(cartAction).not.toContain("ProductCommercial");
   });
@@ -30,8 +30,8 @@ describe("catalog client boundaries", () => {
   it("does not import estimate, PDF, SMTP, or order workflow UI into product cards", () => {
     expect(productCard).not.toMatch(/estimate|pdf|smtp|OrderForm|Checkout/i);
     expect(productCard).toContain('purchasing-lists/components/FavoriteProductButton');
-    expect(productCard).toContain("capabilities.canAddToOrder ? <CatalogQuantityCartAction");
-    expect(productCard).toContain("selectionProduct={toLiveCommerceSelectionProduct(");
+    expect(productCard).toContain("!slot && capabilities.canAddToOrder && Boolean(commercialView?.partnerPrice)");
+    expect(productCard).toContain("slot ? slot.actions : quickCart");
     expect(productCard).toContain("ProductComparisonAction");
     expect(productCard).not.toContain("AddToPurchasingListButton");
   });

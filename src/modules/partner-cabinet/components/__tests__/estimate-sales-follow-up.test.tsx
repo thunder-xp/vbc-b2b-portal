@@ -55,6 +55,19 @@ function workspace(items: Opportunity[]): WorkspaceHomeDto {
 }
 
 describe("DashboardContinuation sales follow-up context", () => {
+  it("keeps a first estimate and catalog accessible without inventing a task", () => {
+    const data = workspace([]);
+    data.capabilities.navigation.push({ key: "catalog", icon: "catalog", label: "Catalog", href: "/cabinet/catalog", availability: "available" });
+    const { rerender } = render(<DashboardContinuation workspace={data} locale="ro" />);
+    expect(screen.getByRole("link", { name: "Deviz nou" })).toHaveAttribute("href", "/cabinet/estimates/new");
+    expect(screen.getByRole("link", { name: "Deschide catalogul" })).toHaveAttribute("href", "/cabinet/catalog");
+    expect(screen.queryByText("KP-1")).toBeNull();
+    data.capabilities.canCreateCommercialProposal = false;
+    rerender(<DashboardContinuation workspace={data} locale="ru" />);
+    expect(screen.queryByRole("link", { name: "Новая смета" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Открыть каталог" })).toBeVisible();
+  });
+
   it("does not add follow-up validity context to existing opportunity types", () => {
     render(<DashboardContinuation workspace={workspace([{ ...base, type: "ready_to_send", priority: 3, followUpState: null, action: "open_and_send", validUntil: "2035-12-31T10:00:00Z" }])} locale="ru" />);
     expect(document.body.textContent).not.toContain("2035");
@@ -86,8 +99,8 @@ describe("DashboardContinuation sales follow-up context", () => {
     const view = () => <DashboardContinuation locale="ru" workspace={data} />;
     cart.active = { id: "a", positionCount: 2, submitting: false };
     const { rerender } = render(view());
-    expect(screen.getAllByRole("link")).toHaveLength(1);
-    expect(screen.getByRole("link")).toHaveTextContent("Продолжить заказ");
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Продолжить заказ" })).toHaveAttribute("href", "/cabinet/cart");
     cart.active.id = "b";
     cart.name = "Другой проект";
     rerender(view());
@@ -95,15 +108,15 @@ describe("DashboardContinuation sales follow-up context", () => {
     expect(screen.queryByText("KP-1")).toBeNull();
     cart.busy = true;
     rerender(view());
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Продолжить/ })).toBeNull();
     cart.busy = false;
     cart.active.submitting = true;
     rerender(view());
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Продолжить/ })).toBeNull();
     cart.active.submitting = false;
     cart.active.positionCount = 0;
     rerender(view());
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Продолжить/ })).toBeNull();
     cart.active = null;
   });
 
@@ -112,8 +125,8 @@ describe("DashboardContinuation sales follow-up context", () => {
     const data = workspace([{ ...base, type: "accepted_ready_to_order", followUpState: null, action: "continue_order", href }]);
     data.continuationItems = [{ id: base.estimateId, kind: "estimate", title: "Duplicate", href, detail: "", updatedAt: "" }];
     const { rerender } = render(<DashboardContinuation workspace={data} locale="ru" />);
-    expect(screen.getAllByRole("link")).toHaveLength(1);
-    expect(screen.getByRole("link")).toHaveAttribute("href", href);
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(document.querySelector('a[href*="estimate-order-conversion"]')).toHaveAttribute("href", href);
     data.capabilities.canViewEstimates = false;
     rerender(<DashboardContinuation workspace={data} locale="ru" />);
     expect(document.querySelector("[data-dashboard-section]")).toBeNull();

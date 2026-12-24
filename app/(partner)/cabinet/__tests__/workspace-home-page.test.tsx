@@ -54,7 +54,9 @@ describe("Partner Workspace operational home", () => {
     expect(screen.getByText("Ближайшие отгрузки")).toBeInTheDocument();
     expect(screen.getByText("У компании пока нет заказов.")).toBeInTheDocument();
     expect(screen.getByText("Ближайшие отгрузки не запланированы.")).toBeInTheDocument();
-    expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Требует внимания");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveClass("sr-only");
+    expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Начать работу");
+    expect(screen.getByRole("link", { name: "Открыть каталог" })).toHaveAttribute("href", "/cabinet/catalog");
   });
 
   it("places recommendations immediately after active work, with a single ordered information rail", () => {
@@ -77,7 +79,7 @@ describe("Partner Workspace operational home", () => {
   it("exposes governed shortcuts once without a second search or duplicate overview summaries", async () => {
     const { container } = render(await CabinetPage({ searchParams: Promise.resolve({ period: "60" }) }));
     const links = within(screen.getByRole("navigation", { name: "Быстрый доступ" })).getAllByRole("link");
-    expect(links.map((item) => [item.textContent, item.getAttribute("href")])).toEqual([
+    expect(links.map((item) => [item.querySelector("strong")?.textContent, item.getAttribute("href")])).toEqual([
       ["Каталог", "/cabinet/catalog"], ["Мои корзины", "/cabinet/cart"],
       ["Мои товары", "/cabinet/repeat-purchase?period=60"], ["Сметы и КП", "/cabinet/estimates"],
     ]);
@@ -251,7 +253,7 @@ describe("Partner Workspace operational home", () => {
     expect(rail).toHaveTextContent("Suport IT");
     expect(rail.textContent).not.toMatch(/[\u0400-\u04ff]|�/u);
     const shortcuts = screen.getByRole("navigation", { name: "Acces rapid" });
-    expect(within(shortcuts).getAllByRole("link").map((link) => link.textContent)).toEqual([
+    expect(within(shortcuts).getAllByRole("link").map((link) => link.querySelector("strong")?.textContent)).toEqual([
       "Catalog", "Coșurile mele", "Produsele mele", "Devize și oferte",
     ]);
   });
@@ -446,7 +448,7 @@ describe("Partner Workspace operational home", () => {
     const { container } = render(await CabinetPage());
     const workspace = container.querySelector<HTMLElement>("[data-dashboard-workspace]")!;
     const nav = within(workspace).getByRole("navigation");
-    expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual(["Каталог", "Сметы и КП"]);
+    expect(within(nav).getAllByRole("link").map((link) => link.querySelector("strong")?.textContent)).toEqual(["Каталог", "Сметы и КП"]);
     expect(within(workspace).getByRole("heading", { name: "Продолжить работу" })).toBeInTheDocument();
     expect(within(workspace).getByText("Проект")).toBeVisible();
     expect(within(workspace).getByRole("link", { name: "Открыть смету" })).toHaveAttribute("href", "/cabinet/estimates/draft");

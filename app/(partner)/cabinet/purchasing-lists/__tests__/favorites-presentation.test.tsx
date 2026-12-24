@@ -18,7 +18,7 @@ describe("saved selections presentation", () => {
 
   it("moves the Favorites page context out of the body and retains the empty state", async () => {
     const { container } = render(await PurchasingListsPage({ searchParams: Promise.resolve({ filter: "favorites" }) }));
-    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Избранное" })).toHaveClass("sr-only");
     expect(container.querySelector("[data-page-header]")).toBeNull();
     expect(container.querySelector(".border-dashed")).toHaveClass("rounded-lg", "px-4", "py-8");
     expect(container.querySelector("hr")).toBeNull();

@@ -1,0 +1,134 @@
+.card {
+  --buy-blue: #074fe5;
+  --card-inset: 13px;
+  isolation: isolate;
+  border-radius: 4px;
+  transition: box-shadow 220ms ease-out;
+}
+
+.card.compact { --card-inset: 11px; }
+
+.card [data-product-card-media] {
+  flex: none;
+  border-radius: 3px 3px 0 0;
+}
+
+.card [data-product-card-media] > a {
+  background: linear-gradient(#fafafa, white);
+}
+
+.card [data-product-thumbnail] {
+  transition: transform 220ms ease-out;
+}
+
+.sku {
+  color: light-dark(#687283, #b6bfcd);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.prices {
+  container-type: inline-size;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.secondary, .amounts {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+
+.secondary {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--partner-line);
+}
+
+.label {
+  font-size: 13px;
+  color: var(--color-zinc-600);
+}
+
+.primary {
+  font-size: clamp(25px, 12cqw, 30px);
+  font-weight: 800;
+  color: light-dark(#074fe5, #82baff);
+  letter-spacing: -.025em;
+}
+
+.equivalent, .amount {
+  margin-left: auto;
+  font-weight: 700;
+  color: var(--color-zinc-950);
+  text-align: right;
+}
+
+.equivalent { font-size: clamp(16px, 7cqw, 18px); }
+.amount { font-size: 16px; }
+.secondary .amounts { margin-left: auto; }
+
+@media (max-width: 639px) {
+  .primary { font-size: clamp(21px, 9cqw, 25px); }
+}
+
+/* The button stays in the normal flow for touch, including hybrid devices. */
+.buy {
+  order: 2;
+  margin: 12px calc(-1 * var(--card-inset)) calc(-1 * var(--card-inset));
+  background: var(--surface, white);
+  border-radius: 0 0 4px 4px;
+}
+
+.card .buy [data-product-card-primary-action] {
+  width: 100%;
+  height: 48px;
+  border-radius: 0 0 4px 4px;
+  background-color: var(--buy-blue);
+  font-size: 17px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.buy [data-product-card-primary-action]:not([data-cart-confirmed]) svg { display: none; }
+.buy > div > div { margin-block-end: 0; }
+.buy [role="alert"] { padding: 4px 8px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .card:is(:hover, :focus-within) {
+    z-index: 25;
+    box-shadow: 0 4px 16px #071a4526;
+  }
+
+  .card:is(:hover, :focus-within) [data-product-thumbnail] {
+    transform: scale(1.08);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .buy {
+    position: absolute;
+    inset: 100% -1px auto;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease-out;
+    box-shadow: 0 8px 14px #071a4526;
+  }
+
+  .card:is(:hover, :focus-within) .buy {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card, .card [data-product-thumbnail], .buy { transition: none; }
+  .card:is(:hover, :focus-within) [data-product-thumbnail] { transform: none; }
+}

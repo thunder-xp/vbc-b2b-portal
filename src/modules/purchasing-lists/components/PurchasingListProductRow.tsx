@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Check, LoaderCircle, ShoppingCart } from "lucide-react";
 import Link from "next/link";
 
+import cardStyles from "../../catalog/components/ProductCard.module.css";
 import { CatalogCardImage } from "../../catalog/components/CatalogCardImage";
 import { formatPartnerDate, procurementCopy, procurementProductStateLabel, type PartnerLocale } from "../../partner-locale";
 import { purchasingListEditorCopy } from "../../partner-locale/purchasing-list-editor-copy";
@@ -10,7 +11,8 @@ import { listIconButton, listInput } from "./purchasing-list-presentation";
 
 type RowCartState = "idle" | "pending" | "success" | "error";
 
-export function PurchasingListProductRow({ line, locale, editable, selected, first, last, cartAvailable, cartDisabled, cartDisabledReason, cartState, onAddToCart, onSelect, onQuantity, onMove }: {
+export function PurchasingListProductRow({ favorite, line, locale, editable, selected, first, last, cartAvailable, cartDisabled, cartDisabledReason, cartState, onAddToCart, onSelect, onQuantity, onMove }: {
+  favorite?: boolean;
   line: PurchasingListLineDto;
   locale: PartnerLocale;
   editable: boolean;
@@ -39,7 +41,7 @@ export function PurchasingListProductRow({ line, locale, editable, selected, fir
     </div>
     <div className="min-w-0" data-row-identity>
       <Link className="block break-words text-sm font-semibold leading-5 text-zinc-950 hover:text-emerald-700" href={line.slug ? `/cabinet/catalog/${line.slug}` : "/cabinet/catalog"}>{line.productName}</Link>
-      <p className="mt-0.5 text-xs text-zinc-500">{line.sku}</p>
+      <p className={favorite ? cardStyles.sku : "mt-0.5 text-xs text-zinc-500"}>{line.sku}</p>
       {showStateWarning ? <p className="mt-0.5 text-xs font-medium text-amber-700">{procurementProductStateLabel(locale, line.state)}</p> : null}
     </div>
     <label className="col-span-2 row-start-3 text-xs text-zinc-500 xl:col-span-1 xl:row-start-auto xl:self-start" data-row-quantity>
@@ -48,7 +50,9 @@ export function PurchasingListProductRow({ line, locale, editable, selected, fir
     </label>
     <div className="col-span-2 col-start-1 row-start-2 min-w-0 text-xs xl:col-span-1 xl:col-start-auto xl:row-start-auto xl:self-start" data-row-price>
       <span className="block text-zinc-500">{line.currentPartnerPrice ? copy.partnerPrice : copy.retailPrice}</span>
-      <p className="mt-1 text-sm font-semibold text-zinc-950 xl:flex xl:min-h-11 xl:items-center">{line.currentPartnerPrice ?? line.currentRetailPrice ?? copy.priceUnavailable}</p>
+      <p className={favorite && (line.currentPartnerPrice || line.currentRetailPrice)
+        ? `mt-1 tabular-nums [overflow-wrap:anywhere] ${line.currentPartnerPrice ? cardStyles.primary : cardStyles.amount}`
+        : "mt-1 text-sm font-semibold text-zinc-950 xl:flex xl:min-h-11 xl:items-center"}>{line.currentPartnerPrice ?? line.currentRetailPrice ?? copy.priceUnavailable}</p>
     </div>
     <div className="col-start-3 row-start-2 min-w-0 text-xs xl:col-start-auto xl:row-start-auto xl:self-start" data-row-stock>
       <span className="block text-zinc-500">{copy.availability}</span>

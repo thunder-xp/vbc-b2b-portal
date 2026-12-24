@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { resolveWorkspaceCapabilities } from "../../../partner-cabinet/services";
 import { ProductCard } from "../ProductCard";
 
-vi.mock("../../../orders/components/AddToCartButton", () => ({ AddToCartButton: () => <button type="button">Add</button> }));
-vi.mock("../CatalogQuantityCartAction", () => ({ CatalogQuantityCartAction: () => <button type="button">В корзину</button> }));
+vi.mock("../../../orders/components/AddToCartButton", () => ({
+  AddToCartButton: ({ selectedQuantity, productId }: { selectedQuantity: number; productId: string }) =>
+    <button type="button" data-quantity={selectedQuantity} data-product={productId}>В корзину</button>,
+}));
 vi.mock("../../../purchasing-lists/components/AddToPurchasingListButton", () => ({
   AddToPurchasingListButton: () => <button type="button">Save to list</button>,
 }));
@@ -26,14 +28,16 @@ const product = { id: "product-1", sku: "NV-100", name: "IP Camera", slug: "ip-c
 const commercialView = { productId: "product-1", partnerPrice: { currencyCode: "USD", amount: 45.81, formattedAmount: "$45.81" }, partnerPriceMdl: { currencyCode: "MDL", amount: 800, formattedAmount: "800 MDL" }, retailPrice: { currencyCode: "MDL", amount: 920, formattedAmount: "920 MDL" }, msrpPriceUsd: { currencyCode: "USD", amount: 60, formattedAmount: "$60.00" }, stock: { status: "expected" as const, label: "Ожидается", exactAvailableQuantity:0,exactPhysicalQuantity:0,exactReservedQuantity:0,exactIncomingQuantity:12,expectedArrival:null,hasVariantStock:false,lastUpdatedAt: "2026-07-11T00:00:00.000Z" }, isDemoData: false };
 
 describe("ProductCard workspace context", () => {
-  it("shows authorized quick cart, brand and bounded search details only inside search", () => {
+  it("shows authorized one-click cart, raw product number and bounded search details only inside search", () => {
     const capabilities = resolveWorkspaceCapabilities(new Set(["catalog.view"])).productCard;
-    const result = { ...product, brand: { id: "brand", slug: "brand", description: null, logoUrl: null, name: "Dahua" } };
+    const result = { ...product, sku: "00-Nv-100", brand: { id: "brand", slug: "brand", description: null, logoUrl: null, name: "Dahua" } };
     const { rerender } = render(<ProductCard capabilities={{ ...capabilities, canAddToOrder: true }} commercialView={commercialView} product={result} searchResult />);
     expect(screen.getByText("Professional camera")).toBeInTheDocument();
-    expect(screen.getByText(/SKU NV-100 · Dahua/)).toBeInTheDocument();
+    expect(screen.getByText("00-Nv-100")).toHaveAttribute("data-product-number");
+    expect(screen.queryByText(/SKU|Dahua/)).toBeNull();
     expect(screen.getAllByRole("button", { name: "В корзину" })).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "В корзину" })).toHaveAttribute("data-quantity", "1");
+    expect(screen.queryByRole("spinbutton")).toBeNull();
     expect(screen.getByText("4")).toBeInTheDocument();
     rerender(<ProductCard capabilities={capabilities} commercialView={commercialView} product={result} searchResult />);
     expect(screen.queryByRole("button", { name: "В корзину" })).not.toBeInTheDocument();
@@ -45,12 +49,9 @@ describe("ProductCard workspace context", () => {
     const { container } = render(<ProductCard capabilities={capabilities} commercialView={commercialView} product={product} />);
     expect(screen.queryByText("Ваша цена")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Ваша цена: $45.81")).toBeInTheDocument();
-    expect(screen.getByText("$45.81")).toHaveClass("text-lg", "font-semibold", "text-blue-700");
-    expect(screen.getByText("$45.81")).not.toHaveClass("font-bold");
-    expect(screen.getByText("800 MDL")).toHaveClass("text-zinc-500", "text-right");
     expect(screen.getByLabelText("Эквивалент вашей цены в MDL: 800 MDL")).toBeInTheDocument();
     expect(screen.getByText("Розничная цена")).toBeInTheDocument();
-    expect(screen.getByText("920 MDL")).toHaveClass("text-xs");
+    expect(screen.getByLabelText("Розничная цена: 920 MDL")).toBeInTheDocument();
     expect(screen.getByText("MSRP")).toBeInTheDocument();
     expect(screen.getByText("$60.00")).toBeInTheDocument();
     expect(container.textContent).not.toContain("GOLD");
@@ -88,7 +89,7 @@ describe("ProductCard workspace context", () => {
     expect(screen.queryByText("$45.81")).not.toBeInTheDocument();
     expect(screen.queryByText("800 MDL")).not.toBeInTheDocument();
     expect(screen.getByText("Розничная цена")).toBeInTheDocument();
-    expect(screen.getByText("920 MDL")).toHaveClass("text-lg");
+    expect(screen.getByLabelText("Розничная цена: 920 MDL")).toBeInTheDocument();
   });
 
   it("does not duplicate an already-MDL partner price", () => {
@@ -102,7 +103,7 @@ describe("ProductCard workspace context", () => {
     const capabilities = resolveWorkspaceCapabilities(new Set(["catalog.view", "pricing.partner_price.view"])).productCard;
     render(<ProductCard capabilities={capabilities} commercialView={{ ...commercialView, partnerPriceMdl: null }} product={product} />);
     expect(screen.getByText("$45.81")).toBeInTheDocument();
-    expect(screen.getByText("Цена в MDL временно недоступна")).toHaveClass("text-zinc-500");
+    expect(screen.getByText("Цена в MDL временно недоступна")).toBeInTheDocument();
     expect(screen.queryByText("800 MDL")).not.toBeInTheDocument();
   });
 
